@@ -391,7 +391,10 @@ Verdict runStressPhase(uint8_t bitrateCode) {
     Serial.printf("[%-11s] FAIL  the ESP32 did not answer at %lu kbit/s\n", label, bitrate / 1000);
     return Verdict::Fail;
   }
-  serviceBusFor(200, Traffic::Functional);
+  // The bitrate switch leaves both error counters raised (for ~30 ms the nodes
+  // disagree on bitrate). Each good frame lowers them by one, so 1.5 s of
+  // traffic brings them back to zero before we start measuring peaks.
+  serviceBusFor(1500, Traffic::Functional);
 
   stressReceiver.reset();
   nextStressFrame = 0;
@@ -631,13 +634,23 @@ void giveBackCanPins(const PadState& saved) {
   CAN_RX_PAD = saved.receivePad;
 }
 
-// Pulls TX low for a moment and reports whether RX followed.
+// Pulls TX low for a moment and reports whether RX followed. The pulse is only
+// sent while the bus is idle: other nodes' frames also reach RX (even in
+// Standby, through the wake-up receiver) and would look like an echo.
 bool echoSeen() {
   bool seen = false;
   noInterrupts();
+  // Idle = RX recessive for 12 us, longer than any recessive run inside a
+  // frame at 500 kbit/s (bit stuffing caps it at 5 bits = 10 us).
+  const uint32_t waitStart = ARM_DWT_CYCCNT;
+  uint32_t recessiveSince = ARM_DWT_CYCCNT;
+  while (ARM_DWT_CYCCNT - recessiveSince < cyclesFromMicros(12) &&
+         ARM_DWT_CYCCNT - waitStart < cyclesFromMicros(5000)) {
+    if (!digitalReadFast(CAN_RX_PIN)) recessiveSince = ARM_DWT_CYCCNT;
+  }
   const uint32_t start = ARM_DWT_CYCCNT;
   digitalWriteFast(CAN_TX_PIN, LOW);
-  while (ARM_DWT_CYCCNT - start < cyclesFromMicros(5)) {
+  while (ARM_DWT_CYCCNT - start < cyclesFromMicros(2)) {
     if (!digitalReadFast(CAN_RX_PIN)) {
       seen = true;
       break;
