@@ -1,41 +1,47 @@
-// crd-mcp2562 bench test, Teensy 4.1 side.
+// crd-mcp2562 bench test, Teensy 4.1 side (the test master).
 //
-// The Teensy is the test master. The module under test sits on CAN2 and its
-// STBY pin is driven from Teensy pin 2. A reference node (ESP32-S3 + an
-// off-the-shelf SN65HVD230) sends a counter frame every 10 ms and reports how
-// many of our frames it heard. The test runs three phases:
+// The board under test sits on CAN2 (pin 1 = TX, pin 0 = RX) with its STBY
+// pin on Teensy pin 2. A reference node (ESP32-S3 + SN65HVD230) is the other
+// end of the bus and follows our commands (see bench_protocol.h).
 //
-//   Normal 1  STBY low:  frames must flow both ways, no sequence gaps.
-//   Standby   STBY high: the transceiver must go deaf and mute: no frames
-//                        received, and our probe frame never gets acknowledged.
-//   Normal 2  STBY low:  the module must come back from Standby on its own.
-//
-// Serial commands: 'r' runs the test again (for example after swapping boards).
+// Serial commands:
+//   r  functional test: Normal / Standby / Normal, about 9 s (also runs on connect)
+//   s  stress suite: back-to-back self-checking traffic at 500 kbit/s and
+//      1 Mbit/s, then the stuck-TX test, about 30 s
+//   w  watch mode: steady traffic with outage detection, for pulling and
+//      shorting wires by hand; any key exits
 
 #include <Arduino.h>
 #include <FlexCAN_T4.h>
+#include "bench_protocol.h"
+
+using namespace bench;
 
 namespace {
 
-constexpr uint32_t CAN_BITRATE = 500000;
+constexpr uint8_t CAN_RX_PIN = 0;   // CRX2, pad GPIO_AD_B0_03
+constexpr uint8_t CAN_TX_PIN = 1;   // CTX2, pad GPIO_AD_B0_02
 constexpr uint8_t STANDBY_PIN = 2;  // module STBY: LOW = Normal, HIGH = Standby
-
-// Frame IDs. Both counter frames share one payload layout:
-//   bytes 0-1  sequence number (u16, little-endian, increments per frame sent)
-//   bytes 2-5  total counter frames heard from the other node (u32)
-//   bytes 6-7  total sequence gaps seen in the other node's frames (u16)
-constexpr uint32_t TEENSY_FRAME_ID = 0x100;
-constexpr uint32_t ESP32_FRAME_ID = 0x200;
-constexpr uint32_t STANDBY_PROBE_ID = 0x1FF;
 
 constexpr uint32_t SEND_PERIOD_MS = 10;
 constexpr uint32_t NORMAL_PHASE_MS = 3000;
 constexpr uint32_t STANDBY_PHASE_MS = 2000;
 constexpr uint32_t SETTLE_MS = 300;  // ignored after each mode change
+constexpr uint32_t STRESS_SECONDS = 10;
+constexpr uint8_t STRESS_QUEUE_DEPTH = 4;  // frames waiting behind the transmit mailbox
+constexpr uint32_t STUCK_HOLD_MS = 300;
+constexpr uint32_t OUTAGE_MS = 100;
 
 FlexCAN_T4<CAN2, RX_SIZE_256, TX_SIZE_16> can;
 
-// Monotonic counters. A phase's result is the difference between two snapshots.
+enum class Traffic { None, Functional, Stress };
+
+// ---------------------------------------------------------------------------
+// Bus state
+// ---------------------------------------------------------------------------
+
+// Monotonic counters for the functional test. A phase's result is the
+// difference between two snapshots.
 struct BusCounters {
   uint32_t framesSent = 0;          // our counter frames the controller accepted
   uint32_t framesFromEsp32 = 0;     // valid counter frames received from the ESP32
@@ -45,15 +51,42 @@ struct BusCounters {
   uint32_t esp32Restarts = 0;       // its reported counters went backwards
 };
 
+// What the ESP32 last reported on its status frames.
+struct Esp32Status {
+  uint32_t stressValid = 0;
+  uint16_t stressGaps = 0;
+  uint8_t stressCorrupt = 0;
+  uint16_t busErrors = 0;
+  uint16_t missedFrames = 0;  // its receive queue overflowed: a test-harness limit
+  uint8_t peakTransmitErrors = 0;
+  uint8_t peakReceiveErrors = 0;
+  uint8_t busOffCount = 0;
+  uint32_t receivedAt = 0;
+};
+
 BusCounters counters;
+Esp32Status esp32Status;
+uint8_t currentBitrateCode = BITRATE_500K;
 uint16_t nextSequence = 0;
-uint32_t nextSendAt = 0;  // one global schedule, so traffic stays at exactly 100/s
+uint32_t nextSendAt = 0;  // one global schedule, so functional traffic stays at 100/s
 uint16_t lastEsp32Sequence = 0;
 bool haveEsp32Sequence = false;
+uint32_t esp32FramesSeen = 0;  // any frame from the ESP32
+uint32_t lastEsp32FrameAt = 0;
 uint32_t testRunNumber = 0;
 
+// Stress traffic
+StressReceiver stressReceiver;
+uint32_t nextStressFrame = 0;
+uint32_t stressFramesSent = 0;
+uint64_t stressBitsSent = 0;
+uint32_t fifoOverruns = 0;  // our receive FIFO overflowed: a test-harness limit
+uint8_t peakTransmitErrors = 0;
+uint8_t peakReceiveErrors = 0;
+
 // Fault confinement state, read straight from the FlexCAN registers.
-// (FlexCAN_T4's error() needs interrupts and misreports Error Passive.)
+// (FlexCAN_T4's error() misreports Error Passive, and its interrupt handler
+// clears ESR1's error flags, so the error counters are the reliable signal.)
 struct ControllerHealth {
   uint8_t transmitErrors;
   uint8_t receiveErrors;
@@ -74,19 +107,17 @@ const char* faultConfinementName(uint8_t state) {
   return "Bus Off";
 }
 
-void putU16(uint8_t* bytes, uint16_t value) {
-  bytes[0] = value & 0xFF;
-  bytes[1] = value >> 8;
-}
+// ---------------------------------------------------------------------------
+// Sending
+// ---------------------------------------------------------------------------
 
-void putU32(uint8_t* bytes, uint32_t value) {
-  for (int i = 0; i < 4; i++) bytes[i] = (value >> (8 * i)) & 0xFF;
-}
-
-uint16_t getU16(const uint8_t* bytes) { return bytes[0] | (bytes[1] << 8); }
-
-uint32_t getU32(const uint8_t* bytes) {
-  return bytes[0] | (bytes[1] << 8) | (bytes[2] << 16) | (static_cast<uint32_t>(bytes[3]) << 24);
+// seq = 1: send through one mailbox, oldest first. Otherwise frames that pile
+// up while nobody acknowledges go out in mailbox/ID order (scrambling the
+// stream), and FlexCAN_T4's events() can copy one queued frame into several
+// mailboxes. write() returns 1 (in the mailbox) or -1 (queued); both get sent.
+bool writeInOrder(CAN_message_t& frame) {
+  frame.seq = 1;
+  return can.write(frame) != 0;
 }
 
 void sendCounterFrame() {
@@ -96,15 +127,33 @@ void sendCounterFrame() {
   putU16(&frame.buf[0], nextSequence);
   putU32(&frame.buf[2], counters.framesFromEsp32);
   putU16(&frame.buf[6], static_cast<uint16_t>(counters.gapsInEsp32Sequence));
-  // seq = 1: send through one mailbox, oldest first. Otherwise frames that pile
-  // up while nobody acknowledges go out in mailbox order (scrambling sequence
-  // numbers), and FlexCAN_T4's events() can copy one queued frame into several
-  // mailboxes. write() returns 1 (in a mailbox) or -1 (queued); both will be sent.
-  frame.seq = 1;
-  if (can.write(frame) != 0) {
+  if (writeInOrder(frame)) {
     nextSequence++;
     counters.framesSent++;
   }
+}
+
+void sendStressFrame() {
+  const StressFrame stress = makeStressFrame(NODE_TEENSY, nextStressFrame);
+  CAN_message_t frame;
+  frame.id = stress.id;
+  frame.flags.extended = stress.extended;
+  frame.len = stress.length;
+  memcpy(frame.buf, stress.data, stress.length);
+  if (writeInOrder(frame)) {
+    nextStressFrame++;
+    stressFramesSent++;
+    stressBitsSent += nominalFrameBits(stress.extended, stress.length);
+  }
+}
+
+void sendControl(uint8_t command, uint8_t parameter = 0) {
+  CAN_message_t frame;
+  frame.id = CONTROL_ID;
+  frame.len = 2;
+  frame.buf[0] = command;
+  frame.buf[1] = parameter;
+  writeInOrder(frame);
 }
 
 void sendStandbyProbe() {
@@ -115,8 +164,11 @@ void sendStandbyProbe() {
   can.write(frame);
 }
 
-void handleFrame(const CAN_message_t& frame) {
-  if (frame.id != ESP32_FRAME_ID || frame.len != 8) return;
+// ---------------------------------------------------------------------------
+// Receiving
+// ---------------------------------------------------------------------------
+
+void handleCounterFrame(const CAN_message_t& frame) {
   const uint16_t sequence = getU16(&frame.buf[0]);
   if (haveEsp32Sequence) {
     const uint16_t missed = static_cast<uint16_t>(sequence - lastEsp32Sequence - 1);
@@ -131,21 +183,92 @@ void handleFrame(const CAN_message_t& frame) {
   counters.esp32GapsInOurSequence = getU16(&frame.buf[6]);
 }
 
-// Receive everything pending and, in Normal mode, keep our 10 ms traffic going.
-void serviceBusFor(uint32_t durationMs, bool sendTraffic) {
-  const uint32_t start = millis();
-  while (millis() - start < durationMs) {
-    CAN_message_t frame;
-    while (can.read(frame)) handleFrame(frame);
+void handleFrame(const CAN_message_t& frame) {
+  const bool extended = frame.flags.extended;
+  if (isStressFrameFrom(NODE_ESP32, frame.id, extended)) {
+    stressReceiver.accept(NODE_ESP32, frame.id, extended, frame.len, frame.buf);
+  } else if (extended || frame.len != 8) {
+    return;
+  } else if (frame.id == ESP32_FRAME_ID) {
+    handleCounterFrame(frame);
+  } else if (frame.id == STATUS_COUNTS_ID) {
+    esp32Status.stressValid = getU32(&frame.buf[0]);
+    esp32Status.stressGaps = getU16(&frame.buf[4]);
+    esp32Status.stressCorrupt = frame.buf[6];
+    esp32Status.receivedAt = millis();
+  } else if (frame.id == STATUS_HEALTH_ID) {
+    esp32Status.busErrors = getU16(&frame.buf[0]);
+    esp32Status.missedFrames = getU16(&frame.buf[2]);
+    esp32Status.peakTransmitErrors = frame.buf[4];
+    esp32Status.peakReceiveErrors = frame.buf[5];
+    esp32Status.busOffCount = frame.buf[6];
+  } else {
+    return;
+  }
+  esp32FramesSeen++;
+  lastEsp32FrameAt = millis();
+}
+
+// One pass: drain the receive FIFO, track errors, keep traffic going.
+void pumpOnce(Traffic traffic) {
+  CAN_message_t frame;
+  while (can.readFIFO(frame)) handleFrame(frame);
+  if (FLEXCANb_IFLAG1(CAN2) & FLEXCAN_IFLAG1_BUF7I) {
+    fifoOverruns++;
+    FLEXCANb_IFLAG1(CAN2) = FLEXCAN_IFLAG1_BUF7I;  // write 1 to clear
+  }
+  const ControllerHealth health = readControllerHealth();
+  if (health.transmitErrors > peakTransmitErrors) peakTransmitErrors = health.transmitErrors;
+  if (health.receiveErrors > peakReceiveErrors) peakReceiveErrors = health.receiveErrors;
+
+  if (traffic == Traffic::Functional) {
     const uint32_t now = millis();
-    if (sendTraffic && static_cast<int32_t>(now - nextSendAt) >= 0) {
+    if (static_cast<int32_t>(now - nextSendAt) >= 0) {
       // After a pause (Standby), restart the schedule instead of bursting to catch up.
       nextSendAt = (now - nextSendAt > SEND_PERIOD_MS) ? now + SEND_PERIOD_MS : nextSendAt + SEND_PERIOD_MS;
       sendCounterFrame();
     }
-    can.events();  // moves queued frames into the transmit mailbox
+  } else if (traffic == Traffic::Stress) {
+    while (can.getTXQueueCount() < STRESS_QUEUE_DEPTH) sendStressFrame();
   }
+  can.events();  // moves queued frames into the transmit mailbox
 }
+
+void serviceBusFor(uint32_t durationMs, Traffic traffic) {
+  const uint32_t start = millis();
+  while (millis() - start < durationMs) pumpOnce(traffic);
+}
+
+// Waits for the ESP32 to be heard at the current bitrate.
+bool waitForEsp32(uint32_t timeoutMs) {
+  const uint32_t before = esp32FramesSeen;
+  const uint32_t start = millis();
+  while (millis() - start < timeoutMs) {
+    pumpOnce(Traffic::Functional);
+    if (esp32FramesSeen - before >= 5) return true;
+  }
+  return false;
+}
+
+// Both nodes must change bitrate together: tell the ESP32 at the old rate,
+// then switch ourselves. If the ESP32 doesn't answer, go back to 500 kbit/s
+// (the ESP32 falls back on its own after 3 s of silence).
+bool switchBitrate(uint8_t code) {
+  if (code == currentBitrateCode) return true;
+  sendControl(COMMAND_SET_BITRATE, code);
+  serviceBusFor(30, Traffic::None);  // let the command go out first
+  can.setBaudRate(bitrateFromCode(code));
+  currentBitrateCode = code;
+  if (waitForEsp32(1500)) return true;
+  can.setBaudRate(bitrateFromCode(BITRATE_500K));
+  currentBitrateCode = BITRATE_500K;
+  serviceBusFor(3500, Traffic::Functional);
+  return false;
+}
+
+// ---------------------------------------------------------------------------
+// Functional test: Normal / Standby / Normal
+// ---------------------------------------------------------------------------
 
 struct PhaseResult {
   BusCounters start;
@@ -156,12 +279,13 @@ struct PhaseResult {
 
 PhaseResult runPhase(bool standby, uint32_t durationMs) {
   digitalWriteFast(STANDBY_PIN, standby ? HIGH : LOW);
-  serviceBusFor(SETTLE_MS, !standby);
+  const Traffic traffic = standby ? Traffic::None : Traffic::Functional;
+  serviceBusFor(SETTLE_MS, traffic);
   PhaseResult result;
   result.start = counters;
   result.durationMs = durationMs;
   if (standby) sendStandbyProbe();
-  serviceBusFor(durationMs, !standby);
+  serviceBusFor(durationMs, traffic);
   result.end = counters;
   result.health = readControllerHealth();
   return result;
@@ -215,14 +339,251 @@ bool reportStandbyPhase(const PhaseResult& phase) {
   return pass;
 }
 
-void runTest() {
+void runFunctionalTest() {
   testRunNumber++;
-  Serial.printf("\n=== crd-mcp2562 bench test, run %lu ===\n", testRunNumber);
+  Serial.printf("\n=== crd-mcp2562 functional test, run %lu ===\n", testRunNumber);
+  switchBitrate(BITRATE_500K);
   const bool normal1 = reportNormalPhase("Normal 1", runPhase(false, NORMAL_PHASE_MS));
   const bool standby = reportStandbyPhase(runPhase(true, STANDBY_PHASE_MS));
   const bool normal2 = reportNormalPhase("Normal 2", runPhase(false, NORMAL_PHASE_MS));
   const bool pass = normal1 && standby && normal2;
-  Serial.printf("RESULT: %s   (send 'r' to run again)\n", pass ? "PASS" : "FAIL");
+  Serial.printf("RESULT: %s\n", pass ? "PASS" : "FAIL");
+}
+
+// ---------------------------------------------------------------------------
+// Stress: back-to-back self-checking traffic in both directions
+// ---------------------------------------------------------------------------
+
+enum class Verdict { Pass, Fail, Inconclusive };
+
+const char* verdictName(Verdict verdict) {
+  if (verdict == Verdict::Pass) return "PASS";
+  if (verdict == Verdict::Fail) return "FAIL";
+  return "INCONCLUSIVE";
+}
+
+Verdict runStressPhase(uint8_t bitrateCode) {
+  const uint32_t bitrate = bitrateFromCode(bitrateCode);
+  const char* label = bitrateCode == BITRATE_1M ? "Stress 1M" : "Stress 500k";
+  if (!switchBitrate(bitrateCode)) {
+    Serial.printf("[%-11s] FAIL  the ESP32 did not answer at %lu kbit/s\n", label, bitrate / 1000);
+    return Verdict::Fail;
+  }
+  serviceBusFor(200, Traffic::Functional);
+
+  stressReceiver.reset();
+  nextStressFrame = 0;
+  stressFramesSent = 0;
+  stressBitsSent = 0;
+  const uint32_t overrunsAtStart = fifoOverruns;
+  const ControllerHealth healthAtStart = readControllerHealth();
+  peakTransmitErrors = healthAtStart.transmitErrors;
+  peakReceiveErrors = healthAtStart.receiveErrors;
+
+  Serial.printf("  %s: %lu s of back-to-back traffic both ways\n", label, STRESS_SECONDS);
+  sendControl(COMMAND_STRESS_START);
+  const uint32_t start = millis();
+  uint32_t lastPrint = start;
+  uint64_t bitsAtLastPrint = 0;
+  uint32_t sentAtLastPrint = 0;
+  uint32_t receivedAtLastPrint = 0;
+  while (millis() - start < STRESS_SECONDS * 1000) {
+    pumpOnce(Traffic::Stress);
+    if (millis() - lastPrint >= 1000) {
+      lastPrint += 1000;
+      const uint64_t bits = stressBitsSent + stressReceiver.bits;
+      Serial.printf("    sent %5lu/s, received %5lu/s, bus load %3lu%%\n",
+                    stressFramesSent - sentAtLastPrint, stressReceiver.valid - receivedAtLastPrint,
+                    static_cast<uint32_t>((bits - bitsAtLastPrint) * 100 / bitrate));
+      bitsAtLastPrint = bits;
+      sentAtLastPrint = stressFramesSent;
+      receivedAtLastPrint = stressReceiver.valid;
+    }
+  }
+  sendControl(COMMAND_STRESS_STOP);
+  const uint32_t stoppedAt = millis();
+  serviceBusFor(500, Traffic::None);  // let the tail drain and the final status arrive
+
+  const uint32_t load = static_cast<uint32_t>((stressBitsSent + stressReceiver.bits) * 100 / (static_cast<uint64_t>(bitrate) * STRESS_SECONDS));
+  const bool statusFresh = esp32Status.receivedAt != 0 && static_cast<int32_t>(esp32Status.receivedAt - stoppedAt) > 50;
+  const uint32_t lostToEsp32 = stressFramesSent - (esp32Status.stressValid + esp32Status.stressCorrupt);
+  const uint32_t overruns = fifoOverruns - overrunsAtStart;
+
+  Verdict verdict = Verdict::Pass;
+  const bool moduleFault = stressReceiver.corrupt != 0 || stressReceiver.gaps != 0 ||
+                           esp32Status.stressCorrupt != 0 || esp32Status.stressGaps != 0 || lostToEsp32 != 0 ||
+                           esp32Status.busErrors != 0 || esp32Status.busOffCount != 0 || stressReceiver.valid == 0;
+  if (!statusFresh) {
+    verdict = Verdict::Inconclusive;
+  } else if (overruns != 0 || esp32Status.missedFrames != 0) {
+    // A receiver that couldn't keep up loses frames regardless of the module.
+    verdict = moduleFault && esp32Status.busErrors != 0 ? Verdict::Fail : Verdict::Inconclusive;
+  } else if (moduleFault) {
+    verdict = Verdict::Fail;
+  }
+
+  Serial.printf("[%-11s] %s  bus load %lu%% (excluding stuff bits)\n", label, verdictName(verdict), load);
+  Serial.printf("      Teensy -> ESP32: %lu sent, %lu received OK, %lu lost, %u corrupt\n",
+                stressFramesSent, esp32Status.stressValid, lostToEsp32, esp32Status.stressCorrupt);
+  Serial.printf("      ESP32 -> Teensy: %lu received OK, %lu lost, %lu corrupt\n",
+                stressReceiver.valid, stressReceiver.gaps, stressReceiver.corrupt);
+  Serial.printf("      bus errors %u, ESP32 bus-off %u | peak error counters: Teensy TX %u RX %u, ESP32 TX %u RX %u\n",
+                esp32Status.busErrors, esp32Status.busOffCount, peakTransmitErrors, peakReceiveErrors,
+                esp32Status.peakTransmitErrors, esp32Status.peakReceiveErrors);
+  if (!statusFresh) Serial.println("      -> no final status from the ESP32: cannot judge");
+  if (overruns != 0 || esp32Status.missedFrames != 0) {
+    Serial.printf("      -> receive overruns (Teensy %lu, ESP32 %u): a test-harness limit, not the module\n",
+                  overruns, esp32Status.missedFrames);
+  }
+  if (load < 80) Serial.println("      -> bus load under 80%: the test was gentler than intended");
+  return verdict;
+}
+
+// ---------------------------------------------------------------------------
+// Stuck TX: the MCP2562 must release the bus if TXD is held dominant
+// ---------------------------------------------------------------------------
+
+constexpr uint32_t cyclesFromMicros(uint32_t micros) { return micros * (F_CPU / 1000000); }
+
+bool runStuckTransmitTest() {
+  Serial.printf("  Stuck TX: holding the board's TX pin low for %lu ms (a crashed microcontroller)\n", STUCK_HOLD_MS);
+  if (!switchBitrate(BITRATE_500K)) {
+    Serial.println("[Stuck TX   ] FAIL  the ESP32 did not answer at 500 kbit/s");
+    return false;
+  }
+  serviceBusFor(500, Traffic::Functional);
+  const uint8_t busOffBefore = esp32Status.busOffCount;
+  serviceBusFor(20, Traffic::None);  // let our last frame finish
+
+  // Take both pins away from FlexCAN so we can drive TX and watch RX directly.
+  const uint32_t transmitMux = IOMUXC_SW_MUX_CTL_PAD_GPIO_AD_B0_02;
+  const uint32_t transmitPad = IOMUXC_SW_PAD_CTL_PAD_GPIO_AD_B0_02;
+  const uint32_t receiveMux = IOMUXC_SW_MUX_CTL_PAD_GPIO_AD_B0_03;
+  const uint32_t receivePad = IOMUXC_SW_PAD_CTL_PAD_GPIO_AD_B0_03;
+  pinMode(CAN_RX_PIN, INPUT);
+  digitalWriteFast(CAN_TX_PIN, HIGH);
+  pinMode(CAN_TX_PIN, OUTPUT);
+  digitalWriteFast(CAN_TX_PIN, HIGH);
+
+  // Start between frames, so the ESP32 is listening rather than transmitting.
+  const uint32_t idleWaitStart = millis();
+  uint32_t recessiveSince = ARM_DWT_CYCCNT;
+  while (millis() - idleWaitStart < 100) {
+    if (!digitalReadFast(CAN_RX_PIN)) recessiveSince = ARM_DWT_CYCCNT;
+    if (ARM_DWT_CYCCNT - recessiveSince > cyclesFromMicros(30)) break;
+  }
+
+  uint32_t dominantAfter = 0;
+  uint32_t releasedAfter = 0;
+  noInterrupts();
+  const uint32_t heldAt = ARM_DWT_CYCCNT;
+  digitalWriteFast(CAN_TX_PIN, LOW);
+  while (ARM_DWT_CYCCNT - heldAt < cyclesFromMicros(10)) {
+    if (!digitalReadFast(CAN_RX_PIN)) {
+      dominantAfter = ARM_DWT_CYCCNT - heldAt;
+      break;
+    }
+  }
+  if (dominantAfter != 0) {
+    while (ARM_DWT_CYCCNT - heldAt < cyclesFromMicros(10000)) {
+      if (digitalReadFast(CAN_RX_PIN)) {
+        releasedAfter = ARM_DWT_CYCCNT - heldAt;
+        break;
+      }
+    }
+  }
+  interrupts();
+
+  // For the rest of the hold, count edges: the ESP32 should keep using the bus.
+  uint32_t edges = 0;
+  bool level = digitalReadFast(CAN_RX_PIN);
+  while (millis() - idleWaitStart < STUCK_HOLD_MS) {
+    const bool now = digitalReadFast(CAN_RX_PIN);
+    if (now != level) {
+      edges++;
+      level = now;
+    }
+  }
+  digitalWriteFast(CAN_TX_PIN, HIGH);
+  IOMUXC_SW_MUX_CTL_PAD_GPIO_AD_B0_02 = transmitMux;
+  IOMUXC_SW_PAD_CTL_PAD_GPIO_AD_B0_02 = transmitPad;
+  IOMUXC_SW_MUX_CTL_PAD_GPIO_AD_B0_03 = receiveMux;
+  IOMUXC_SW_PAD_CTL_PAD_GPIO_AD_B0_03 = receivePad;
+
+  // Back to normal: both directions must work again.
+  const BusCounters before = counters;
+  serviceBusFor(1500, Traffic::Functional);
+  const bool recovered = counters.framesFromEsp32 - before.framesFromEsp32 >= 50 &&
+                         counters.esp32HeardFromUs - before.esp32HeardFromUs >= 50;
+  const uint8_t esp32BusOffs = esp32Status.busOffCount - busOffBefore;
+
+  const float dominantNanoseconds = dominantAfter * (1e9f / F_CPU);
+  const float releasedMilliseconds = releasedAfter * (1e3f / F_CPU);
+  const bool wentDominant = dominantAfter != 0;
+  const bool released = releasedAfter != 0 && releasedMilliseconds >= 0.5f && releasedMilliseconds <= 5.0f;
+  const bool busUsable = edges >= 20;
+  const bool pass = wentDominant && released && busUsable && recovered;
+
+  Serial.printf("[%-11s] %s  bus dominant after %.0f ns | released after %.3f ms (datasheet tPDT typ 1.25 ms)\n",
+                "Stuck TX", pass ? "PASS" : "FAIL", dominantNanoseconds, releasedMilliseconds);
+  Serial.printf("      %lu bus edges while stuck (other nodes kept talking) | recovered afterwards: %s | ESP32 bus-off events %u\n",
+                edges, recovered ? "yes" : "NO", esp32BusOffs);
+  if (!wentDominant) Serial.println("      -> TX low never reached the bus: check the TX wiring");
+  if (wentDominant && releasedAfter == 0) Serial.println("      -> bus still dominant after 10 ms: the permanent-dominant timeout did not trip");
+  return pass;
+}
+
+void runStressSuite() {
+  testRunNumber++;
+  Serial.printf("\n=== crd-mcp2562 stress test, run %lu ===\n", testRunNumber);
+  const Verdict slow = runStressPhase(BITRATE_500K);
+  const Verdict fast = runStressPhase(BITRATE_1M);
+  const bool stuck = runStuckTransmitTest();
+  switchBitrate(BITRATE_500K);
+  Verdict overall = Verdict::Pass;
+  if (slow == Verdict::Inconclusive || fast == Verdict::Inconclusive) overall = Verdict::Inconclusive;
+  if (slow == Verdict::Fail || fast == Verdict::Fail || !stuck) overall = Verdict::Fail;
+  Serial.printf("RESULT: %s\n", verdictName(overall));
+}
+
+// ---------------------------------------------------------------------------
+// Watch mode: pull and short wires by hand
+// ---------------------------------------------------------------------------
+
+void runWatch() {
+  Serial.println("\n=== watch mode: pull CANH or CANL, or short them, then reconnect. Any key exits. ===");
+  switchBitrate(BITRATE_500K);
+  bool inOutage = false;
+  uint32_t outageStart = 0;
+  uint32_t lastPrint = millis();
+  BusCounters atLastPrint = counters;
+  while (!Serial.available()) {
+    serviceBusFor(5, Traffic::Functional);
+    const uint32_t now = millis();
+    if (!inOutage && now - lastEsp32FrameAt > OUTAGE_MS) {
+      inOutage = true;
+      outageStart = lastEsp32FrameAt;
+      Serial.println("  BUS DOWN: no frames from the ESP32");
+    } else if (inOutage && now - lastEsp32FrameAt < OUTAGE_MS) {
+      inOutage = false;
+      Serial.printf("  RECOVERED: bus was down for %lu ms\n", lastEsp32FrameAt - outageStart);
+    }
+    if (now - lastPrint >= 1000) {
+      lastPrint += 1000;
+      const ControllerHealth health = readControllerHealth();
+      Serial.printf("  received %3lu/s, ESP32 heard %3lu/s | %s, TX errors %3u, RX errors %3u\n",
+                    counters.framesFromEsp32 - atLastPrint.framesFromEsp32,
+                    counters.esp32HeardFromUs - atLastPrint.esp32HeardFromUs,
+                    faultConfinementName(health.faultConfinement), health.transmitErrors, health.receiveErrors);
+      atLastPrint = counters;
+    }
+  }
+  while (Serial.available()) Serial.read();
+  Serial.println("watch mode ended");
+}
+
+void printMenu() {
+  Serial.println("commands: r = functional test, s = stress test, w = watch mode (pull wires)");
 }
 
 }  // namespace
@@ -231,22 +592,28 @@ void setup() {
   pinMode(STANDBY_PIN, OUTPUT);
   digitalWriteFast(STANDBY_PIN, LOW);
   can.begin();
-  can.setBaudRate(CAN_BITRATE);
+  can.setBaudRate(bitrateFromCode(BITRATE_500K));
   can.setMaxMB(16);
   can.enableFIFO();
 
   while (!Serial) {
     // Keep the bus alive while waiting for the serial monitor, so the ESP32
     // sees a healthy partner rather than a silent one.
-    serviceBusFor(SEND_PERIOD_MS, true);
+    serviceBusFor(SEND_PERIOD_MS, Traffic::Functional);
   }
-  Serial.println("crd-mcp2562 bench test (Teensy 4.1, CAN2 at 500 kbit/s, STBY on pin 2)");
-  runTest();
+  Serial.println("crd-mcp2562 bench test (Teensy 4.1, CAN2, STBY on pin 2)");
+  printMenu();
+  runFunctionalTest();
+  printMenu();
 }
 
 void loop() {
   while (Serial.available()) {
-    if (Serial.read() == 'r') runTest();
+    const char command = Serial.read();
+    if (command == 'r') runFunctionalTest();
+    if (command == 's') runStressSuite();
+    if (command == 'w') runWatch();
+    if (command == 'r' || command == 's' || command == 'w') printMenu();
   }
-  serviceBusFor(SEND_PERIOD_MS, true);
+  serviceBusFor(SEND_PERIOD_MS, Traffic::Functional);
 }
