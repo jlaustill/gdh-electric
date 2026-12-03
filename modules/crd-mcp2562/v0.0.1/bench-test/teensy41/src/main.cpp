@@ -604,8 +604,106 @@ void runWatch() {
   Serial.println("watch mode ended");
 }
 
+// ---------------------------------------------------------------------------
+// Wiring probe: check each wire to the board under test by driving the CAN
+// pins directly. The MCP2562 echoes TXD onto RXD through the bus in Normal
+// mode, but not in Standby, so the echo tells TX, RX and STBY apart.
+// ---------------------------------------------------------------------------
+
+struct PadState {
+  uint32_t transmitMux, transmitPad, receiveMux, receivePad;
+};
+
+PadState takeCanPins() {
+  PadState saved = {CAN_TX_MUX, CAN_TX_PAD, CAN_RX_MUX, CAN_RX_PAD};
+  pinMode(CAN_RX_PIN, INPUT_PULLDOWN);  // a disconnected RX wire reads low
+  digitalWriteFast(CAN_TX_PIN, HIGH);
+  pinMode(CAN_TX_PIN, OUTPUT);
+  digitalWriteFast(CAN_TX_PIN, HIGH);
+  return saved;
+}
+
+void giveBackCanPins(const PadState& saved) {
+  digitalWriteFast(CAN_TX_PIN, HIGH);
+  CAN_TX_MUX = saved.transmitMux;
+  CAN_TX_PAD = saved.transmitPad;
+  CAN_RX_MUX = saved.receiveMux;
+  CAN_RX_PAD = saved.receivePad;
+}
+
+// Pulls TX low for a moment and reports whether RX followed.
+bool echoSeen() {
+  bool seen = false;
+  noInterrupts();
+  const uint32_t start = ARM_DWT_CYCCNT;
+  digitalWriteFast(CAN_TX_PIN, LOW);
+  while (ARM_DWT_CYCCNT - start < cyclesFromMicros(5)) {
+    if (!digitalReadFast(CAN_RX_PIN)) {
+      seen = true;
+      break;
+    }
+  }
+  digitalWriteFast(CAN_TX_PIN, HIGH);
+  interrupts();
+  delayMicroseconds(200);  // let the bus settle before the next try
+  return seen;
+}
+
+uint32_t countEchoes(uint32_t tries) {
+  uint32_t echoes = 0;
+  for (uint32_t i = 0; i < tries; i++) echoes += echoSeen() ? 1 : 0;
+  return echoes;
+}
+
+void runWiringProbe() {
+  Serial.println("\n=== wiring probe ===");
+  const PadState saved = takeCanPins();
+  digitalWriteFast(STANDBY_PIN, LOW);  // Normal mode
+  delay(5);
+
+  // RX level and activity over 50 ms. The ESP32 keeps transmitting, so a
+  // working receiver shows edges.
+  uint32_t highSamples = 0;
+  uint32_t samples = 0;
+  uint32_t edges = 0;
+  bool level = digitalReadFast(CAN_RX_PIN);
+  const uint32_t sampleStart = millis();
+  while (millis() - sampleStart < 50) {
+    const bool now = digitalReadFast(CAN_RX_PIN);
+    if (now != level) edges++;
+    level = now;
+    highSamples += now ? 1 : 0;
+    samples++;
+  }
+  const uint32_t highPercent = highSamples * 100 / samples;
+
+  const uint32_t tries = 20;
+  const uint32_t echoesNormal = countEchoes(tries);
+  digitalWriteFast(STANDBY_PIN, HIGH);  // Standby: the transmitter must go quiet
+  delay(5);
+  const uint32_t echoesStandby = countEchoes(tries);
+  digitalWriteFast(STANDBY_PIN, LOW);
+  giveBackCanPins(saved);
+
+  Serial.printf("  RX: high %lu%% of the time, %lu edges in 50 ms (ESP32 traffic)\n", highPercent, edges);
+  Serial.printf("  TX -> bus -> RX echo: Normal %lu/%lu, Standby %lu/%lu\n", echoesNormal, tries, echoesStandby, tries);
+
+  if (highPercent < 5) {
+    Serial.println("  -> RX is stuck low: the RX wire is not connected, or MCUV (3.3 V) is missing on the board");
+  } else if (echoesNormal >= tries - 2 && echoesStandby <= 2) {
+    Serial.println("  -> TX, RX, STBY and power look right.");
+    if (edges == 0) Serial.println("  -> but no ESP32 traffic on RX: check CANH/CANL to the SN65HVD230, and that the ESP32 is running");
+  } else if (echoesNormal >= tries - 2) {
+    Serial.println("  -> the echo does not stop in Standby: STBY is held low by something other than our pin (check the D0 wire)");
+  } else if (edges > 0) {
+    Serial.println("  -> the board receives but does not transmit: check the TX wire (carrier CAN TX -> board TX) and the STBY wire (D0)");
+  } else {
+    Serial.println("  -> no echo and no traffic: +5V missing (the MCP2562 holds its driver off without VDD), or CAN TX/RX swapped");
+  }
+}
+
 void printMenu() {
-  Serial.println("commands: r = functional test, s = stress test, w = watch mode (pull wires)");
+  Serial.println("commands: r = functional test, s = stress test, w = watch mode (pull wires), p = wiring probe");
 }
 
 }  // namespace
@@ -635,7 +733,8 @@ void loop() {
     if (command == 'r') runFunctionalTest();
     if (command == 's') runStressSuite();
     if (command == 'w') runWatch();
-    if (command == 'r' || command == 's' || command == 'w') printMenu();
+    if (command == 'p') runWiringProbe();
+    if (command == 'r' || command == 's' || command == 'w' || command == 'p') printMenu();
   }
   serviceBusFor(SEND_PERIOD_MS, Traffic::Functional);
 }
