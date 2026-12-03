@@ -277,13 +277,52 @@ bool waitForEsp32(uint32_t timeoutMs) {
 // Both nodes must change bitrate together: tell the ESP32 at the old rate,
 // then switch ourselves. If the ESP32 doesn't answer, go back to 500 kbit/s
 // (the ESP32 falls back on its own after 3 s of silence).
+// Our frames not yet on the wire: in the library's queue, or in a transmit
+// mailbox (code TX_ONCE). The receive FIFO and its filter table occupy the
+// first mailboxes: 6 + 2 * (RFFN + 1) of them.
+uint32_t framesWaitingToTransmit() {
+  const uint32_t filterSetting = (FLEXCANb_CTRL2(BENCH_CAN) >> 24) & 0xF;
+  const uint8_t firstTransmitMailbox = static_cast<uint8_t>(6 + 2 * (filterSetting + 1));
+  uint32_t waiting = can.getTXQueueCount();
+  for (uint8_t mailbox = firstTransmitMailbox; mailbox < FLEXCANb_MAXMB_SIZE(BENCH_CAN); mailbox++) {
+    if (FLEXCAN_get_code(FLEXCANb_MBn_CS(BENCH_CAN, mailbox)) == FLEXCAN_MB_CODE_TX_ONCE) waiting++;
+  }
+  return waiting;
+}
+
+bool waitUntilTransmitted(uint32_t timeoutMs) {
+  const uint32_t start = millis();
+  while (framesWaitingToTransmit() != 0) {
+    if (millis() - start >= timeoutMs) return false;
+    pumpOnce(Traffic::None);
+  }
+  return true;
+}
+
 bool switchBitrate(uint8_t code) {
   if (code == currentBitrateCode) return true;
+  // setBaudRate enters freeze mode, which the controller grants only between
+  // frames, and FlexCAN_T4 waits for it with no timeout. A frame of ours still
+  // retrying at the old rate after the ESP32 has switched meets error frames
+  // on every try, so the bus never goes quiet and setBaudRate hangs until the
+  // ESP32 gives up (3 s). So: empty our mailboxes, send the command, and
+  // switch the moment it has gone, while the ESP32 is still reinstalling.
+  waitUntilTransmitted(200);
   sendControl(COMMAND_SET_BITRATE, code);
-  serviceBusFor(30, Traffic::None);  // let the command go out first
+  waitUntilTransmitted(50);
   can.setBaudRate(bitrateFromCode(code));
   currentBitrateCode = code;
+  const uint32_t sentBeforeWait = counters.framesSent;
+  const uint32_t heardBeforeWait = esp32FramesSeen;
   if (waitForEsp32(1500)) return true;
+  // Diagnostics for a failed switch: what our own controller was doing.
+  const ControllerHealth health = readControllerHealth();
+  Serial.printf("  switch to %lu kbit/s failed: sent %lu, heard %lu from the ESP32 | %s, TX errors %u, RX errors %u\n",
+                bitrateFromCode(code) / 1000, counters.framesSent - sentBeforeWait, esp32FramesSeen - heardBeforeWait,
+                faultConfinementName(health.faultConfinement), health.transmitErrors, health.receiveErrors);
+  Serial.printf("  MCR %08lX CTRL1 %08lX CBT %08lX ESR1 %08lX ECR %08lX, TX queue %u\n",
+                FLEXCANb_MCR(BENCH_CAN), FLEXCANb_CTRL1(BENCH_CAN), FLEXCANb_CBT(BENCH_CAN),
+                FLEXCANb_ESR1(BENCH_CAN), FLEXCANb_ECR(BENCH_CAN), can.getTXQueueCount());
   can.setBaudRate(bitrateFromCode(BITRATE_500K));
   currentBitrateCode = BITRATE_500K;
   serviceBusFor(3500, Traffic::Functional);
