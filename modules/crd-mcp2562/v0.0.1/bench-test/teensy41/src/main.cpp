@@ -1,8 +1,10 @@
-// crd-mcp2562 bench test, Teensy 4.1 side (the test master).
+// crd-mcp2562 bench test, Teensy side (the test master).
 //
-// The board under test sits on CAN2 (pin 1 = TX, pin 0 = RX) with its STBY
-// pin on Teensy pin 2. A reference node (ESP32-S3 + SN65HVD230) is the other
-// end of the bus and follows our commands (see bench_protocol.h).
+// Teensy 4.1:      board under test on CAN2 (pin 1 = TX, pin 0 = RX), STBY on pin 2.
+// MicroMod Teensy: board under test on the carrier's CAN_TX / CAN_RX (CAN3,
+//                  Teensy pins 31 / 30), STBY on the carrier's D0 (Teensy pin 4).
+// A reference node (ESP32-S3 + SN65HVD230) is the other end of the bus and
+// follows our commands (see bench_protocol.h).
 //
 // Serial commands:
 //   r  functional test: Normal / Standby / Normal, about 9 s (also runs on connect)
@@ -19,9 +21,29 @@ using namespace bench;
 
 namespace {
 
+// Pin numbers and the processor pads behind them (the stuck-TX test takes the
+// pads away from FlexCAN, so it needs the pad registers, not just pin numbers).
+#if defined(ARDUINO_TEENSY_MICROMOD)
+#define BENCH_CAN CAN3
+#define BENCH_BOARD_NAME "MicroMod Teensy, CAN3 on CAN_TX/CAN_RX, STBY on D0"
+#define CAN_TX_MUX IOMUXC_SW_MUX_CTL_PAD_GPIO_EMC_36
+#define CAN_TX_PAD IOMUXC_SW_PAD_CTL_PAD_GPIO_EMC_36
+#define CAN_RX_MUX IOMUXC_SW_MUX_CTL_PAD_GPIO_EMC_37
+#define CAN_RX_PAD IOMUXC_SW_PAD_CTL_PAD_GPIO_EMC_37
+constexpr uint8_t CAN_RX_PIN = 30;  // carrier CAN_RX, pad GPIO_EMC_37
+constexpr uint8_t CAN_TX_PIN = 31;  // carrier CAN_TX, pad GPIO_EMC_36
+constexpr uint8_t STANDBY_PIN = 4;  // carrier D0; module STBY: LOW = Normal, HIGH = Standby
+#else
+#define BENCH_CAN CAN2
+#define BENCH_BOARD_NAME "Teensy 4.1, CAN2 on pins 0/1, STBY on pin 2"
+#define CAN_TX_MUX IOMUXC_SW_MUX_CTL_PAD_GPIO_AD_B0_02
+#define CAN_TX_PAD IOMUXC_SW_PAD_CTL_PAD_GPIO_AD_B0_02
+#define CAN_RX_MUX IOMUXC_SW_MUX_CTL_PAD_GPIO_AD_B0_03
+#define CAN_RX_PAD IOMUXC_SW_PAD_CTL_PAD_GPIO_AD_B0_03
 constexpr uint8_t CAN_RX_PIN = 0;   // CRX2, pad GPIO_AD_B0_03
 constexpr uint8_t CAN_TX_PIN = 1;   // CTX2, pad GPIO_AD_B0_02
 constexpr uint8_t STANDBY_PIN = 2;  // module STBY: LOW = Normal, HIGH = Standby
+#endif
 
 constexpr uint32_t SEND_PERIOD_MS = 10;
 constexpr uint32_t NORMAL_PHASE_MS = 3000;
@@ -32,7 +54,7 @@ constexpr uint8_t STRESS_QUEUE_DEPTH = 4;  // frames waiting behind the transmit
 constexpr uint32_t STUCK_HOLD_MS = 300;
 constexpr uint32_t OUTAGE_MS = 100;
 
-FlexCAN_T4<CAN2, RX_SIZE_256, TX_SIZE_16> can;
+FlexCAN_T4<BENCH_CAN, RX_SIZE_256, TX_SIZE_16> can;
 
 enum class Traffic { None, Functional, Stress };
 
@@ -94,8 +116,8 @@ struct ControllerHealth {
 };
 
 ControllerHealth readControllerHealth() {
-  const uint32_t errorCounters = FLEXCANb_ECR(CAN2);
-  const uint32_t errorStatus = FLEXCANb_ESR1(CAN2);
+  const uint32_t errorCounters = FLEXCANb_ECR(BENCH_CAN);
+  const uint32_t errorStatus = FLEXCANb_ESR1(BENCH_CAN);
   return {static_cast<uint8_t>(errorCounters & 0xFF),
           static_cast<uint8_t>((errorCounters >> 8) & 0xFF),
           static_cast<uint8_t>((errorStatus >> 4) & 0x3)};
@@ -213,9 +235,9 @@ void handleFrame(const CAN_message_t& frame) {
 void pumpOnce(Traffic traffic) {
   CAN_message_t frame;
   while (can.readFIFO(frame)) handleFrame(frame);
-  if (FLEXCANb_IFLAG1(CAN2) & FLEXCAN_IFLAG1_BUF7I) {
+  if (FLEXCANb_IFLAG1(BENCH_CAN) & FLEXCAN_IFLAG1_BUF7I) {
     fifoOverruns++;
-    FLEXCANb_IFLAG1(CAN2) = FLEXCAN_IFLAG1_BUF7I;  // write 1 to clear
+    FLEXCANb_IFLAG1(BENCH_CAN) = FLEXCAN_IFLAG1_BUF7I;  // write 1 to clear
   }
   const ControllerHealth health = readControllerHealth();
   if (health.transmitErrors > peakTransmitErrors) peakTransmitErrors = health.transmitErrors;
@@ -334,7 +356,7 @@ bool reportStandbyPhase(const PhaseResult& phase) {
   Serial.printf("[%-9s] %s  received %lu from ESP32 (expect 0) | probe frame: %s, TX errors %u\n",
                 "Standby", pass ? "PASS" : "FAIL", received,
                 faultConfinementName(phase.health.faultConfinement), phase.health.transmitErrors);
-  if (!receiverOff) Serial.println("            -> receiver still on: STBY is not reaching the MCP2562 (check pin 2 wiring)");
+  if (!receiverOff) Serial.println("            -> receiver still on: STBY is not reaching the MCP2562 (check the STBY wiring)");
   if (!transmitterOff) Serial.println("            -> probe was acknowledged: transmitter still on in Standby");
   return pass;
 }
@@ -456,10 +478,10 @@ bool runStuckTransmitTest() {
   serviceBusFor(20, Traffic::None);  // let our last frame finish
 
   // Take both pins away from FlexCAN so we can drive TX and watch RX directly.
-  const uint32_t transmitMux = IOMUXC_SW_MUX_CTL_PAD_GPIO_AD_B0_02;
-  const uint32_t transmitPad = IOMUXC_SW_PAD_CTL_PAD_GPIO_AD_B0_02;
-  const uint32_t receiveMux = IOMUXC_SW_MUX_CTL_PAD_GPIO_AD_B0_03;
-  const uint32_t receivePad = IOMUXC_SW_PAD_CTL_PAD_GPIO_AD_B0_03;
+  const uint32_t transmitMux = CAN_TX_MUX;
+  const uint32_t transmitPad = CAN_TX_PAD;
+  const uint32_t receiveMux = CAN_RX_MUX;
+  const uint32_t receivePad = CAN_RX_PAD;
   pinMode(CAN_RX_PIN, INPUT);
   digitalWriteFast(CAN_TX_PIN, HIGH);
   pinMode(CAN_TX_PIN, OUTPUT);
@@ -505,10 +527,10 @@ bool runStuckTransmitTest() {
     }
   }
   digitalWriteFast(CAN_TX_PIN, HIGH);
-  IOMUXC_SW_MUX_CTL_PAD_GPIO_AD_B0_02 = transmitMux;
-  IOMUXC_SW_PAD_CTL_PAD_GPIO_AD_B0_02 = transmitPad;
-  IOMUXC_SW_MUX_CTL_PAD_GPIO_AD_B0_03 = receiveMux;
-  IOMUXC_SW_PAD_CTL_PAD_GPIO_AD_B0_03 = receivePad;
+  CAN_TX_MUX = transmitMux;
+  CAN_TX_PAD = transmitPad;
+  CAN_RX_MUX = receiveMux;
+  CAN_RX_PAD = receivePad;
 
   // Back to normal: both directions must work again.
   const BusCounters before = counters;
@@ -601,7 +623,7 @@ void setup() {
     // sees a healthy partner rather than a silent one.
     serviceBusFor(SEND_PERIOD_MS, Traffic::Functional);
   }
-  Serial.println("crd-mcp2562 bench test (Teensy 4.1, CAN2, STBY on pin 2)");
+  Serial.println("crd-mcp2562 bench test (" BENCH_BOARD_NAME ")");
   printMenu();
   runFunctionalTest();
   printMenu();
