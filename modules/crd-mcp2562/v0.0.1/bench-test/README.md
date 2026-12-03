@@ -53,6 +53,7 @@ The functional test runs when the Teensy's serial monitor connects. Commands:
 | `p` | Wiring probe: checks TX, RX, STBY and power by driving the CAN pins directly | 1 s |
 | `r` | Functional test: Normal / Standby / Normal | 9 s |
 | `s` | Stress test: back-to-back self-checking traffic at 500 kbit/s and 1 Mbit/s, then stuck TX | 35 s |
+| `k` | Soak (burn-in): the 1 Mbit/s stress run for 24 h, a progress line each minute, first error time-stamped; any key ends it early with a verdict | 24 h |
 | `w` | Watch mode: steady traffic with outage detection, for pulling and shorting wires | until a key |
 
 To swap boards, unplug the Teensy's USB (that powers down the board), swap, plug it

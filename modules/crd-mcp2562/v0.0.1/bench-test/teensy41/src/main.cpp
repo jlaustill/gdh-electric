@@ -50,6 +50,8 @@ constexpr uint32_t NORMAL_PHASE_MS = 3000;
 constexpr uint32_t STANDBY_PHASE_MS = 2000;
 constexpr uint32_t SETTLE_MS = 300;  // ignored after each mode change
 constexpr uint32_t STRESS_SECONDS = 10;
+constexpr uint32_t SOAK_SECONDS = 24 * 3600;
+constexpr uint32_t SOAK_REPORT_SECONDS = 60;
 constexpr uint8_t STRESS_QUEUE_DEPTH = 4;  // frames waiting behind the transmit mailbox
 constexpr uint32_t STUCK_HOLD_MS = 300;
 constexpr uint32_t OUTAGE_MS = 100;
@@ -384,9 +386,23 @@ const char* verdictName(Verdict verdict) {
   return "INCONCLUSIVE";
 }
 
-Verdict runStressPhase(uint8_t bitrateCode) {
+// Every error either side has seen so far in this stress run. The ESP32's part
+// arrives in its status frames, so it lags by up to 250 ms.
+uint32_t stressErrorsSoFar() {
+  return stressReceiver.corrupt + stressReceiver.gaps + esp32Status.stressCorrupt + esp32Status.stressGaps +
+         esp32Status.busErrors + esp32Status.busOffCount;
+}
+
+void printElapsed(uint32_t ms) {
+  const uint32_t seconds = ms / 1000;
+  Serial.printf("%2luh%02lum%02lus", seconds / 3600, (seconds / 60) % 60, seconds % 60);
+}
+
+// One stress run: self-checking back-to-back traffic both ways for `seconds`,
+// a progress line every `reportEverySeconds`. Any key ends it early; the
+// verdict then covers the time that ran.
+Verdict runStressPhase(uint8_t bitrateCode, uint32_t seconds, uint32_t reportEverySeconds, const char* label) {
   const uint32_t bitrate = bitrateFromCode(bitrateCode);
-  const char* label = bitrateCode == BITRATE_1M ? "Stress 1M" : "Stress 500k";
   if (!switchBitrate(bitrateCode)) {
     Serial.printf("[%-11s] FAIL  the ESP32 did not answer at %lu kbit/s\n", label, bitrate / 1000);
     return Verdict::Fail;
@@ -405,31 +421,54 @@ Verdict runStressPhase(uint8_t bitrateCode) {
   peakTransmitErrors = healthAtStart.transmitErrors;
   peakReceiveErrors = healthAtStart.receiveErrors;
 
-  Serial.printf("  %s: %lu s of back-to-back traffic both ways\n", label, STRESS_SECONDS);
+  Serial.printf("  %s: ", label);
+  printElapsed(seconds * 1000);
+  Serial.printf(" of back-to-back traffic both ways at %lu kbit/s (any key stops early)\n", bitrate / 1000);
   sendControl(COMMAND_STRESS_START);
   const uint32_t start = millis();
+  const uint32_t reportEveryMs = reportEverySeconds * 1000;
   uint32_t lastPrint = start;
   uint64_t bitsAtLastPrint = 0;
   uint32_t sentAtLastPrint = 0;
   uint32_t receivedAtLastPrint = 0;
-  while (millis() - start < STRESS_SECONDS * 1000) {
+  uint32_t firstErrorAtMs = 0;
+  bool stoppedEarly = false;
+  while (millis() - start < seconds * 1000) {
     pumpOnce(Traffic::Stress);
-    if (millis() - lastPrint >= 1000) {
-      lastPrint += 1000;
+    const uint32_t elapsed = millis() - start;
+    // Skip the first second: the ESP32's status can still carry the last run's counts.
+    if (firstErrorAtMs == 0 && elapsed > 1000 && stressErrorsSoFar() != 0) {
+      firstErrorAtMs = elapsed;
+      Serial.print("    !! first error at ");
+      printElapsed(elapsed);
+      Serial.println();
+    }
+    if (millis() - lastPrint >= reportEveryMs) {
+      lastPrint += reportEveryMs;
       const uint64_t bits = stressBitsSent + stressReceiver.bits;
-      Serial.printf("    sent %5lu/s, received %5lu/s, bus load %3lu%%\n",
-                    stressFramesSent - sentAtLastPrint, stressReceiver.valid - receivedAtLastPrint,
-                    static_cast<uint32_t>((bits - bitsAtLastPrint) * 100 / bitrate));
+      Serial.print("    ");
+      printElapsed(elapsed);
+      Serial.printf("  sent %5lu/s, received %5lu/s, bus load %3lu%% | errors so far %lu\n",
+                    (stressFramesSent - sentAtLastPrint) / reportEverySeconds,
+                    (stressReceiver.valid - receivedAtLastPrint) / reportEverySeconds,
+                    static_cast<uint32_t>((bits - bitsAtLastPrint) * 100 / (static_cast<uint64_t>(bitrate) * reportEverySeconds)),
+                    stressErrorsSoFar());
       bitsAtLastPrint = bits;
       sentAtLastPrint = stressFramesSent;
       receivedAtLastPrint = stressReceiver.valid;
     }
+    if (Serial.available()) {
+      while (Serial.available()) Serial.read();
+      stoppedEarly = true;
+      break;
+    }
   }
   sendControl(COMMAND_STRESS_STOP);
   const uint32_t stoppedAt = millis();
+  const uint32_t ranMs = stoppedAt - start;
   serviceBusFor(500, Traffic::None);  // let the tail drain and the final status arrive
 
-  const uint32_t load = static_cast<uint32_t>((stressBitsSent + stressReceiver.bits) * 100 / (static_cast<uint64_t>(bitrate) * STRESS_SECONDS));
+  const uint32_t load = static_cast<uint32_t>((stressBitsSent + stressReceiver.bits) * 100000 / (static_cast<uint64_t>(bitrate) * ranMs));
   const bool statusFresh = esp32Status.receivedAt != 0 && static_cast<int32_t>(esp32Status.receivedAt - stoppedAt) > 50;
   const uint32_t lostToEsp32 = stressFramesSent - (esp32Status.stressValid + esp32Status.stressCorrupt);
   const uint32_t overruns = fifoOverruns - overrunsAtStart;
@@ -447,7 +486,14 @@ Verdict runStressPhase(uint8_t bitrateCode) {
     verdict = Verdict::Fail;
   }
 
-  Serial.printf("[%-11s] %s  bus load %lu%% (excluding stuff bits)\n", label, verdictName(verdict), load);
+  Serial.printf("[%-11s] %s  ran ", label, verdictName(verdict));
+  printElapsed(ranMs);
+  Serial.printf("%s, bus load %lu%% (excluding stuff bits)\n", stoppedEarly ? " (stopped early)" : "", load);
+  if (firstErrorAtMs != 0) {
+    Serial.print("      first error at ");
+    printElapsed(firstErrorAtMs);
+    Serial.println();
+  }
   Serial.printf("      Teensy -> ESP32: %lu sent, %lu received OK, %lu lost, %u corrupt\n",
                 stressFramesSent, esp32Status.stressValid, lostToEsp32, esp32Status.stressCorrupt);
   Serial.printf("      ESP32 -> Teensy: %lu received OK, %lu lost, %lu corrupt\n",
@@ -561,14 +607,24 @@ bool runStuckTransmitTest() {
 void runStressSuite() {
   testRunNumber++;
   Serial.printf("\n=== crd-mcp2562 stress test, run %lu ===\n", testRunNumber);
-  const Verdict slow = runStressPhase(BITRATE_500K);
-  const Verdict fast = runStressPhase(BITRATE_1M);
+  const Verdict slow = runStressPhase(BITRATE_500K, STRESS_SECONDS, 1, "Stress 500k");
+  const Verdict fast = runStressPhase(BITRATE_1M, STRESS_SECONDS, 1, "Stress 1M");
   const bool stuck = runStuckTransmitTest();
   switchBitrate(BITRATE_500K);
   Verdict overall = Verdict::Pass;
   if (slow == Verdict::Inconclusive || fast == Verdict::Inconclusive) overall = Verdict::Inconclusive;
   if (slow == Verdict::Fail || fast == Verdict::Fail || !stuck) overall = Verdict::Fail;
   Serial.printf("RESULT: %s\n", verdictName(overall));
+}
+
+// Soak (burn-in): the 1 Mbit/s stress run for a day. Marginal solder joints and
+// weak parts tend to fail early in life, mostly within the first day of use.
+void runSoak() {
+  testRunNumber++;
+  Serial.printf("\n=== crd-mcp2562 soak test, run %lu ===\n", testRunNumber);
+  const Verdict verdict = runStressPhase(BITRATE_1M, SOAK_SECONDS, SOAK_REPORT_SECONDS, "Soak 1M");
+  switchBitrate(BITRATE_500K);
+  Serial.printf("RESULT: %s\n", verdictName(verdict));
 }
 
 // ---------------------------------------------------------------------------
@@ -716,7 +772,7 @@ void runWiringProbe() {
 }
 
 void printMenu() {
-  Serial.println("commands: r = functional test, s = stress test, w = watch mode (pull wires), p = wiring probe");
+  Serial.println("commands: r = functional test, s = stress test, w = watch mode (pull wires), p = wiring probe, k = 24 h soak");
 }
 
 }  // namespace
@@ -747,7 +803,8 @@ void loop() {
     if (command == 's') runStressSuite();
     if (command == 'w') runWatch();
     if (command == 'p') runWiringProbe();
-    if (command == 'r' || command == 's' || command == 'w' || command == 'p') printMenu();
+    if (command == 'k') runSoak();
+    if (command == 'r' || command == 's' || command == 'w' || command == 'p' || command == 'k') printMenu();
   }
   serviceBusFor(SEND_PERIOD_MS, Traffic::Functional);
 }
