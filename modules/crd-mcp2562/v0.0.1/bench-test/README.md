@@ -29,6 +29,11 @@ cd esp32s3  && pio run -t upload && pio device monitor   # reference node, leave
 cd teensy41 && pio run -t upload && pio device monitor   # test master, prints PASS/FAIL
 ```
 
+Use the ESP32 board's **UART** port (the log is printed there) and plug both boards
+straight into the computer: KVM-switch USB ports often pass only keyboards and mice.
+If the Teensy upload says `error writing to Teensy`, run it again; the first attempt
+sometimes races the Teensy's reboot into its bootloader.
+
 The test runs when the Teensy's serial monitor connects. Send `r` to run it again.
 To swap boards, unplug the Teensy's USB (that powers down the board), swap, plug it
 back in, and reopen the monitor.

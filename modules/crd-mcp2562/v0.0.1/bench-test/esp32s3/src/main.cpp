@@ -25,6 +25,8 @@ constexpr uint32_t STANDBY_PROBE_ID = 0x1FF;
 constexpr uint32_t SEND_PERIOD_MS = 10;
 constexpr uint32_t REPORT_PERIOD_MS = 1000;
 constexpr uint8_t ERROR_PASSIVE_THRESHOLD = 128;
+// A forward jump this large (10 s of frames) can only be a backwards step in disguise.
+constexpr uint16_t TEENSY_RESTART_JUMP = 1000;
 
 uint16_t nextSequence = 0;
 uint32_t framesHeardFromTeensy = 0;
@@ -68,7 +70,13 @@ void handleFrame(const twai_message_t& frame) {
   if (frame.identifier != TEENSY_FRAME_ID || frame.data_length_code != 8) return;
   const uint16_t sequence = getU16(&frame.data[0]);
   if (haveTeensySequence) {
-    gapsInTeensySequence += static_cast<uint16_t>(sequence - lastTeensySequence - 1);
+    const uint16_t missed = static_cast<uint16_t>(sequence - lastTeensySequence - 1);
+    if (missed > TEENSY_RESTART_JUMP) {
+      // The sequence went backwards: the Teensy restarted (a board swap power-cycles it).
+      Serial.println("  (Teensy restarted: sequence tracking reset)");
+    } else {
+      gapsInTeensySequence += missed;
+    }
   }
   lastTeensySequence = sequence;
   haveTeensySequence = true;

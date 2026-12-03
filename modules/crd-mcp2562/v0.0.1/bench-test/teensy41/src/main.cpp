@@ -42,10 +42,12 @@ struct BusCounters {
   uint32_t gapsInEsp32Sequence = 0;
   uint32_t esp32HeardFromUs = 0;    // latest value the ESP32 reported
   uint16_t esp32GapsInOurSequence = 0;
+  uint32_t esp32Restarts = 0;       // its reported counters went backwards
 };
 
 BusCounters counters;
 uint16_t nextSequence = 0;
+uint32_t nextSendAt = 0;  // one global schedule, so traffic stays at exactly 100/s
 uint16_t lastEsp32Sequence = 0;
 bool haveEsp32Sequence = false;
 uint32_t testRunNumber = 0;
@@ -94,7 +96,12 @@ void sendCounterFrame() {
   putU16(&frame.buf[0], nextSequence);
   putU32(&frame.buf[2], counters.framesFromEsp32);
   putU16(&frame.buf[6], static_cast<uint16_t>(counters.gapsInEsp32Sequence));
-  if (can.write(frame) == 1) {
+  // seq = 1: send through one mailbox, oldest first. Otherwise frames that pile
+  // up while nobody acknowledges go out in mailbox order (scrambling sequence
+  // numbers), and FlexCAN_T4's events() can copy one queued frame into several
+  // mailboxes. write() returns 1 (in a mailbox) or -1 (queued); both will be sent.
+  frame.seq = 1;
+  if (can.write(frame) != 0) {
     nextSequence++;
     counters.framesSent++;
   }
@@ -118,22 +125,25 @@ void handleFrame(const CAN_message_t& frame) {
   lastEsp32Sequence = sequence;
   haveEsp32Sequence = true;
   counters.framesFromEsp32++;
-  counters.esp32HeardFromUs = getU32(&frame.buf[2]);
+  const uint32_t esp32Heard = getU32(&frame.buf[2]);
+  if (esp32Heard < counters.esp32HeardFromUs) counters.esp32Restarts++;
+  counters.esp32HeardFromUs = esp32Heard;
   counters.esp32GapsInOurSequence = getU16(&frame.buf[6]);
 }
 
 // Receive everything pending and, in Normal mode, keep our 10 ms traffic going.
 void serviceBusFor(uint32_t durationMs, bool sendTraffic) {
   const uint32_t start = millis();
-  uint32_t lastSend = start - SEND_PERIOD_MS;
   while (millis() - start < durationMs) {
     CAN_message_t frame;
     while (can.read(frame)) handleFrame(frame);
-    if (sendTraffic && millis() - lastSend >= SEND_PERIOD_MS) {
-      lastSend += SEND_PERIOD_MS;
+    const uint32_t now = millis();
+    if (sendTraffic && static_cast<int32_t>(now - nextSendAt) >= 0) {
+      // After a pause (Standby), restart the schedule instead of bursting to catch up.
+      nextSendAt = (now - nextSendAt > SEND_PERIOD_MS) ? now + SEND_PERIOD_MS : nextSendAt + SEND_PERIOD_MS;
       sendCounterFrame();
     }
-    can.events();
+    can.events();  // moves queued frames into the transmit mailbox
   }
 }
 
@@ -182,6 +192,9 @@ bool reportNormalPhase(const char* name, const PhaseResult& phase) {
                 phase.end.gapsInEsp32Sequence - phase.start.gapsInEsp32Sequence,
                 faultConfinementName(phase.health.faultConfinement),
                 phase.health.transmitErrors, phase.health.receiveErrors);
+  if (phase.end.esp32Restarts != phase.start.esp32Restarts) {
+    Serial.println("            -> the ESP32 restarted during this phase, so its counts are meaningless: send 'r' to rerun");
+  }
   if (phase.end.framesFromEsp32 == phase.start.framesFromEsp32) {
     Serial.println("            -> nothing heard from the ESP32: is it running, and are CANH/CANL and RX/TX wired?");
   }
