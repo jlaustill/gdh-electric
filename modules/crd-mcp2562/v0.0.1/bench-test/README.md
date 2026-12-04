@@ -88,7 +88,12 @@ they are a test-harness limit, not the board.
 
 ## Results
 
-| Board | Date | Tester | Functional | Stress 500k | Stress 1M | Stuck TX release |
-|---|---|---|---|---|---|---|
-| #1 | 2026-12-03 | Teensy 4.1 | PASS ×3 | (not run) | (not run) | (not run) |
-| #1 | 2026-12-03 | MicroMod Teensy | PASS | PASS ×2, 0 errors | PASS ×2, 0 errors | 1.036 ms |
+| Board | Date | Tester | Functional | Stress 500k | Stress 1M | Stuck TX release | 24 h soak (1M) |
+|---|---|---|---|---|---|---|---|
+| #1 | 2026-12-03 | Teensy 4.1 | PASS ×3 | (not run) | (not run) | (not run) | (not run) |
+| #1 | 2026-12-03 | MicroMod Teensy | PASS | PASS ×2, 0 errors | PASS ×2, 0 errors | 1.036 ms | PASS (judged)¹ |
+
+¹ Board #1 soak, 2026-12-03 14:13 to 2026-12-04 14:13: 968,388,382 frames, 0 lost, 0 corrupt.
+The firmware reported FAIL because of 2 bus errors, at 18 h 08 m and 19 h 06 m. Both were single,
+automatically retransmitted errors, and both happened when the breadboard was moved by hand, so they
+are counted against the bench, not the board. Leave the bench untouched during a soak.
