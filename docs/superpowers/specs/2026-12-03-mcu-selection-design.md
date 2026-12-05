@@ -62,6 +62,31 @@ The STM32H725ZGT3's temperature range is the same as **AEC-Q100 Grade 1** (−40
 
 The June decision anchored on the 68-pin `STM32H725RGV3` and claimed 3 FDCAN on it. **That was wrong.** Table 2 gives the RGV column **1/1**, i.e. only 2 CAN **[DS]**. Every package from 100 pins up has all three; LQFP144 does, and it is hand-solderable with no BGA fan-out. Never use the 68-pin package for this module.
 
+
+### Variant review (2026-12-05) — ZGT3 confirmed **[user]**
+
+Re-checked to confirm `STM32H725ZGT3` is the best STM32H7x5 variant. Choosing a variant **cannot fix the 125 °C thermal ceiling** (§4.2): the clock and voltage-scaling level set the power, and the package changes θJA by at most ~15%.
+
+| Axis | Choice | Why |
+|---|---|---|
+| H725 vs **H735** | **H725** | Same die, pinout and thermals. The H735 adds an AES/HASH accelerator, OTFDEC and **Secure access mode** (ST Root Secure Services: a private key unique to each chip, for locked firmware installation) **[DS13312 Rev 4]**. Lock-down capability works against a CC0 right-to-repair module, and software AES has ample headroom at CAN rates (estimate). On 2026-12-05 the H735ZGT3 was out of stock at ST eStore and on Findchips (15-week lead time). |
+| Flash E vs **G** | **G (1 MB)** | The 512 KB part saves little; the anti-landfill rule favors more. The H735 only exists as xG. |
+| Package | **LQFP144** | See below. |
+
+Packages with all 3 CAN and a range-3 option (WLCSP115 has no extended range, Table 2 note 3 **[DS]**):
+
+| Package | GPIO | θJA °C/W | θJB °C/W | Range 3 in distribution (2026-12-05) |
+|---|---|---|---|---|
+| LQFP100 (VGT3) | 67 | 43.8 | 19.8 | ST lists it active, no distributor stock |
+| TFBGA100 (VGH3) | 74 | 43.2 | 24.8 | LCSC C6303469 listed, 0 stock **[12-03]** |
+| **LQFP144 (ZGT3)** | **97** | **44.8** | **24.4** | **Yes: ST eStore, DigiKey** |
+| UFBGA169 (AGI3) | 121 | 38 | 18 | Active, no distributor stock; 0.5 mm-pitch BGA needs HDI |
+| LQFP176 | 119 | 48.3 | 29.1 | No range-3 part found |
+
+GPIO counts and θ values are from Table 2 and Table 139 **[DS]**. LQFP100 gains only 2% on θJA, and LQFP176 is worse. The BGAs gain ~15% but aren't stocked in range 3 and aren't hand-solderable. LQFP144 is the stocked, hand-solderable part with the most I/O.
+
+**Drop-in alternate: `STM32H735ZGT3`.** It is pin-compatible, so it fits the same board if someone needs hardware crypto. It has its own SVD (stm32-rs `devices/stm32h735.yaml`), so register code must be regenerated for it.
+
 ### ⚠️ Part-number traps
 
 - **`STM32H725ZGT6` is the 85 °C part**, and it is what LCSC lists (C730156) **[12-03]**. A value-substitution or BOM-matching tool will happily offer it. It fails the temperature requirement. Reject any `…6` suffix.
@@ -96,6 +121,15 @@ Three things improve it:
 
 Below 105 °C junction the full 520/550 MHz (VOS0) is available **[DS]**.
 
+
+### 4.3 Thermal policy: closed loop on the on-chip sensor **[user, 2026-12-05]**
+
+The module does not promise a fixed clock at 125 °C. Bare-metal firmware reads the H725's **digital temperature sensor (DTS)**, which measures the junction **[DS §3.21]**:
+- **Scaling:** run VOS0 (up to 550 MHz) when cool, and step the voltage-scaling level and clock down as the junction temperature rises.
+- **Threshold:** above Tj 30 °C the DTS offset error is **−7…+2 °C** **[DS Table 95]**, so a reading can be up to 7 °C low. Throttle at a **reading of ≤ 133 °C** to guarantee Tj ≤ 140 °C. The VOS0 105 °C limit needs the same 7 °C margin.
+- **Board:** heat leaves an LQFP through its leads (θJB 24.4 °C/W), so solid ground planes and ground connections into the carrier matter more than the package choice.
+- **Validation:** on the first build, run a 125 °C oven soak logging DTS readings against clock speed (the same pattern as the crd-mcp2562 24 h soak).
+
 ## 5. Considered, not chosen
 
 These were the assistant's suggestions in the 12-03 session. The owner did not adopt them; they are recorded so they aren't re-proposed blind.
@@ -105,12 +139,12 @@ These were the assistant's suggestions in the 12-03 session. The owner did not a
 ## 6. Open items (explicitly NOT decided)
 
 - ~~O1 — Sourcing vs the LCSC rule.~~ **Resolved 2026-12-05 [user]:** the MCU is exempt from the LCSC-only rule. "LCSC isn't likely to stock a truly automotive grade part for the MCU, if they do, bonus, if not, I can use pcbway or some other manufacturer." Never accept the LCSC-listed `STM32H725ZGT6` (85 °C) as a substitute. Channel check on 2026-12-05: [ST eStore](https://estore.st.com/en/stm32h725zgt3-cpn.html) in stock at $15.10 (1–9 pcs) to $8.28 (≥1,080); [DigiKey](https://www.digikey.com/en/products/detail/stmicroelectronics/STM32H725ZGT3/18085495) 8 in stock at $14.98.
-- **O2 — Thermal operating point.** Which clock and VOS policy the module promises at 125 °C ambient (§4.2). Possibly validate with a thermal measurement on the first build.
+- ~~O2 — Thermal operating point.~~ **Resolved 2026-12-05 [user]:** closed-loop DTS throttling (§4.3), validated by a 125 °C oven soak on the first build.
 - ~~O3 — Firmware burden.~~ **Resolved 2026-12-05 [user]:** "now I'm finished up [svd2cnx], so this is no longer a concern, everything will be bare metal going forward." Firmware is bare metal on cnx register code generated from the stm32-rs patched SVD; there is no vendor HAL, CubeMX or RTOS dependency.
-- **O4 — SVD home.** Where the stm32-rs patched `stm32h725.svd.patched` lives permanently. Likely beside the firmware that uses it, not in this hardware repo.
+- ~~O4 — SVD home.~~ **Resolved 2026-12-05 [user]:** commit it in this repo at module level (the chip's register map is not tied to a board revision): `modules/mcu-stm32h725/registers/`, holding the stm32-rs patched SVD, the generated `.cnx` and `svd2cnx-report.md`. svd2cnx stamps the SVD's sha256 into its output, so the committed SVD lets anyone regenerate and verify it even if stm32-rs is gone. **Before committing the SVD:** verify its license (it derives from ST's file, reported as Apache-2.0 on 12-03, not re-verified) and add the folder's own license notice, since it is not CC0. Spec Part 2 §1 also needs an amendment to allow a module-level folder beside the version folders.
 - **O5 — Toolchain dependency on cnx.** The `svd2cnx` design is merged (smeltworks/cnx#2589). On 2026-12-05 the tracking issue [smeltworks/cnx#2582](https://github.com/smeltworks/cnx/issues/2582) and epic #2585 were still open on GitHub. Per the cnx rule, there is no local workaround script; register code comes only from `svd2cnx`.
-- **O6 — Module name and version folder** (`modules/<name>/<version>/`), plus carrier split per the spec's on-module-vs-carrier doctrine.
-- **O7 — Datasheet supplier code.** The spec names datasheets `<ManufacturerPart>_<SupplierCode>.pdf`. Until O1 picks a supplier, the datasheet is filed as `datasheets/STM32H725ZGT3.pdf`. Rename it once a supplier code exists.
+- ~~O6 — Module name.~~ **Resolved 2026-12-05 [user]:** `modules/mcu-stm32h725/`, first version `v0.0.1`. The name follows `crd-mcp2562` (role plus chip) and stays valid with the H735 alternate. The on-module vs carrier split is still open, as part of the footprint work.
+- **O7 — Datasheet supplier code.** The spec names datasheets `<ManufacturerPart>_<SupplierCode>.pdf`. Keep `datasheets/STM32H725ZGT3.pdf` until PCBWay or another assembler quotes the part, then add the distributor part number they buy.
 
 ## 7. Group A — full comparison table (as of 2026-12-03)
 
