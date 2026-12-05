@@ -1,0 +1,125 @@
+# mcu-stm32h725 — footprint and pin-out (2026-12-05)
+
+Companion to `2026-12-03-mcu-selection-design.md` (the part: STM32H725ZGT3, LQFP144).
+Provenance: **[user]** = the owner decided it; **[proposed]** = Claude's proposal, not yet confirmed;
+**[Fritzing]** = read from Fritzing's MB-102 breadboard part (`fritzing-parts`, `core/breadboard2.fzp`,
+`svg/core/breadboard/breadboard2.svg`, 72 px = 1"). That part is an illustrative model drawn on a 0.1" grid
+by construction, **not a manufacturer drawing**. BusBoard's BB830 datasheet (Rev 7) gives only the outline,
+6.50" × 2.20", with no hole positions. No dimensioned hole drawing for either board was found. The printed
+fit test (§4) is therefore the real check.
+
+## 1. Form factor **[user]**
+
+- Breadboard-friendly **and** carrier-ready, like `crd-mcp2562`.
+- The module straddles **one power rail running between two breadboards**. It takes VIN and GND from that rail.
+- Two rows of 0.1" holes down each long side. The NUCLEO-H723ZG morpho headers are a **style reference only**:
+  copied exactly, they would not fit a breadboard.
+  - **Outer rows:** male pins pointing down, into the breadboard.
+  - **Inner rows:** female sockets pointing up, for jumper wires. Their tails are trimmed as flush as possible.
+- **Flat bottom, no components.** A carrier solders to the same holes using plain round pads.
+- One USB-C. Two buttons. No Ethernet. The goal is the most versatile board possible.
+- About 30 pins per row. Fewer is better; one more is acceptable.
+
+## 2. Geometry: designed to the standard breadboard, not one specific board **[user]**
+
+The reference is the common 830-point MB-102 / BB830 pattern. Fritzing's MB-102 part **[Fritzing]**:
+
+| Feature | Position across the board | Notes |
+|---|---|---|
+| Power-rail pair | 0.1" and 0.2" from the edge | rail center at 0.15" |
+| Terminal strip J…F | 0.5"…0.9" | 0.3" gap from the rail |
+| Center channel | between 0.9" and 1.2" | no holes |
+| Terminal strip E…A | 1.2"…1.6" | |
+| Rail groups | 5 holes, then a 1-hole gap (0.6" period) | |
+
+Every hole sits on the 0.1" grid across the board. The owner measured about 18.5 mm from the rail center to
+column F on their own board. That agrees with 0.75" (19.05 mm) on the grid.
+
+Measured from the center of the shared rail, which is the module center:
+
+| Module feature | Offset | Lands in |
+|---|---|---|
+| VIN / GND pins | ±0.05" (1.27 mm) | the rail's two rows |
+| Inner rows (female, up) | ±0.95" (24.13 mm) | over the channel: no hole, by design |
+| Outer rows (male, down) | ±1.05" (26.67 mm) | the first column past the channel: E on one board, F on the other. Leaves 4 free holes per position. **[user]** prefers this to landing in the near strip with 1 free hole |
+| Board edge **[proposed]** | ±1.10" (27.94 mm): 2.2" (55.88 mm) wide | 55 mm would clip the outer pads (edge 27.50 mm, pad edge 27.52 mm) |
+
+**Rail-hole phase along the length varies between boards.** Fritzing's model puts the rail holes in line with
+the terminal columns. The owner's board shifts them half a pitch (1.27 mm). The footprint must commit to one;
+the fit test (§4) tests both.
+
+**Assumes exactly one rail strip between the two terminal areas.** If both boards keep their rail strips, the
+four rail rows put one side's outer row in the near strip and its inner row over live holes.
+
+**Not yet verified:** the second breadboard. With one rail strip shared between two boards, the second board's
+column F must also sit 0.75" from the rail center. That depends on how the detachable rail strip mates with a
+board that has had its own strip removed. The fit test checks it.
+
+## 3. Pin-out rules **[user]**
+
+- **On the module and not broken out:** the HSE crystal (PH0/PH1). CAN bit timing needs it, and a crystal cannot
+  work across a header. The 32.768 kHz LSE crystal (PC14/PC15) is handled the same way **[proposed]**.
+- **Broken out even though used on the module.** A module sealed inside an enclosure must still expose these to
+  whatever it is wired to (right to repair):
+  - **PA11/PA12** (USB D−/D+): routed to the USB-C **and** to header pins.
+  - **NRST and BOOT0:** wired to the two buttons (RESET, BOOT0) **and** to header pins. Holding BOOT0 at reset
+    starts the ROM USB DFU bootloader, so the board can be reflashed with no programmer.
+- **Outer rows carry the signals people use most:** CAN, UART, SPI and SWD. The breadboard reaches the outer
+  rows directly; inner-row pins need a jumper.
+
+### Count **[proposed]**
+
+| | Count |
+|---|---|
+Checked pin by pin against DS13311 Table 8 (LQFP144 column):
+
+| | Count |
+|---|---|
+| LQFP144 GPIO (Table 2; Table 8 agrees; includes PH0/PH1, PC14/PC15, PA13/PA14) | 97 |
+| − HSE crystal PH0/PH1 | −2 |
+| − LSE crystal PC14/PC15 | −2 |
+| GPIO broken out (PA11/PA12 included) | 93 |
+| + PC2_C, PC3_C (pins 30/31: analog-only ADC inputs, not counted as GPIO) | +2 |
+| + NRST, BOOT0, VBAT, VREF+, 3V3 out | +5 |
+| **Signal holes** | **100** |
+
+Kept on the module, no hole: PDR_ON (strapped to VDD so the internal reset supervisor stays on), VDDA, the SMPS
+pins, the VCAPs, VDDLDO, and the USB supply pins.
+
+At 28 per row (112 holes), 12 holes remain for GND, about one every 9 pins. At 26 per row, only 4 remain.
+VIN and GND from the rail are separate holes, outside these rows.
+
+**Placement constraint.** The rail pins sit at the module's center line, which is also where the 22 mm LQFP144
+wants to sit. So the rail pins go at one end, clear of the MCU: 3 VIN + 3 GND, inside one 5-hole rail group.
+The USB-C and the buttons go at the other end.
+
+## 4. Fit test
+
+`mcu-footprint/fit-test.scad` (parametric OpenSCAD) → `mcu-footprint/fit-test.stl`. It is a 1.6 mm plate with
+every hole at its §2 position, 28 per row. The VIN/GND grooves accept the rail in either phase. Raised
+outlines show the MCU, the USB-C and the buttons.
+
+Print it flat, raised outlines up. If the pins will not go in, raise `hole_diameter` (default 1.4 mm); if they
+fall out, lower it.
+
+How to test:
+1. Fit male headers with the plastic spacer **under** the plate, short tails up through the holes, so the long
+   pins reach full depth in the breadboard.
+2. Fit female sockets on top in the inner rows.
+3. Plug it into two breadboards sharing one rail strip, then check:
+
+- The outer pins enter the first column past the channel on **both** boards.
+- Which way the rail pins sit in the grooves: in line with the terminal columns, or shifted half a pitch.
+- Whether 3 rail pins per net fit inside one rail group.
+- Whether the edge margins look right.
+
+## 5. Open
+
+- Confirm the 2.2" width and 28 pins per row (the fit test).
+- Confirm the LSE crystal stays on the module.
+- Commit to one rail-pin phase after the fit test.
+- The VIN input range. The footprint is symmetric about the rail, so the module also plugs in turned 180°,
+  which swaps VIN and GND. **Reverse-polarity protection on VIN** is silently omittable, so per the doctrine
+  it goes on the module.
+- Spec amendments: Part 1 §3 prefers castellations, so it needs to allow a flat-soldered plated-hole grid.
+  Part 2 §1 needs to allow a module-level `registers/` folder.
