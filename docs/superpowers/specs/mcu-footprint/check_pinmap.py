@@ -4,8 +4,8 @@
 Usage:
     python3 -I check_pinmap.py [footprint-doc.md] [datasheet.pdf | datasheet.txt]
 
-Defaults: ../2026-12-05-mcu-footprint-design.md and ../datasheets/STM32H725ZGT3.pdf,
-relative to this script. A PDF is converted with `pdftotext -layout` (poppler-utils).
+Defaults: ../2026-12-05-mcu-footprint-design.md, relative to this script, and
+modules/mcu-stm32h725/v0.0.1/datasheets/STM32H725ZGT3.pdf, relative to the repository root. A PDF is converted with `pdftotext -layout` (poppler-utils).
 
 The script reads the datasheet on its own and trusts nothing the doc says about it:
 - LQFP144 pin numbers and I/O structures come from Table 8;
@@ -23,7 +23,9 @@ import sys
 
 SCRIPT_DIRECTORY = pathlib.Path(__file__).resolve().parent
 DEFAULT_DOCUMENT = SCRIPT_DIRECTORY.parent / "2026-12-05-mcu-footprint-design.md"
-DEFAULT_DATASHEET = SCRIPT_DIRECTORY.parent / "datasheets" / "STM32H725ZGT3.pdf"
+REPOSITORY_ROOT = SCRIPT_DIRECTORY.parents[3]
+DEFAULT_DATASHEET = (REPOSITORY_ROOT / "modules" / "mcu-stm32h725" / "v0.0.1" / "datasheets"
+                     / "STM32H725ZGT3.pdf")
 
 PITCH_MILLIMETERS = 2.54
 POSITIONS_PER_ROW = 28

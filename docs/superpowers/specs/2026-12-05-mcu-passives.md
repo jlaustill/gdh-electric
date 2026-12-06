@@ -177,6 +177,12 @@ The formula is CL1 = CL2 = 2·(CL − Cs) (AN2867 §3.3).
 **HSE load capacitor: decided [user, 2026-12-06]: TDK CGA3E2NP01H080D080AA (8 pF, ±0.5 pF), with B14 relaxed to ±0.5 pF.**
 - **The need as first written:** 8–8.2 pF, rated ≥ 150 °C (R12), ±0.25 pF or tighter (B14), AEC-Q200.
 - **The result:** no candidate met all of these and was seen in stock, so the owner relaxed the tolerance. The table is the record.
+- **Exact-code check [proposed, Task 7a]:** CGA3E2NP01H080D080AA decodes on the TDK catalog's "Catalog number construction" (pdf p. 4) as
+  CGA (series), 3 (0603, 1.60 × 0.80 mm), E (0.80 mm), 2 (life test at 2 × rated voltage), NP0 (0 ± 30 ppm/°C, −55…+150 °C), 1H (50 V),
+  080 (8 pF), D (±0.50 pF), 080 (0.80 mm), A (178 mm reel, 4 mm pitch), A (TDK internal code). The range table lists it in the 8 pF,
+  1608, 0.50 pF row, 50 V column (pdf p. 11). AEC-Q200: "AEC-Q200 compliant" for the catalog (pdf p. 3). So it is 8 pF, ±0.5 pF, C0G-class
+  NP0, rated to 150 °C (≥ 125 °C), AEC-Q200. **LCSC: no code found** (web search 2026-12-06; LCSC lists other TDK NP0 codes, not this one),
+  so it goes through PCBWay sourcing.
 
 | Candidate | What it meets | Why it is not picked |
 |---|---|---|
@@ -266,7 +272,7 @@ One series for every resistor: **ROHM ESR10 EZPF**, 0805 anti-surge thick film, 
 | **100 kΩ**, B9 VBAT series | 1 | **ESR10EZPF1003** | MCU | µW | **Value [user, 2026-12-06]: 100 kΩ** (blocks doc §6.1, approved). VBAT pin current with VDD present is unverified | **not found**, as for 47 Ω |
 | **2.0 Ω**, B7 bead damper | 1 | **ESR10EZPF2R00** | MCU | 0.2 mW at 10 mA | ≤ 29.4 mW at 150 °C | **C3014169, 9,650** |
 
-**Not in scope:** the **B9 diode** (no task owns it; the default is approved in the blocks doc §6.1). PDR_ON (B11) needs no resistor.
+**Not in scope:** the **B9 diode** (no task owned it; the default is approved in the blocks doc §6.1; **picked in Task 7a [proposed]: Nexperia BAS116,215**, blocks doc B9). PDR_ON (B11) needs no resistor.
 
 ## 6. Regulator passives (the TI X8L output capacitor is accepted [user, 2026-12-06])
 
@@ -344,7 +350,7 @@ They are to be picked next round from this doc's series.
 8. **The LSE crystal** (ABS07AIG, +125 °C) sits in the 133–143 °C MCU zone. It is outside this task. **Decided [user, 2026-12-06, D5]:** documented exception (footprint doc §5, §9).
 9. **The 10 µF consolidation departs from the committed B1/B3/B10 values.** **Approved [user, 2026-12-06].**
 10. **ESR10 evidence:** the AEC-Q200 wording is on ROHM's page only. 5101, 47R0 and 1003 have no LCSC code seen.
-11. **The B9 VBAT diode has no task.** Its default is approved in the blocks doc §6.1 [user, 2026-12-06].
+11. **The B9 VBAT diode had no task.** Its default is approved in the blocks doc §6.1 [user, 2026-12-06]. Task 7a picked Nexperia BAS116,215 [proposed] (blocks doc B9).
 12. **Owner to-do: the Molex rating query** (+85 or +105 °C for the 201267-0005; USB-C doc §0, §7 item 4). It does not change any passive.
 
 ### 8.1 Blocks-doc edits

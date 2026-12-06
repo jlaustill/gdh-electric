@@ -20,6 +20,20 @@ where LCSC sells the part; otherwise the maker name stands in for the supplier c
     drawing is fetched). **Fallback: Molex 217179-0001**, if the 201267-0005 drawing fails either check.
   - **The USB-C port is documented as a service port.** The header holes PA11/PA12 are the rated path for hot sealed
     installations, because no receptacle reaching +125 °C was found (§2.2).
+  - **Flat-bottom and flush check [Task 7a, 2026-12-06]: not determinable from the documents on hand; owner to-do.**
+    - `2012670005_Molex.pdf` is Molex's 2-page part sheet, not the mechanical drawing. It gives "PCB Locator: Yes", "PCB Retention: None",
+      "Termination Interface: Style: Surface Mount" and "PCB Thickness - Recommended: 1.60mm" (p. 1), with no dimensions. The family datasheet
+      lists 201267 as "Top-mount, Stand-off 0.35mm" and gives its PCB thickness as 1.60 mm (`Molex-USB-Type-C-family_987651-4081.pdf` p. 6 and p. 5).
+      DigiKey lists "Surface Mount, Right Angle; Through Hole", which most likely means the locator pegs go into holes [inferred].
+      Whether those pegs reach past the bottom of a 1.6 mm board, and where the mating face sits against the board edge, needs the sales
+      drawing.
+    - The sales drawings (`molex.com/.../2012670005_sd.pdf`, and `2171790001_sd.pdf` for the fallback, which LCSC links as the C3197684
+      datasheet) did not load from this machine (molex.com timed out). The LCSC and Farnell copies for 201267-0005 are the same part
+      sheet. The EasyEDA model API refused the request (403).
+    - **Owner to-do:** download both sales drawings in a browser into `datasheets/`, or measure a sample. The fallback 217179-0001 is unchecked
+      for the same reason.
+    - **Sourcing correction:** Molex 2012670005 is on LCSC as **C565324** (9,530 in stock, $1.84 at 1, seen 2026-12-06 on LCSC's product
+      API). §2.1 says "LCSC: not found".
 - **D3, VBUS and CC fault ceiling: 18 V**, using the **TI TPS25940A-Q1** OVP switch (§5.1, §5.3).
   - Residual risk, documented: 20 V is the part's absolute maximum (22 V for 10 ms), so a 20 V (PD) source, about 21 V with
     ringing, is not covered (§5.1).
@@ -262,12 +276,25 @@ The owner approved only the bidirectional SM6T6V8CAY on VIN (power-path doc). Th
      18 V ceiling. It catches ESD and the hot-plug ringing of a > 5 V fault source (a 12 V source plugged in live
      can ring toward 24 V [typical, low-damping ceramic input], above the switch's 20 V absolute maximum). Its
      limit: at large surge currents it clamps about 30 V, so it protects the switch from ESD and ringing, not from
-     a large surge (documented residual risk, as for D3). Candidate: ST SM6T22AY (same family as the VIN TVS;
-     VRM 18.8 V, VBR 20.9–23.1 V at 25 °C [from memory, to be checked against the datasheet]). Task 7 checks
-     that the minimum breakdown stays above 18 V at −40 °C, Tj ≥ 150 °C, AEC-Q101, LCSC stock, and downloads the
-     datasheet. ESD charge-sharing estimate [analysis]: an 8 kV IEC 61000-4-2 discharge is 150 pF × 8 kV ≈ 1.2 µC,
+     a large surge (documented residual risk, as for D3). ESD charge-sharing estimate [analysis]: an 8 kV IEC 61000-4-2 discharge is 150 pF × 8 kV ≈ 1.2 µC,
      which lifts a 10 µF input capacitor by about 0.12 V, so the capacitor takes most of the charge if it sits at
      the connector. The bench ESD test with a VBUS discharge still verifies this.
+   - **Pick [proposed, Task 7a]: ST SM6T22AY** (unidirectional, SMB / DO-214AA, LCSC **C1974287**, 1,580 in stock
+     on 2026-12-06). Checked in DS6905 Rev 11 (`SM6T6V8AY_C2970030.pdf`; LCSC serves the same DS6905 for C1974287):
+     - AEC-Q101 qualified (p. 1). Tj −55…+150 °C (Table 1, p. 2).
+     - VRM 18.8 V; IRM ≤ 0.2 µA at 25 °C, ≤ 1 µA at 85 °C; VBR 20.9 / 22 / 23.1 V (minimum / typical / maximum) at 1 mA, 25 °C
+       (Table 2, p. 3). The earlier from-memory figures were right.
+     - VCL ≤ 30.6 V at 20 A (10/1000 µs, RD 0.375 Ω) and ≤ 39.3 V at 102 A (8/20 µs, RD 0.159 Ω); αT 9.2 × 10⁻⁴/°C (Table 2, p. 3).
+     - **Minimum breakdown at −40 °C:** 20.9 V × (1 + 9.2 × 10⁻⁴ × (−65)) = **19.65 V** (Table 2 note 1), above 18 V. At −55 °C it is 19.36 V.
+       Inside the 18 V ceiling the diode stays below its stand-off, so it leaks only IRM.
+     - **What it does not cover [analysis]:** the minimum breakdown at 25 °C (20.9 V) already sits above the switch's 20 V absolute
+       maximum, and at 125 °C the maximum breakdown rises to 23.1 V × (1 + 9.2 × 10⁻⁴ × 100) ≈ 25.2 V. Ringing between 20 V and the
+       breakdown reaches the TPS25940A-Q1 unclamped (22 V is allowed for 10 ms only). No SM6T code fits between: SM6T18AY has VRM 15.3 V,
+       below the 18 V ceiling. This follows from the decided stand-off above 18 V; the input capacitor at the connector is what limits
+       ringing below breakdown.
+     - **Fallback:** ST SM6T22CAY (bidirectional, same electrical row in Table 2, marking MKY, Table 6 p. 13). It also blocks a reversed
+       VBUS source, which the unidirectional part conducts forward. LCSC **C2970498**, 1,600 in stock on 2026-12-06.
+     The "about 30 V" clamp figure above is the 10/1000 µs value at 20 A; at the 8/20 µs surge rating it is 39.3 V.
    This scheme does not cover a 20 V PD source (about 21 V) or its hot-plug ringing; see §5.1.
 
 ### 5.4 Hand-off to Task 2 (power path) **[requirement, not a decision]**

@@ -34,7 +34,7 @@ NRST, BOOT0 and PA11/PA12 broken out to holes (footprint doc §3, §5, §6; sele
 
 | Source | Used for | Caveat |
 |---|---|---|
-| DS13311 Rev 5 (`docs/superpowers/specs/datasheets/STM32H725ZGT3.pdf`) | Pin list (Table 8), ratings, SMPS component table (Table 16), currents (Table 24) | The SMPS current maxima in Table 24 are extrapolated from LDO data (footnote 3) |
+| DS13311 Rev 5 (`modules/mcu-stm32h725/v0.0.1/datasheets/STM32H725ZGT3.pdf`) | Pin list (Table 8), ratings, SMPS component table (Table 16), currents (Table 24) | The SMPS current maxima in Table 24 are extrapolated from LDO data (footnote 3) |
 | AN5419 Rev 3 | Supply-pin components (Table 2, pp. 7–8), direct-SMPS circuit (Figure 5, p. 10), BOOT0 (Figure 19, p. 30) | Figure 5 calls for **X5R**, which is rated only to +85 °C. The module uses X7R/X7S/X8R (or C0G) instead, never X5R (125 °C floor) |
 | RM0468 Rev 3 | Supply configuration in firmware (§6.4.1, §6.8.4), LSEDRV encoding (RCC_BDCR) | — |
 | AN2867 Rev 25 | Crystal load-capacitor formula (§3.3, p. 12–13) | — |
@@ -78,7 +78,7 @@ ST states for a supply capacitor.
 | B6 | SMPS ground | VSSSMPS: 14 | To the ground plane, with the shortest loop through the B3 input capacitors, the B5 10 µF capacitors and the 220 pF | No part | AN5419 Figure 5, p. 10. Layout rule **[inferred]** from the SMPS current loop |
 | B7 | Analog supply | VDDA: 36. VSSA: 34 | VDD → ferrite bead → VDDA, with 2.2 µF + 100 nF at the pin **[user, 2026-12-06; raised from 1 µF in Task 4 fix round 2, R13]**. VSSA joins the ground plane at the VDDA capacitors **[proposed]**. MB1364 uses a 0 Ω link (R37) where AN5419 allows a bead | **Bead:** AEC-Q200. DC rating ≥ 100 mA at 125 °C **[proposed]**. DCR ≤ 1 Ω. **Drop at the VDDA load (≤ ~10 mA, §5): ≤ 25 mV [inferred; corrected in Task 4 fix round 1, was ≤ 10 mV].** The reason for the change is damping. The bead acts as ≈ 3.6 µH at these frequencies. With the VDDA capacitors it resonates at ≈ 52–63 kHz, with Q ≈ 8–10 when undamped. A ≈ 2 Ω resistor in series with the bead damps it (`2026-12-05-mcu-passives.md` §4). With 2.0 Ω plus 0.15–0.22 Ω of bead DCR, 10 mA drops ≈ 22 mV. High impedance from 2.4 MHz (SMPS) upward **[proposed]**. **Capacitors:** 2.2 µF effective ≥ 0.8 µF, 100 nF ≥ 80 nF, at 3.3 V **[inferred]** | AN5419 Table 2, p. 7 ("VDDA can be connected to VDD through a ferrite bead"); Figure 3, p. 9. MB1364 sheet 4 (R37, C66, C67) |
 | B8 | ADC/DAC reference | VREF+: 35 (broken out). VREF− has no LQFP144 pin; it is tied to VSSA inside | **[user, 2026-12-06]** 47 Ω from VDDA to VREF+, fitted by default, plus 1 µF + 100 nF at the pin. See §6.2 for the trade-off | **Capacitors:** total effective capacitance at VREF+ **0.5–1.5 µF**, so VREFBUF stays usable. ESR ≤ 2 Ω. **Resistor:** 47 Ω, 0603 or larger so it can be removed by hand | AN5419 Table 2, p. 8; Figure 3, p. 9. DS Table 92 (VREFBUF CL 0.5–1.5 µF, ESR 2 Ω), p. 214. MB1364 sheet 4 (R36 0 Ω, C64 1 µF, C58 100 nF) |
-| B9 | Backup supply | VBAT: 8 (broken out) | **[user, 2026-12-06]** VDD → diode → resistor → VBAT, plus 2.2 µF + 100 nF at the pin (was 1 µF, R13 step-up). Battery-free default: VBAT ≈ 2.6–2.8 V, a silicon diode drop below VDD. See §6.1 | **Diode:** low-leakage silicon junction. Reverse leakage at 3.6 V and 125 °C far below the MCU's own VBAT-mode maximum (18 µA, DS Table 32 LDO column, Tj 125 °C, backup SRAM and RTC off); target ≤ 1 µA **[proposed]**. That target rules out Schottky diodes. AEC-Q101. **Resistor:** 10–100 kΩ, fixed at 100 kΩ in Task 4 **[user, 2026-12-06]**. **Capacitors:** 2.2 µF and 100 nF, rated ≥ 10 V | AN5419 Table 2, p. 7; §2.1.5, p. 15. DS Table 13 note 2, p. 117; Table 32, p. 133. MB1364 sheet 4 (SB52 to VDD, C61 1 µF) |
+| B9 | Backup supply | VBAT: 8 (broken out) | **[user, 2026-12-06]** VDD → diode → resistor → VBAT, plus 2.2 µF + 100 nF at the pin (was 1 µF, R13 step-up). Battery-free default: VBAT ≈ 2.6–2.8 V, a silicon diode drop below VDD. See §6.1 | **Diode:** low-leakage silicon junction. Reverse leakage at 3.6 V and 125 °C far below the MCU's own VBAT-mode maximum (18 µA, DS Table 32 LDO column, Tj 125 °C, backup SRAM and RTC off); target ≤ 1 µA **[proposed]**. That target rules out Schottky diodes. AEC-Q101. **Diode pick [proposed, Task 7a]: Nexperia BAS116,215** (SOT-23, leaded; LCSC C48502). AEC-Q101 qualified (`BAS116,215_C48502.pdf` p. 1, "Features and benefits"; p. 5, test information). Tj max 150 °C (Table 5, p. 2). IR ≤ 80 nA maximum at VR 75 V, Tj 150 °C (Table 7, p. 3). Leakage rises with voltage and temperature, so this bounds the leakage at 3.6 V and 125 °C at ≤ 80 nA, 12× under the 1 µA target. VF ≤ 0.9 V at 1 mA (Table 7). **Fallback:** ROHM BAS116HYFHT116 (SOT-23, AEC-Q101, Tj 150 °C, IR 5 nA at 75 V, from ROHM's product page; the hot leakage figure was not read in a datasheet, and the part was not found at LCSC). **Resistor:** 10–100 kΩ, fixed at 100 kΩ in Task 4 **[user, 2026-12-06]**. **Capacitors:** 2.2 µF and 100 nF, rated ≥ 10 V | AN5419 Table 2, p. 7; §2.1.5, p. 15. DS Table 13 note 2, p. 117; Table 32, p. 133. MB1364 sheet 4 (SB52 to VDD, C61 1 µF) |
 | B10 | USB transceiver supply | VDD50USB: 90. VDD33USB: 91 | **[user, 2026-12-06]** Internal USB regulator unused: VDD50USB tied to VDD33USB, both fed from the 3.3 V rail. **10 µF** at VDD50USB (was 4.7 µF), and **2.2 µF** + 100 nF at VDD33USB (was 1 µF) (AN5419 Figure 3, "3.3V" case). See §6.3 | 3.3 V rail within 3.0–3.6 V while USB is in use (sets B16's accuracy). Capacitors: 10 µF effective ≥ 3.8 µF, 2.2 µF ≥ 0.8 µF, 100 nF ≥ 80 nF, at 3.3 V **[inferred]** | AN5419 Table 2, p. 8; Figure 3, p. 9; §2.1.4, p. 13. DS Table 13, p. 116; §3.7.1, p. 27. MB1364 sheet 4 (VDD33USB to 3V3 through SB13) |
 | B11 | Supervisor strap | PDR_ON: 142 | Strapped to VDD **[user]**. **[user, 2026-12-06]** Direct copper tie, no part. MB1364 uses 10 kΩ to VDD (R34), with a not-fitted 10 kΩ to GND (R35). Its only use is switching the supervisor off for VDD < 1.71 V, which this module never runs at | None if the tie is direct | AN5419 Table 2, p. 8; §2.2.1, p. 18. MB1364 sheet 3 |
 | B12 | Reset | NRST: 27 (broken out) | 100 nF from NRST to GND at the pin. RESET button from NRST to GND **[user]**. **[user, 2026-12-06: the C&K KSC623J is chosen]** External 10 kΩ (5 %) pull-up from NRST to 3V3. The chosen button, the C&K KSC623J (gold contacts), needs at least 0.1 mA through the contact. The internal pull-up alone (30–50 kΩ) gives only 63–110 µA, so an external pull-up of ≤ 84 kΩ is needed (button-parts doc §4). If a button with no minimum-current rating is chosen, the internal pull-up alone suffices. Anything driving the NRST hole must be open-drain **[inferred]**: NRST is bidirectional, and the MCU pulls it low itself for at least 20 µs on every internal reset (AN5419 Figure 15; RM0468 reset chapter) | 100 nF: rated ≥ 10 V, AEC-Q200. Pull-up: 10 kΩ 5 %, AEC-Q200 (≤ 84 kΩ). Button: Task 5 | DS Table 61, p. 167; Figure 27, p. 168; Table 7 ("RST: bidirectional reset pin with embedded weak pull-up"). AN5419 Figure 15, p. 20. MB1364 sheet 3 (C59 100 nF, button B2, ESD diode U20; see §6.6). `2026-12-05-mcu-button-parts.md` §4 (KSC623J minimum current) |
@@ -207,6 +207,45 @@ working voltage (NRST 3.6 V; BOOT0 up to 9 V, so stand-off ≥ 9 V on BOOT0 or a
 the owner limits BOOT0 to 3V3), low capacitance not needed (slow nets), Tj ≥ 150 °C, on LCSC. The part is picked in
 Task 7.
 
+**Pick [proposed, Task 7a; revised in fix round 1]: owner choice between (a) and (b) below. Recommendation: (a).**
+Both candidates are ST ESDALY arrays: AEC-Q101 qualified (p. 1), Tj −40…+150 °C (Table 1, p. 2), SOT23-3L with leads (p. 7), 300 W peak pulse
+(8/20 µs, Table 1), same footprint and the same datasheet, DocID022075 Rev 2.
+
+| | **ESDA6V1LY** (LCSC C2936094, `ESDA6V1LY_C2936094.pdf`) | **ESDA14V2LY** (LCSC C2970078, `ESDA14V2LY_C2970078.pdf`) |
+|---|---|---|
+| VRM; IRM max at VRM, 25 °C (Table 2, p. 3) | 5.25 V; 20 µA | 12 V; 5 µA |
+| VBR at 1 mA, 25 °C (Table 2) | 6.1–7.2 V | 14.2–15.8 V |
+| Rd typical (square pulse 15 A, 2.5 µs; Table 2 note 1); αT (Table 2) | 350 mΩ; 6 × 10⁻⁴/°C | 650 mΩ; 11 × 10⁻⁴/°C |
+| VBR minimum at −40 °C / maximum at 125 °C (Table 2 note 2) **[analysis]** | 5.86 V / 7.63 V | 13.2 V / 17.5 V |
+| Clamp at 15 A ≈ VBR max + Rd × 15 A **[analysis, typical Rd]** | **≈ 12.5 V** | **≈ 25.6 V** |
+| Ipp (8/20 µs, Table 1); capacitance per line, typical (Table 2) | 18 A; 140 pF | 14 A; 90 pF |
+
+**Against the pin ratings.** NRST is an "any other pins" input with an absolute maximum of **4.0 V**; BOOT0 is rated **9.0 V**
+(DS13311 Table 10, p. 114; NRST's I/O structure is "RST", Table 8). ESDA14V2LY on NRST clamps at 13.2–15.8 V at breakdown and about
+25.6 V at 15 A, so **3.3–6.4 times NRST's rating**; ESDA6V1LY gives 5.9–7.2 V and about 12.5 V, 1.5–3.1 times. On BOOT0, ESDA14V2LY clamps at 1.6–2.8 times the 9 V rating. No TVS holds an ESD pulse under a 4 V DC
+rating (the same point as USB-C doc §4): the external diode diverts most of the current, and the MCU's own pin protection
+(HBM 1000 V, class 1C, DS13311 Table 52, p. 157; 2000 V on pins other than VFBSMPS, note 2, p. 158) takes the remainder. A lower clamp leaves less
+for the pin, so the 6.1 V part roughly halves what NRST sees. MB1364 also fits a 6.1 V-class part (ESDALC6V1-1U2) on NRST.
+
+**(a) Recommended: ESDA6V1LY on NRST (D5), ESDA14V2LY on BOOT0 (D6).**
+- NRST works at 0–3.6 V, under the 5.25 V stand-off. Leakage: IRM is ≤ 20 µA at 5.25 V and 25 °C (Table 2); at 3.3 V it is lower, and the hot
+  value is only a typical curve (p. 4). Even 20 µA through the 10 kΩ pull-up drops only 0.2 V, so NRST still idles at ≥ 3.1 V.
+- BOOT0 keeps its full 0–9 V range: ESDA14V2LY does not conduct below 13.2 V at any rated temperature.
+- Cost: two different part numbers in one footprint (a BOM line and a placement mix-up risk; the markings differ).
+
+**(b) ESDA6V1LY on both pins.**
+- One part number, and the lower clamp on BOOT0 as well.
+- **BOOT0 driven at 5 V:** under the stand-off (5.25 V) and under the coldest breakdown (5.86 V); the driver feeds up to the IRM leakage
+  (≤ 20 µA at 25 °C). It works.
+- **BOOT0 driven at 9 V (inside BOOT0's own rating):** above the breakdown (5.86–7.63 V across temperature), so the diode conducts. If the
+  diode sits on the BOOT0 net (hole side of the 1 kΩ), only the source limits the current. A stiff 9 V source dissipates (9 − ~7 V) × I in the
+  diode and destroys it, most likely short **[inferred; Table 1 note 1 states short-circuit failure for surges above rating]**, which then holds BOOT0 low. So (b) cuts BOOT0's usable range from 0–9 V to 0–5 V. The decided
+  §6.6 text allows a low clamp on BOOT0 only if the owner limits BOOT0, so (b) needs that ruling.
+
+**Common to both:** each array is dual-line, common-anode ("protect 1 line or 2 lines", p. 1). One line is used per button and the second is
+left unconnected. Above breakdown on either pin, a stiff source destroys the diode: these are ESD parts, not DC overvoltage guards.
+**Fallback (BOOT0 position):** ST ESDA14WY (SOT323-3L, AEC-Q101, Tj to 175 °C, VRM 12 V, VBR 14.2–16.8 V, IRM ≤ 50 nA; DS14779 Rev 3, p. 1,
+Table 2 p. 3, Table 4 p. 5). It was not found at LCSC (DigiKey lists it). The BOM carries option (a).
 
 MB1364 fits an ESDALC6V1-1U2 diode on NRST (U20) and on its user button (U23). Decision 1 (no ESD on the
 broken-out pins) covers the NRST and BOOT0 **holes**. The **buttons**, though, are a human-touch point on the

@@ -125,7 +125,7 @@ How to test:
 
 ## 5. Crystals **[user, 2026-12-05]**
 
-Research and alternates: `2026-12-05-mcu-crystal-research.md`. Datasheets: `datasheets/`.
+Research and alternates: `2026-12-05-mcu-crystal-research.md`. Datasheets: `modules/mcu-stm32h725/v0.0.1/datasheets/`.
 
 | Ref | Part | What | Key numbers |
 |---|---|---|---|
@@ -618,7 +618,7 @@ tight.
 ### Verification
 
 `python3 -I mcu-footprint/check_pinmap.py` reads this table and DS13311 itself. By default it uses
-`datasheets/STM32H725ZGT3.pdf` through `pdftotext -layout`, or a `.txt` given as the second argument. It checks:
+`modules/mcu-stm32h725/v0.0.1/datasheets/STM32H725ZGT3.pdf` through `pdftotext -layout`, or a `.txt` given as the second argument. It checks:
 - the hole set and the x/y coordinates;
 - the 100 signals, each exactly once, against the list derived from Table 8 (97 GPIO, minus the 4 crystal
   pins, plus PC2_C/PC3_C and the 5 non-GPIO signals);
@@ -736,6 +736,16 @@ it is listed here. Each line points to the doc that holds the evidence. This lis
 - **Sourcing exceptions.** Parts not stocked at LCSC go through PCBWay sourcing, as seen 2026-12-05: C&K KSC623J LFG (0 at LCSC), TPD2E2U06-Q1
   (not found), TPS62902-Q1 (0), SM6T6V8CAY (0), the ECS HSE crystal (not on LCSC), and most TDK 150 °C capacitors (0). TPS62903-Q1 is
   stocked at LCSC only (2,808). Stock changes; recheck at order time.
+- **BOM status: incomplete [Task 7a, 2026-12-06].** `modules/mcu-stm32h725/v0.0.1/BOM.csv` holds every part picked so far (36 rows,
+  75 placements), but these support parts were never picked in any doc and have no row. Task 7b must not treat the BOM as the full parts
+  list until a follow-up task (7a-2) picks them:
+  - **regulator inductor** for the TPS62903-Q1: 2.2 µH, Isat ≥ 5.6 A at 125 °C (3V3-hole short), DCR ≤ 40 mΩ at 125 °C, shielded, AEC-Q200
+    (`2026-12-05-mcu-power-path-parts.md` §3.6);
+  - **regulator input capacitor:** 10 µF, ≥ 3 µF effective, rated ≥ 25 V (power-path §3.6; candidate TDK CGA6P1X8R1E106K250AC, not picked);
+  - **SS/TR capacitor** for the TPS62903-Q1: not yet sized (power-path §3.2);
+  - **LM74700-Q1 capacitors, ×2 controllers:** VCAP ≥ 0.1 µF rated ≥ 25 V, CATHODE ≥ 0.1 µF, ANODE ≥ 22 nF (power-path §3.6);
+  - **TPS25940A-Q1 external parts:** OVP divider (≤ 0.5 % resistors), ILIM resistor, dVdT capacitor, IN capacitor at the connector, and any
+    OUT, EN/UVLO and fault-pin parts from TI's application section (`2026-12-05-mcu-usb-c-parts.md` §5.3 items 1 and 3).
 - **Mandatory bench tests.**
   - IEC 61000-4-2 ESD on a prototype, at the connector shell, VBUS, D+ and D− (`2026-12-05-mcu-usb-c-parts.md` §4).
   - 125 °C oven soak at 1.2 A out, 3V3 hole loaded (`2026-12-05-mcu-power-path-parts.md` §7 item 4). It decides whether the 225 mA figure
