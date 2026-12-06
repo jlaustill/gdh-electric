@@ -148,7 +148,7 @@ Other numbers Task 2 needs:
 
 ## 6. Proposals needing the owner's answer
 
-**Status 2026-12-06:** §6.1, §6.2, §6.3, §6.4 and §6.5 are approved **[user, 2026-12-06]**. §6.6 was not decided in the 2026-12-06 batch and stays open. The options below stay as the record.
+**Status 2026-12-06:** §6.1, §6.2, §6.3, §6.4 and §6.5 are approved **[user, 2026-12-06]**. §6.6 was decided separately: one ESD diode each on NRST and BOOT0 **[user, 2026-12-06]**. The options below stay as the record.
 
 ### 6.1 VBAT default with no battery fitted **[user, 2026-12-06]** (option A)
 
@@ -198,7 +198,15 @@ The BOOT0 hole lets a carrier drive BOOT0. If a carrier drives it low with a pus
 presses the BOOT0 button, the button shorts the 3.3 V rail into that pin. A 1 kΩ resistor in series with the
 button limits this to 3.3 mA and still gives 3.0 V on BOOT0 (B13). The cost is one resistor.
 
-### 6.6 ESD on NRST and the buttons: open question
+### 6.6 ESD on NRST and the buttons **[user, 2026-12-06: one ESD diode each on NRST and BOOT0]**
+
+**Decision:** fit one automotive (AEC-Q101) ESD diode from NRST to GND and one from BOOT0 to GND, each placed at
+its button. This follows MB1364 (ESDALC6V1-1U2 on NRST, U20). The buttons are a human-touch point on the module
+itself, so decision 1 (no ESD on broken-out pins) does not cover them. Part requirements: stand-off above the pin's
+working voltage (NRST 3.6 V; BOOT0 up to 9 V, so stand-off ≥ 9 V on BOOT0 or accept clamping above 3.6 V only if
+the owner limits BOOT0 to 3V3), low capacitance not needed (slow nets), Tj ≥ 150 °C, on LCSC. The part is picked in
+Task 7.
+
 
 MB1364 fits an ESDALC6V1-1U2 diode on NRST (U20) and on its user button (U23). Decision 1 (no ESD on the
 broken-out pins) covers the NRST and BOOT0 **holes**. The **buttons**, though, are a human-touch point on the

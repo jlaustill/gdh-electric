@@ -182,7 +182,7 @@ Research and alternates: `2026-12-05-mcu-crystal-research.md`. Datasheets: `data
 - Task 7 (BOM and KiCad libraries): verify the Molex 201267-0005 flat bottom and flush edge from Molex's drawing (fallback 217179-0001).
 - Bench: the mandatory IEC 61000-4-2 ESD test and the 125 °C oven soak (§9).
 - Search for a 150 °C 32.768 kHz crystal or an AEC-Q100 MEMS 32 kHz oscillator (§5, D5). A swap goes back to the owner.
-- Still open from the circuit-blocks doc: §6.6, ESD on the NRST and BOOT0 buttons.
+- Circuit-blocks §6.6 decided **[user, 2026-12-06]**: one ESD diode each on NRST and BOOT0, at the buttons (part picked in Task 7).
 - ~~Spec amendments~~ approved by the owner 2026-12-05 and made in `spec/README.md` (Part 1 §3, Part 2 §1, §5).
 
 ## 8. Pin map **[user, 2026-12-06]**
