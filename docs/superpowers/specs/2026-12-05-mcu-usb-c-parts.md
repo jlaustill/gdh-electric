@@ -1,0 +1,271 @@
+# mcu-stm32h725 — USB-C port parts (Task 3, revised after review, 2026-12-05)
+
+Companion to `2026-12-05-mcu-footprint-design.md` (§3 placement, §6 power) and the plan
+`docs/superpowers/plans/2026-12-05-mcu-component-selection.md` (Task 3).
+**Nothing here is chosen.** Every pick is **[proposed]** until the owner agrees.
+Provenance: **[datasheet]** = read from a maker PDF (page or table cited; page numbers count PDF pages);
+**[listing]** = a distributor or LCSC page, not a datasheet; **[snippet]** = a web-search summary I did not open;
+**[analysis]** = Claude's own arithmetic or reasoning; **[not reached]** = the maker site was unreachable from here.
+Proposed parts' datasheets are in `modules/mcu-stm32h725/v0.0.1/datasheets/`. Naming: `<MfgPart>_<LCSC code>.pdf`
+where LCSC sells the part; otherwise the maker name stands in for the supplier code.
+
+## 0. What needs an owner decision
+
+1. **No Type-C receptacle reaching +125 °C was found in any maker datasheet.** Best readings: Molex 201267-0005
+   at +105 °C (part sheet) or +85 °C (family datasheet), the two Molex sheets disagree; most others +85 °C.
+   The owner must choose a best-available hot rating (§2.4). The hot end is not relaxed by me.
+2. **HYP TC020-24LB02R-C3 is −25…+85 °C per its own drawing**; the +165 °C figure is only in the LCSC listing.
+3. **VBUS fault ceiling:** what must the module survive on VBUS and CC: 5.5 V only, up to 18 V, or higher? The
+   only Grade 1 OVP part verified (TPS25940xx-Q1) is recommended to **18 V**; 20 V is its absolute maximum
+   (22 V for 10 ms). No Grade 1 part with a higher ceiling was found (§5).
+4. **ESD:** the datasheet-checkable criteria pass for the proposed array; MCU survival of a 8 kV strike cannot be
+   shown from datasheets. **A bench IEC 61000-4-2 test is mandatory** (§4).
+5. **Task 2 and Task 4 hand-offs** (§5.4, §6).
+
+## 1. Context used
+
+- USB Full Speed device only; PA11 = D−, PA12 = D+ (DS13311, FT_u pins). The ROM DFU bootloader uses it.
+- D+/D− also go to header holes. **Protection sits between the connector and the MCU; the header tap is on the
+  MCU side.**
+- Owner rule: prefer purpose-built ICs where they exist (global constraints). Surveyed first in §3 and §5.
+- MCU ESD: **2 kV HBM on PA11/PA12** (DS13311 Table 52, p. 157 gives 1000 V; footnote 2, p. 158: "Excluding
+  VFBSMPS, the maximum value is 2000 V"); CDM 250 V (LQFP).
+- MCU pin limits for PA11/PA12 (FT_u): input ≤ min(VDD, VDDA, VDD33USB, VBAT) + 4.0 V (Table 10, p. 114), 7.3 V
+  with 3.3 V supplies, 4.0 V unpowered. Positive current injection on PA12 is 0 mA (Table 54, p. 158). This is a
+  DC limit for sustained faults, not a yardstick for ESD pulses (§4).
+
+## 2. Receptacle
+
+### 2.1 Candidates (ranked by closeness to the requirement; all fail the hot end)
+
+| Rank | Part | Hot end | Cold end | Mating cycles | Mates with | Stock (as seen 2026-12-05) |
+|---|---|---|---|---|---|---|
+| 1 | Molex **201267-0005** (2012670005), 24 pos, right-angle top-mount SMT | **+105 °C** [datasheet: Molex part sheet generated 2020-09-23 and 2019-01-16, p. 1, "Temperature Range – Operating −40° to +105°C"] **versus +85 °C** [datasheet: Molex family datasheet "USB Type-C Connectors", 2021-02-26, p. 5, "−30 to +85°C (105450, 105455, 201267 …)"] | −40 °C (part sheet) or −30 °C (family datasheet) | 20,000 (part sheet p. 1); 10,000 min (family datasheet p. 5) | USB Type C plug/cable, "Lock to Mating Part: Yes", recommended PCB 1.60 mm (part sheet p. 1) | DigiKey 23,117 plus 5,000 at the factory, $2.92 at 1 [listing]. LCSC: not found (search blocked; unchecked) |
+| 2 | Molex **217179-0001** (2171790001), 24 pos (16 + 8 dummy), hybrid SMT + through-hole | +85 °C [datasheet: family datasheet p. 5, "−40 to +85°C (… 217179 …)"] | −40 °C | 10,000 (family datasheet p. 5) | standard plug | **LCSC C3197684, 5,422**; DigiKey 59,238 [listing] |
+| 3 | HYP **TC020-24LB02R-C3**, 24 pos | **+85 °C** [datasheet: sheet 2/2 note 3] (listing +165 °C is contradicted) | −25 °C | 10,000 [datasheet: sheet 2/2 note 2] | standard plug | **LCSC C23376530, 670** |
+
+**Which Molex 201267 sheet governs.** Neither is binding. The binding document is the product specification
+PS-2012670005-000, which both sheets list and which I could not fetch (molex.com is unreachable from this machine).
+The part sheet is specific to the order code but older (2019/2020); the family datasheet is newer (2021) and
+covers the whole series. **Working value: +85 °C**, until the product specification is obtained. The +105 °C
+reading must not be relied on. This is a question for the owner or Molex, not a ruling.
+
+Rejected or leads (receptacles):
+
+| Part | Finding |
+|---|---|
+| Hirose AU1FRA-24P(805) / AU1FR | **Rejected.** Mating durability "No physical damage. 10 times" [datasheet: AU1 catalog p. 4, same page as "−40 to +105°C"]. A DigiKey article's "over 10,000" does not override the maker catalog. It is a keyed, CPA-latched automotive harness system with a five-part plug (catalog p. 2, p. 8); a standard Type-C plug is unlikely to mate [analysis]. Not on LCSC. |
+| JAE DX07 | **Lead, no +125 °C receptacle found.** The JAE page ("Heat resistant up to 125°C, cleared automotive spec tested") is series-level. In the maker brochures the **plug** DX07P022AA6 is "−40℃ 〜 +125℃ (for evaluation to automotive specifications)", including temperature rise when energized [datasheet: JAE MB-0301-7, p. 2]. The **receptacle** brochure DX07S024J says −40…+85 °C [datasheet: p. 2]. Ask JAE sales whether an automotive-tested receptacle code exists. |
+| Würth WR-COM Type C receptacle | **Lead, not reached.** "−40…+120 °C" was reported by a web-search snippet only; the maker datasheet URLs returned "Access Denied" or 404. Even +120 °C is below +125 °C. |
+| SHOU HAN TYPE-C16PIN (C393939) | −30…+80 °C [datasheet: approval sheet p. 2] |
+| G-Switch GT-USB-7010ASV, kinghelm KH-TYPE-C-16P, HCTL HC-TYPE-C-16P-01A | +85 °C per listings; datasheets not text-readable |
+
+### 2.2 Does any receptacle reach +125 °C?
+
+**No, not in any maker datasheet I could open.** The nearest are the Molex 201267 part sheet at +105 °C (conflicting
+with its own family datasheet at +85 °C), the JAE DX07 plug at +125 °C (a plug, evaluation-only), and the Würth
+snippet at +120 °C (unverified). The LCSC listing search is blocked from this machine, so a part on LCSC could
+exist that I did not see.
+
+### 2.3 HYP TC020-24LB02R-C3: flat bottom, placement, flush with the board edge
+
+The PDF is image-only (no text layer, so the `pdftotext` part-number check cannot work). The title block reads
+"TC020-24LB02R-C3 … TYPE C 板上单壳 (CL=1.75 L=10.0mm)". I read the rendered sheets.
+
+- **Legs and contacts below the seating plane [datasheet: sheet 1, side view, "1.20 ± 0.10" dimension to the leg
+  tips; the thin contact pins end about 1.4 mm below, by my scale measurement against the 3.16 mm body height].**
+  Against a 1.6 mm board the legs end **about 0.4 mm inside** the board and the contacts about 0.2 mm inside. No
+  trimming is needed. (My earlier "1.62 / 1.37 mm tails" reading was wrong: those are horizontal dimensions in
+  section A-A.) Confirm with the 3D model.
+- **The D+/D− contacts are through-hole too, not only the shell legs.** Sheet 2 shows round plated holes for the
+  B-row contacts (B2, B3, B4, B5, B6, B7, B8, B9, B10, B11) and the parts list has a "DIP contact" row. **SMT-only
+  mounting is not possible with this part.** The tails are short enough to stay inside the board, as above.
+- **Placement, lateral [analysis]:** shell width 8.94 ± 0.10 mm (sheet 1; layout pattern 9.00 mm). Centered
+  13.97 mm from the center line, the body spans 9.50…18.44 mm. Clear of the rail pins at ±1.27 mm by 8.2 mm, and of
+  the inner row at 24.13 mm by 5.7 mm.
+- **Flush with the board edge [analysis, medium-low confidence from reading dimension lines]:**
+  - From the side view, the mating face is **7.75 mm** from the contact row (dimension "7.75") and the front shell
+    legs are **7.75 − 4.10 = 3.65 mm** behind the mating face.
+  - The layout drawing (sheet 2, "Recommend P.C.B layout") places a heavy reference line **1.15 mm** past the
+    front shell-leg slot centers. If that line is the drawing's board edge, the mating face overhangs it by
+    3.65 − 1.15 = **2.5 mm**.
+  - For a face **flush** with the module edge (x = ±35.56 mm of the 71.12 mm length), place the front leg slot
+    centers **3.65 mm inboard** (x = 31.91 mm) and the contact row **7.75 mm inboard** (x = 27.81 mm). The body
+    rear is 10.00 ± 0.30 mm from the face, so it ends near x = 25.56 mm. The heavy line then sits 2.5 mm inside
+    the board, which is harmless.
+  - Neither the 2.2" width (the body is within y = 9.50…18.44 mm of 27.94 mm) nor the header rows (|y| ≥ 24.13 mm)
+    conflict.
+  - Task 7 must confirm with the HYP 3D model; the 2.5 mm overhang reading is the figure that settles it.
+- **Molex 201267-0005 and 217179-0001: not computed.** I have no mechanical drawing for either (the Molex site is
+  unreachable, DigiKey lists no document). 201267-0005 has "PCB Retention: None", "PCB Locator: Yes" (part sheet p. 1),
+  and DigiKey lists "Surface Mount, Right Angle; Through Hole" while the part sheet says "Surface Mount". The flat-bottom
+  and flush checks for the Molex parts therefore **remain open** until a drawing is fetched.
+
+### 2.4 Owner decision (open item, not decided here)
+
+Choose the best-available hot rating for the one mechanical part. Options as the evidence stands:
+- **A.** Molex 201267-0005, working value +85 °C, possibly +105 °C if Molex's product specification confirms it.
+  Cold end −40 °C or −30 °C. Standard plug, 20,000 cycles. Legs and flush position unverified.
+- **B.** Molex 217179-0001 (+85 °C, −40 °C, LCSC, flat-bottom unverified).
+- **C.** HYP TC020-24LB02R-C3 (+85 °C, −25 °C), the only one whose drawing I could check (flat bottom passes,
+  flush computed in §2.3).
+- **D.** Ask JAE and Würth for an automotive-tested receptacle code, then re-run this survey.
+
+## 3. D+/D− and port protection
+
+### 3.1 Purpose-built ICs (surveyed first)
+
+| Part | Covers | Temperature | Qualification shown | Verdict |
+|---|---|---|---|---|
+| Microchip **UCS4002-E/6NVAO** | D+, D−, CC short-to-battery (24 V DC), ESD on connector side | **Operating junction −40…+125 °C only**; no ambient rating [datasheet p. 1, p. 14, p. 35] | "VAO = AEC-Q100 Automotive Qualified" (p. 35). **No grade stated.** | **Demoted; not proposed.** Grade 1 and ambient rating are not proven. Orderable code not found at DigiKey; LCSC search blocked. Leadless VQFN. CC channel is of no use on a bus-powered sink (it needs Rd on the connector side, §6). No VBUS protection. Becomes proposable again if Microchip's PPAP or grade letter shows Grade 1 and an ambient rating for the /6NVAO code. |
+| TI TPD4S201-Q1, TPD4S481-Q1 | CC, SBU (SBU channels can protect D±) | Grade 2: −40…+105 °C ambient [datasheet p. 1] | AEC-Q100 | Fails +125 °C. |
+| ST TCPP01-M12 | CC OVP, VBUS OVP gate driver | Tj −40…+125 °C [datasheet p. 1] | None shown | No D+/D− coverage. |
+| Diodes DPO2039DABQ-13 | CC and D± OVP | TJ −40…+150 °C; R_DS(on) tables only to +105 °C; no ambient grade [datasheet p. 3–4] | AEC-Q100 stated (p. 1) | OVP only, no IEC 61000-4-2 rating (HBM ±2 kV, CDM ±0.5 kV, p. 3). |
+| ST USB6B1RL | D+/D−, VBUS | −40…+85 °C [datasheet p. 2] | Not AEC-Q101 | Fails. 15 pF D+ to D−, 25 pF to GND. |
+
+Conclusion: **no purpose-built D+/D− port protector is shown to meet the temperature and Grade 1 rules**, so the
+discrete array below is proposed. The owner rule is honoured by surveying first, not by accepting an unproven part.
+
+### 3.2 Discrete ESD array for D+/D− **[proposed]**
+
+All are AEC-Q101 (the discrete rule); the exact orderable code is checked.
+
+| Rank | Part | Ch. | Package | Capacitance | Clamp (typical, 25 °C) | Temp. | IEC / ISO rating | Stock (as seen) |
+|---|---|---|---|---|---|---|---|---|
+| **1 [proposed]** | TI **TPD2E2U06QDBZRQ1** | 2 | SOT-23-3, leaded, hand-reworkable | **1.5 pF typ, 1.9 max** (Table 6.7, p. 5) | 9.7 V at 1 A, 12.4 V at 5 A, TLP; R_DYN 0.6 Ω (p. 5; typical, 25 °C, notes 1 and 3) | **TA −40…+125 °C** (Table 6.5, p. 4) | IEC 61000-4-2 **±25 kV contact**, ±30 kV air; ISO 10605 ±20 kV (p. 1, 4) | **LCSC: not found (search blocked). DigiKey 213,185** |
+| 2 | ST **USBLC6-2SC6Y** (LCSC C2969755) | 2 + VBUS clamp | SOT-23-6, leaded | 2.5 pF typ, 3.5 max (Table 2, p. 2) | 12 V max at 1 A, 17 V max at 5 A, 8/20 µs (Table 2, p. 2) | Tj −40…+150 °C (Table 1, p. 2) | ISO 10605 15 kV contact (p. 1) | **LCSC C2969755, 13,435** |
+| 3 | TI TPD4E05U06QDQARQ1 (C81353) | 4 | USON-10, leadless | 0.42–0.5 pF typ (p. 1) | 10 V at 1 A, 14 V at 5 A TLP (p. 5) | TA −40…+125 °C (p. 4) | IEC ±12 kV contact (p. 1) | C81353, 6,804 |
+
+Not used: LCSC C5310974 ("USBLC6-2SC6Y", brand TECH PUBLIC, not ST, no qualification evidence); C19170930
+(ElecSuper, −40…+85 °C).
+
+Sustained-fault check against the DC limit (this is where the DC limit applies, §4): the array stand-off is 5.5 V
+and breakdown is ≥ 6.5 V, above the 3.6 V signal range. A 5 V short from VBUS onto D± stays below the 7.3 V
+powered limit and does not turn the diode on. With the MCU unpowered the limit is 4.0 V and PA12 allows 0 mA of
+positive injection, so a short from VBUS onto D± with the MCU off is **not** covered by the array; only an OVP
+series switch (UCS4002, DPO2039) covers it. State to the owner as an accepted risk or a reason to revisit §3.1.
+
+## 4. ESD criterion (replaces the earlier "clamp below the DC absolute maximum" test)
+
+The DS13311 7.3 V figure is a DC limit; a TVS clamp is a 100 ns (TLP) or 8/20 µs figure at 1–30 A. Every TVS on
+the market exceeds the DC limit at ESD currents, so that test cannot discriminate. The checkable criteria are:
+
+| Criterion | TPD2E2U06QDBZRQ1 | USBLC6-2SC6Y |
+|---|---|---|
+| (a) Stand-off above the 3.6 V signal | 5.5 V (p. 5) | 5.25 V at 10 nA typ (Table 2) |
+| (b) Breakdown as low as possible above it | 6.5–8.5 V (p. 5) | 6 V min at 1 mA (Table 2) |
+| (c) IEC 61000-4-2 rating at the connector pin | ±25 kV contact (p. 1) | not stated; ISO 10605 15 kV contact |
+| (d) Lowest clamp and R_DYN at the pulse | 9.7 V / 12.4 V at 1 / 5 A TLP, 0.6 Ω (typ, 25 °C) | 12 V / 17 V max at 1 / 5 A, 8/20 µs |
+| (e) Low capacitance for Full Speed (12 Mbit/s) | 1.5 pF | 2.5 pF |
+| (f) Placement at the connector, before the header tap and the MCU | layout item | layout item |
+| MCU's own rating, PA11/PA12 | **2 kV HBM** (DS13311 Table 52, p. 157; footnote, p. 158) | same |
+
+The array passes (a)–(e) on its datasheet; (f) is a layout rule. What reaches the MCU pin depends on the layout,
+the cable and the discharge path, and **cannot be derived from these datasheets**. For example, near
+8.5 V + 0.6 Ω × 16 A ≈ 18 V across the diode 30 ns into an 8 kV strike **[analysis]**. So:
+
+**A bench IEC 61000-4-2 test on a prototype (contact discharge to the connector shell, VBUS, D+, D−) is
+mandatory.** Added series impedance conflicts with the 28–44 Ω driver requirement (DS13311 Table 118, p. 243,
+which says no external series resistor is needed), so it is not proposed.
+
+Correction of the UCS4002 figure: its "8 V typ" clamp is **not an ESD figure**. It is the module-side clamp during
+a 24 V hot-plug short into 30 Ω (Table 2-2, p. 16). Its ESD ratings are ±8 kV contact IEC and ±7 kV contact
+ISO 10605 on D±_C (abs. max block, p. 14). Its D±_C OVP threshold is 3.6 V min, 4 V typ (p. 15), so a USB Full
+Speed high level near 3.6 V could trip it **[analysis]**; its series FET is 4 Ω typ and 6.5 Ω max (p. 15),
+against a 28–44 Ω driver.
+
+## 5. VBUS: fault ceiling, OVP and TVS
+
+### 5.1 Threat model (owner must choose one ceiling)
+
+The module is a sink with Rd only and no PD controller, so a compliant source supplies only 5 V (vSafe5V) **[general
+knowledge]**. Anything higher on VBUS or CC comes only from a faulty or non-compliant charger, a damaged cable, or
+a shorted connector. The ceiling must be one number, used for VBUS and CC alike. A 20 V source can reach about 21 V
+(USB PD output tolerance ±5 %) and hot-plug ringing on a ceramic input capacitor goes above the source voltage
+**[general knowledge; confirm]**, so a "20 V" fault is not a 20 V design point.
+
+| Ceiling | What it buys | VBUS scheme | CC requirement |
+|---|---|---|---|
+| **5.5 V only (faults out of scope)** | Compliant sources; no fault tolerance | TVS at the connector, no OVP | no special Rd rating |
+| **≤ 18 V sustained** | Covered by TPS25940xx-Q1 within its **recommended** 2.7–18 V range (p. 5). Does not cover a PD 20 V source (about 21 V), nor its ringing | OVP switch + TVS (§5.3) | Rd rated for 18 V (64 mW) |
+| **20–24 V** | **Not covered by a Grade 1 part I could verify.** At 20 V the TPS25940xx-Q1 sits at its absolute maximum continuously ("extended exposure may affect device reliability", Table 7.1 note, p. 5); 21 V exceeds it (22 V allowed only 10 ms) | none proposed; a higher-rated Grade 1 OVP part is needed | Rd rated for 24 V (113 mW) |
+
+### 5.2 Purpose-built OVP ICs (AEC-Q100), surveyed per the owner rule
+
+| Part | Input rating | Qualification | OVP behaviour | Verdict |
+|---|---|---|---|---|
+| **TI TPS25940xx-Q1** (TPS25940AQRVCTQ1) | 2.7–18 V operating; **abs. max 20 V, 22 V for 10 ms** (p. 5, Table 7.1) | **AEC-Q100 Grade 1, −40…+125 °C ambient** (p. 1) | OVP threshold set by a divider on a 0.99 V ±2 % reference (V(OVPR), p. 6); disable delay 2 µs (p. 8); reverse current blocking (p. 1); 42 mΩ; WQFN-20 3 × 4 mm leadless | **[proposed] for an ≤ 18 V ceiling only.** Datasheet-proven Grade 1. Recommended input is 18 V (p. 5); 20 V is the absolute maximum and above it nothing is guaranteed. Leadless WQFN-20: accepted because no leaded Grade 1 OVP switch with reverse blocking was found, and it is a rework risk (hot air needed) the owner should weigh. LCSC and DigiKey stock not checked, so the non-LCSC flag cannot yet be given. |
+| TI TPS25200-Q1 (TPS25200QDRVRQ1) | 2.5–6.5 V operating; abs. max IN **20 V** (p. 3, no 18 V-class recommendation, so lower margin than TPS25940) | AEC-Q100 stated, **grade not stated**; junction −40…+125 °C only (p. 4); order table "−40 to 125" (p. 21) | Fixed 5.25–5.55 V output clamp, disconnect above 7.6 V (p. 1, p. 5) | Fallback; grade and ambient not proven, same problem as UCS4002. WSON-6 leadless. |
+| TI LM74502-Q1 | 60 V class | AEC-Q100 [snippet] | OV threshold about 37 V [snippet] | Threshold far above a 5 V rail; not suitable. |
+| ADI LTC4367 | up to 100 V [snippet] | AEC-Q100 [snippet]; grade not seen | adjustable OV/UV [snippet] | **Lead, not verified:** analog.com was unreachable. This is the only candidate that might reach a ceiling above 18 V. A second web search (round 2) for a Grade 1 OVP or eFuse part with a 28–60 V rating from onsemi, Diodes, MPS, Richtek, ADI or Nexperia returned none; TI's 28 V eFuse family has no -Q1 datasheet (TI returns 404 for TPS25947-Q1, TPS2663-Q1, TPS2595-Q1 and similar). |
+
+### 5.3 Proposed VBUS scheme (for the ≤ 18 V ceiling) **[proposed]**
+
+1. Connector VBUS → **OVP switch TPS25940xx-Q1**, trip threshold from a divider on the OVP pin (V(OVPR)
+   0.99 V ±2 %, p. 6). It opens in about 2 µs on an over-voltage (p. 8) and blocks reverse current (p. 1).
+   **Trip window [analysis]:** the trip must sit above 5.5 V (vSafe5V maximum) and below the TVS's minimum
+   breakdown at the cold end, 6.45 V × (1 + 5.7 × 10⁻⁴ × (−65)) ≈ 6.21 V at −40 °C (SM6T Table 2 note 1, p. 3).
+   With ±2 % on the reference plus divider tolerance, a nominal 6.0 V trip can reach about 6.2 V, so the window
+   is tight: use ≤ 0.5 % divider resistors and state the tolerance in the Task 2 hand-off.
+2. **TVS ST SM6T6V8AY (LCSC C2970030, 2,225 in stock) on the OUT side of the switch.** It sees only the few
+   microseconds before the switch opens. Datasheet: AEC-Q101 (p. 1), VRM 5.8 V, VBR 6.45–7.14 V, VCL 10.5 V at 57 A
+   (10/1000 µs), 14.4 V at 275 A (8/20 µs), R_D 0.059 Ω (Table 2, p. 3), Tj −55…+150 °C (p. 2). At 125 °C
+   (αT 5.7 × 10⁻⁴ per °C, note 1) VBR max is about 7.55 V and VCL about 11.1 V at 57 A [analysis]. A trip above
+   5.8 V puts the TVS above its stand-off, where its leakage is not specified.
+   TI itself recommends an input ceramic capacitor and an optional TVS for hot-plug transients on this family
+   (TPS25940-Q1 §11.1, p. 38).
+3. **Input side (the connector VBUS pin), judged on the pulse criteria of §4, not the DC maximum.** The switch
+   input is rated ±3 kV HBM (Table 7.2, p. 5), with no IEC 61000-4-2 rating. Two things limit what a
+   strike or hot-plug transient does there:
+   - **Input capacitor charge sharing:** the IN capacitor absorbs part of an ESD or hot-plug pulse. Its value is
+     not fixed here; it is a Task 2 and layout item.
+   - **An optional IEC-rated input TVS, judged at the pulse:** a low stand-off (5.8 V) TVS such as SM6T6V8AY clamps
+     an ESD pulse near its VCL (10.5 V at 57 A, 14.4 V at 275 A). That is a pulse clamp above the DC rating
+     but for nanoseconds, the same situation as the D± array (§4). Its drawback is the sustained fault: on the
+     connector side it conducts any fault above about 7 V and fails short. Whether to accept that (sacrificial
+     element, safe failure) or rely on the capacitor alone is **an owner decision, not made here**; the bench ESD
+     test with a VBUS discharge decides whether the capacitor alone survives.
+   This scheme does not cover a 20 V PD source (about 21 V) or its hot-plug ringing; see §5.1.
+
+### 5.4 Hand-off to Task 2 (power path) **[requirement, not a decision]**
+
+| Ceiling chosen | VBUS node after the protection | The ORing element and regulator input must tolerate |
+|---|---|---|
+| 5.5 V only | TVS at the connector, no OVP | the TVS clamp: ≥ 7.55 V DC breakdown at 125 °C and ≥ 11.1 V at 57 A |
+| ≤ 18 V (TPS25940xx-Q1) | held at or below the trip threshold, about 6.0–6.2 V, plus the TVS clamp during the trip delay | **≥ 6.5 V DC and ≥ 11.1 V transient (125 °C figure)** |
+| above 18 V | no part proposed | to be set when a part is found |
+
+- The TPS25940xx-Q1 already blocks reverse current from OUT to IN; Task 2 may use that, or its own ORing,
+  against Review Focus 2.
+- Trip tolerance: ±2 % reference plus the divider (§5.3 item 1).
+- The 7.1–7.8 V figures given earlier applied to surge transients only; a 5 V source does not flow current through
+  the TVS in normal operation.
+
+## 6. CC resistors (requirements for the passives task; the part series is not chosen here)
+
+Task 4 must take this section as an input (the plan does not list Task 3 as a Task 4 input; the controller should
+add it).
+
+- **Value:** 5.1 kΩ, one per CC pin (A5 and B5), each to the receptacle GND. Tolerance ±1 % is proposed (the Type-C
+  tolerance is wider [general knowledge; confirm]).
+- **What is on CC:** only Rd. There is no PD controller, so no ESD diode is needed on CC. A diode with a stand-off
+  below the fault ceiling must **not** be added on CC: it sits in parallel with Rd (both go from CC to GND), so Rd
+  limits no current and the diode would take the whole fault current. (This corrects the earlier wrong analysis.)
+- **Placement:** directly at the receptacle CC pins, with nothing between the pin and the resistor. If a protection
+  IC with CC switches (UCS4002 or similar) were ever used, Rd must still sit on the connector side, because such
+  switches are open while their supply is below its under-voltage threshold (UCS4002 p. 10, p. 15), and a USB-C host
+  that does not see Rd never applies VBUS to a USB-powered module.
+- **Power at the fault ceiling:** V²/R = 5.5 V: 6 mW; 18 V: 64 mW; 20 V: 78 mW; 24 V: 113 mW. **The rated power after derating
+  at 125 °C ambient must exceed that, with margin.** Typical thick-film derating is roughly 100 % at 70 °C falling to
+  0 % at 155 °C, so about 35 % at 125 °C **[general knowledge; check the chosen series' curve]**. At 35 %, 113 mW
+  (24 V) needs a rated power near 0.33 W before margin, so about 0.5 W; 64 mW (18 V) needs about 0.18 W, so about 0.25 W. Voltage rating must exceed 24 V. AEC-Q200.
+- **Fault duration:** continuous, because the source stays on; use the continuous rating.
+
+## 7. Open items for the owner
+
+1. Receptacle: choose the best-available hot rating (§2.4), or send the JAE and Würth queries.
+2. VBUS and CC fault ceiling: 5.5 V, up to 18 V, or higher with a part not yet found (§5.1).
+3. Accept the discrete D+/D− array (§3.2), with the MCU-unpowered D± short risk (§3.2) and the mandatory bench ESD
+   test (§4); or hold for Microchip's grade evidence on UCS4002.
+4. Confirm that Molex PS-2012670005-000 (or a Molex statement) decides +85 versus +105 °C.
+5. Tasks 2 and 4 take §5.4 and §6 as inputs.
