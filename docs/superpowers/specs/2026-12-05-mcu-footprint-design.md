@@ -143,8 +143,8 @@ Research and alternates: `2026-12-05-mcu-crystal-research.md`. Datasheets: `modu
 - **LSE decision [user, 2026-12-06, D5]:** the ABS07AIG is rated +125 °C but sits in a ≈ 133–143 °C zone at Ta 125 °C. The owner keeps it
   as a **documented exception** (§9) with these conditions:
   - Firmware enables the **LSE clock security system fallback**, and sets **LSEDRV = 11** when hot.
-  - One search for a **150 °C 32.768 kHz crystal** or an **AEC-Q100 MEMS 32 kHz oscillator** is under way. A swap would go back to the owner
-    for a decision. Record: `2026-12-05-mcu-crystal-research.md` (LSE section).
+  - The search for a **150 °C 32.768 kHz crystal** or an **AEC-Q100 MEMS 32 kHz oscillator** is finished: **none found**, so the
+    ABS07AIG stays [Task 7a-2 update]. Record: `2026-12-05-mcu-crystal-research.md` ("LSE above +125 °C: search result (2026-12-06)").
 
 ## 6. Power input **[user, 2026-12-05]**
 
@@ -720,7 +720,8 @@ it is listed here. Each line points to the doc that holds the evidence. This lis
 - **USB-C receptacle: a service port.** Molex 201267-0005, rating per Molex's answer (+85 or +105 °C; owner query open). No receptacle
   reaching +125 °C exists. For hot sealed installations, the rated path is the header holes PA11/PA12. See `2026-12-05-mcu-usb-c-parts.md` §0, §2.4.
 - **LSE crystal ABS07AIG: +125 °C in a ≈ 133–143 °C zone.** Firmware enables the LSE clock security system fallback and sets LSEDRV = 11 when
-  hot. A search for a 150 °C crystal or an AEC-Q100 MEMS oscillator is under way. See §5 and `2026-12-05-mcu-crystal-research.md`.
+  hot. The search for a 150 °C crystal or an AEC-Q100 MEMS oscillator is **finished: none found**, so the ABS07AIG stays
+  (`2026-12-05-mcu-crystal-research.md`, "LSE above +125 °C: search result (2026-12-06)"). See also §5.
 - **Buttons: no AEC-Q200 tactile switch exists.** C&K KSC623J LFG (gold contacts, −40…+125 °C) is used. See `2026-12-05-mcu-button-parts.md` §0, §7.
 - **3V3 hole current derating (D1).** 500 mA to Ta 120 °C, derated above, published as 225 mA at 125 °C until the oven soak. See
   `2026-12-05-mcu-power-path-parts.md` §0, §3.7.
@@ -730,22 +731,54 @@ it is listed here. Each line points to the doc that holds the evidence. This lis
   WQFN package is accepted. A TVS with stand-off above 18 V is fitted at the connector VBUS pin; it covers ESD and hot-plug ringing, not a large surge (clamp about 30 V) **[user, 2026-12-06]**. See `2026-12-05-mcu-usb-c-parts.md` §0, §5.3 item 3.
 - **Exceptions the owner granted:**
   - **Second class II capacitor series:** Murata GCJ (GCJ188R91H104KA01D) for the 21 × 100 nF, beside TDK CGA X8R (`2026-12-05-mcu-passives.md` §2).
+    Task 7a-2 and its fix round use GCJ at 7 more positions: 6 × 100 nF (C40–C45) and the 10 nF dVdT capacitor GCJ188R91H103KA01D
+    (C49). That wider use is [proposed] and needs the owner's confirmation (open items below).
   - **HSE load capacitors ±0.5 pF:** B14 relaxed from ±0.25 pF; TDK CGA3E2NP01H080D080AA, 8 pF (`2026-12-05-mcu-passives.md` §2.2).
   - **X8L regulator output capacitor:** TI's TDK CGA6P1X8L1C226M250AC is outside the X7R/X8R/C0G list. Accepted with the soak check that the board
     next to the regulator stays ≤ 150 °C (`2026-12-05-mcu-passives.md` §6).
-- **Sourcing exceptions.** Parts not stocked at LCSC go through PCBWay sourcing, as seen 2026-12-05: C&K KSC623J LFG (0 at LCSC), TPD2E2U06-Q1
-  (not found), TPS62902-Q1 (0), SM6T6V8CAY (0), the ECS HSE crystal (not on LCSC), and most TDK 150 °C capacitors (0). TPS62903-Q1 is
+- **Sourcing exceptions.** Parts not stocked at LCSC go through PCBWay sourcing, as seen 2026-12-05: C&K KSC623J LFG (0 at LCSC),
+  TPS62902-Q1 (0), SM6T6V8CAY (0), the ECS HSE crystal (not on LCSC), and most TDK 150 °C capacitors (0). TPS62903-Q1 is
   stocked at LCSC only (2,808). Stock changes; recheck at order time.
-- **BOM status: incomplete [Task 7a, 2026-12-06].** `modules/mcu-stm32h725/v0.0.1/BOM.csv` holds every part picked so far (36 rows,
-  75 placements), but these support parts were never picked in any doc and have no row. Task 7b must not treat the BOM as the full parts
-  list until a follow-up task (7a-2) picks them:
-  - **regulator inductor** for the TPS62903-Q1: 2.2 µH, Isat ≥ 5.6 A at 125 °C (3V3-hole short), DCR ≤ 40 mΩ at 125 °C, shielded, AEC-Q200
-    (`2026-12-05-mcu-power-path-parts.md` §3.6);
-  - **regulator input capacitor:** 10 µF, ≥ 3 µF effective, rated ≥ 25 V (power-path §3.6; candidate TDK CGA6P1X8R1E106K250AC, not picked);
-  - **SS/TR capacitor** for the TPS62903-Q1: not yet sized (power-path §3.2);
-  - **LM74700-Q1 capacitors, ×2 controllers:** VCAP ≥ 0.1 µF rated ≥ 25 V, CATHODE ≥ 0.1 µF, ANODE ≥ 22 nF (power-path §3.6);
-  - **TPS25940A-Q1 external parts:** OVP divider (≤ 0.5 % resistors), ILIM resistor, dVdT capacitor, IN capacitor at the connector, and any
-    OUT, EN/UVLO and fault-pin parts from TI's application section (`2026-12-05-mcu-usb-c-parts.md` §5.3 items 1 and 3).
+  - **Corrected [Task 7a-2, 2026-12-06]:** TPD2E2U06QDBZRQ1 is on LCSC as C488151 (4,580), not "not found". TPS25940AQRVCTQ1 is
+    C2155733 (250, low) and Molex 2012670005 is C565324 (9,530).
+  - **Added by Task 7a-2:** ROHM ESR10EZPD4992 and ESR10EZPD1022 have no LCSC listing found. TDK
+    CGA6P1X8R1E106K250AC (C3845949) and CGA4J3X8R1C105K125AB (C2168274) are listed with 0 stock.
+  - **Corrected in Task 7a-2 fix round 1 [2026-12-06]:** ROHM ESR10EZPF4222 is listed as LCSC C2107614 (0 stock); Task 7a-2 had
+    recorded no listing. New rows: TDK CGA6M1X8R1E685K200AC (C3837954, 0 stock) and Murata GCJ188R91H103KA01D (C7197744, only 10
+    in stock). The recommended ERA-6AEB divider is listed as C491148 and C4131009, both 0 stock.
+- **BOM status: complete as of Task 7a-2 and its fix round 1 [2026-12-06].** `modules/mcu-stm32h725/v0.0.1/BOM.csv` has 43 rows and
+  91 placements (fix round 1 gave C39 its own row). Every
+  part the docs require now has a row, including the support parts Task 7a found unpicked:
+  - the regulator inductor (L2);
+  - the regulator input capacitor (C38);
+  - the SS/TR capacitor (C40);
+  - the LM74700-Q1 capacitors (C41–C48);
+  - the TPS25940A-Q1 externals (C39, C49, R16–R18).
+
+  The picks are recorded in the power-path doc §3.2 and §3.6, the USB-C doc §5.3 item 4 and the passives doc §6. **Complete means
+  every part has a row, not that every row is decided.** These items stay open for the owner:
+  - **Every Task 7a and 7a-2 pick is [proposed]** and needs the owner's yes. The NRST/BOOT0 ESD row is the owner's choice between
+    options (a) and (b) (`2026-12-05-mcu-circuit-blocks.md` §6.6); the BOM carries (a).
+  - **Inductor hot Isat.** The Coilcraft derating curves could not be fetched. XAL5030-222MEC (in the BOM) holds 5.6 A unless heat
+    cuts Isat by more than 39 %. The smaller XGL4020-222MEC fallback holds only if the cut is ≤ 9.7 % (power-path §3.6). Its
+    5.4 × 5.2 mm footprint is not the XGL4020's 4 × 4 mm. None of the five Würth datasheets checked in fix round 1 gives a hot Isat
+    either. Of those five, only WE-LHMI 7030HT 7443734648022 (14.7 A typical) meets every requirement, and it is 7.3 × 6.6 mm and not
+    on LCSC (power-path §3.6 lists what was not checked).
+  - **OVP re-enable lockout.** After a trip, a source between the re-enable floor and 5.5 V can stay locked out. The floor is
+    5.168 V with the ESR10 divider on the BOM and 5.267 V with the recommended Panasonic ERA-6AEB pair. ERA needs an owner exception
+    to the one-series resistor rule. An OVP-pin filter capacitor is a bench option. Closing the band fully needs a different OUT-side
+    TVS (D2), a later task (USB-C §5.3 item 4).
+  - **The connector capacitor C39: 6.8 µF (BOM) or 10 µF.** 6.8 µF stays inside USB's 10 µF CRPB limit at tolerance. 10 µF can
+    reach 11.1 µF, but rings 0.3–0.4 V less on hot-plug. TI recommends more than 0.1 µF when the supply is more than a few inches
+    away (§11, p. 38), so neither TI's advice nor the ringing argues for a small value (same item). The lockout and this capacitor
+    both need a bench hot-plug test.
+  - **GCJ beyond the 21 × 100 nF.** The owner's GCJ grant covered 21 positions. The BOM now has 28 GCJ parts: 27 × 100 nF and
+    1 × 10 nF (dVdT, which replaced the third-series GCM part in fix round 1). Confirm the wider grant. The 10 nF GCJ had only 10 in
+    stock at LCSC on 2026-12-06.
+  - **USB-only current** is still not limited to 500/900 mA (power-path §6 item 5).
+  - **Gate-enable window.** The soft start is sized to cover an estimated 22.5 ms worst case; bench item 3 confirms it
+    (power-path §3.2).
+  - **Sourcing.** See the line above.
 - **Mandatory bench tests.**
   - IEC 61000-4-2 ESD on a prototype, at the connector shell, VBUS, D+ and D− (`2026-12-05-mcu-usb-c-parts.md` §4).
   - 125 °C oven soak at 1.2 A out, 3V3 hole loaded (`2026-12-05-mcu-power-path-parts.md` §7 item 4). It decides whether the 225 mA figure

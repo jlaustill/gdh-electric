@@ -21,7 +21,7 @@ where LCSC sells the part; otherwise the maker name stands in for the supplier c
   - **The USB-C port is documented as a service port.** The header holes PA11/PA12 are the rated path for hot sealed
     installations, because no receptacle reaching +125 °C was found (§2.2).
   - **Flat-bottom and flush check [Task 7a, 2026-12-06]: not determinable from the documents on hand; owner to-do.**
-    - `2012670005_Molex.pdf` is Molex's 2-page part sheet, not the mechanical drawing. It gives "PCB Locator: Yes", "PCB Retention: None",
+    - `2012670005_C565324.pdf` (renamed from `2012670005_Molex.pdf` in Task 7a-2, same bytes) is Molex's 2-page part sheet, not the mechanical drawing. It gives "PCB Locator: Yes", "PCB Retention: None",
       "Termination Interface: Style: Surface Mount" and "PCB Thickness - Recommended: 1.60mm" (p. 1), with no dimensions. The family datasheet
       lists 201267 as "Top-mount, Stand-off 0.35mm" and gives its PCB thickness as 1.60 mm (`Molex-USB-Type-C-family_987651-4081.pdf` p. 6 and p. 5).
       DigiKey lists "Surface Mount, Right Angle; Through Hole", which most likely means the locator pegs go into holes [inferred].
@@ -33,7 +33,7 @@ where LCSC sells the part; otherwise the maker name stands in for the supplier c
     - **Owner to-do:** download both sales drawings in a browser into `datasheets/`, or measure a sample. The fallback 217179-0001 is unchecked
       for the same reason.
     - **Sourcing correction:** Molex 2012670005 is on LCSC as **C565324** (9,530 in stock, $1.84 at 1, seen 2026-12-06 on LCSC's product
-      API). §2.1 says "LCSC: not found".
+      API). §2.1 is corrected to match [Task 7a-2].
 - **D3, VBUS and CC fault ceiling: 18 V**, using the **TI TPS25940A-Q1** OVP switch (§5.1, §5.3).
   - Residual risk, documented: 20 V is the part's absolute maximum (22 V for 10 ms), so a 20 V (PD) source, about 21 V with
     ringing, is not covered (§5.1).
@@ -73,8 +73,8 @@ The numbered items below are the original questions. Their answers are above.
 
 | Rank | Part | Hot end | Cold end | Mating cycles | Mates with | Stock (as seen 2026-12-05) |
 |---|---|---|---|---|---|---|
-| 1 | Molex **201267-0005** (2012670005), 24 pos, right-angle top-mount SMT | **+105 °C** [datasheet: Molex part sheet generated 2020-09-23 and 2019-01-16, p. 1, "Temperature Range – Operating −40° to +105°C"] **versus +85 °C** [datasheet: Molex family datasheet "USB Type-C Connectors", 2021-02-26, p. 5, "−30 to +85°C (105450, 105455, 201267 …)"] | −40 °C (part sheet) or −30 °C (family datasheet) | 20,000 (part sheet p. 1); 10,000 min (family datasheet p. 5) | USB Type C plug/cable, "Lock to Mating Part: Yes", recommended PCB 1.60 mm (part sheet p. 1) | DigiKey 23,117 plus 5,000 at the factory, $2.92 at 1 [listing]. LCSC: not found (search blocked; unchecked) |
-| 2 | Molex **217179-0001** (2171790001), 24 pos (16 + 8 dummy), hybrid SMT + through-hole | +85 °C [datasheet: family datasheet p. 5, "−40 to +85°C (… 217179 …)"] | −40 °C | 10,000 (family datasheet p. 5) | standard plug | **LCSC C3197684, 5,422**; DigiKey 59,238 [listing] |
+| 1 | Molex **201267-0005** (2012670005), 24 pos, right-angle top-mount SMT | **+105 °C** [datasheet: Molex part sheet generated 2020-09-23 and 2019-01-16, p. 1, "Temperature Range – Operating −40° to +105°C"] **versus +85 °C** [datasheet: Molex family datasheet "USB Type-C Connectors", 2021-02-26, p. 5, "−30 to +85°C (105450, 105455, 201267 …)"] | −40 °C (part sheet) or −30 °C (family datasheet) | 20,000 (part sheet p. 1); 10,000 min (family datasheet p. 5) | USB Type C plug/cable, "Lock to Mating Part: Yes", recommended PCB 1.60 mm (part sheet p. 1) | DigiKey 23,117 plus 5,000 at the factory, $2.92 at 1 [listing]. **LCSC C565324, 9,530 in stock, $1.84 at 1 (2026-12-06) [Task 7a-2 correction; the earlier "not found" was wrong]** |
+| 2 | Molex **217179-0001** (2171790001), 24 pos (16 + 8 dummy). **Top mount, single row, SMT** [datasheet: family datasheet p. 6, "217179 … Top Mount, Single Row, SMT"; 217183 is the "Top Mount, Dual Row, Hybrid" part]. Task 7a-2 corrected the earlier "hybrid SMT + through-hole" | +85 °C [datasheet: family datasheet p. 5, "−40 to +85°C (… 217179 …)"] | −40 °C | 10,000 (family datasheet p. 5) | standard plug | **LCSC C3197684, 5,422** (5,022 on 2026-12-06); DigiKey 59,238 [listing] |
 | 3 | HYP **TC020-24LB02R-C3**, 24 pos | **+85 °C** [datasheet: sheet 2/2 note 3] (listing +165 °C is contradicted) | −25 °C | 10,000 [datasheet: sheet 2/2 note 2] | standard plug | **LCSC C23376530, 670** |
 
 **Which Molex 201267 sheet governs.** Neither is binding. The binding document is the product specification
@@ -172,9 +172,12 @@ All are AEC-Q101 (the discrete rule); the exact orderable code is checked.
 
 | Rank | Part | Ch. | Package | Capacitance | Clamp (typical, 25 °C) | Temp. | IEC / ISO rating | Stock (as seen) |
 |---|---|---|---|---|---|---|---|---|
-| **1 [user, 2026-12-06]** | TI **TPD2E2U06QDBZRQ1** | 2 | SOT-23-3, leaded, hand-reworkable | **1.5 pF typ, 1.9 max** (Table 6.7, p. 5) | 9.7 V at 1 A, 12.4 V at 5 A, TLP; R_DYN 0.6 Ω (p. 5; typical, 25 °C, notes 1 and 3) | **TA −40…+125 °C** (Table 6.5, p. 4) | IEC 61000-4-2 **±25 kV contact**, ±30 kV air; ISO 10605 ±20 kV (p. 1, 4) | **LCSC: not found (search blocked). DigiKey 213,185** |
+| **1 [user, 2026-12-06]** | TI **TPD2E2U06QDBZRQ1** | 2 | SOT-23-3, leaded, hand-reworkable | **1.5 pF typ, 1.9 max** (Table 6.7, p. 5) | 9.7 V at 1 A, 12.4 V at 5 A, TLP; R_DYN 0.6 Ω (p. 5; typical, 25 °C, notes 1 and 3) | **TA −40…+125 °C** (Table 6.5, p. 4) | IEC 61000-4-2 **±25 kV contact**, ±30 kV air; ISO 10605 ±20 kV (p. 1, 4) | **LCSC C488151, 4,580 in stock (2026-12-06) [Task 7a-2 correction]**. DigiKey 213,185 |
 | 2 | ST **USBLC6-2SC6Y** (LCSC C2969755) | 2 + VBUS clamp | SOT-23-6, leaded | 2.5 pF typ, 3.5 max (Table 2, p. 2) | 12 V max at 1 A, 17 V max at 5 A, 8/20 µs (Table 2, p. 2) | Tj −40…+150 °C (Table 1, p. 2) | ISO 10605 15 kV contact (p. 1) | **LCSC C2969755, 13,435** |
 | 3 | TI TPD4E05U06QDQARQ1 (C81353) | 4 | USON-10, leadless | 0.42–0.5 pF typ (p. 1) | 10 V at 1 A, 14 V at 5 A TLP (p. 5) | TA −40…+125 °C (p. 4) | IEC ±12 kV contact (p. 1) | C81353, 6,804 |
+
+File note [Task 7a-2]: `TPD2E2U06QDBZRQ1_C488151.pdf` is the TI datasheet obtained via DigiKey in Task 3, renamed from
+`TPD2E2U06QDBZRQ1_DigiKey.pdf` (same bytes) because the part has the LCSC code C488151.
 
 Not used: LCSC C5310974 ("USBLC6-2SC6Y", brand TECH PUBLIC, not ST, no qualification evidence); C19170930
 (ElecSuper, −40…+85 °C).
@@ -234,7 +237,7 @@ a shorted connector. The ceiling must be one number, used for VBUS and CC alike.
 
 | Part | Input rating | Qualification | OVP behaviour | Verdict |
 |---|---|---|---|---|
-| **TI TPS25940xx-Q1** (TPS25940AQRVCTQ1) | 2.7–18 V operating; **abs. max 20 V, 22 V for 10 ms** (p. 5, Table 7.1) | **AEC-Q100 Grade 1, −40…+125 °C ambient** (p. 1) | OVP threshold set by a divider on a 0.99 V ±2 % reference (V(OVPR), p. 6); disable delay 2 µs (p. 8); reverse-current comparator trips at −55…−77 mV, so it is not an ideal diode (p. 7); 42 mΩ; WQFN-20 3 × 4 mm leadless | **[proposed] for an ≤ 18 V ceiling only.** Datasheet-proven Grade 1. Recommended input is 18 V (p. 5); 20 V is the absolute maximum and above it nothing is guaranteed. Leadless WQFN-20: accepted because no leaded Grade 1 OVP switch with reverse blocking was found, and it is a rework risk (hot air needed) the owner should weigh. LCSC and DigiKey stock not checked, so the non-LCSC flag cannot yet be given. |
+| **TI TPS25940xx-Q1** (TPS25940AQRVCTQ1) | 2.7–18 V operating; **abs. max 20 V, 22 V for 10 ms** (p. 5, Table 7.1) | **AEC-Q100 Grade 1, −40…+125 °C ambient** (p. 1) | OVP threshold set by a divider on a 0.99 V ±2 % reference (V(OVPR), p. 6); disable delay 2 µs (p. 8); reverse-current comparator trips at −55…−77 mV, so it is not an ideal diode (p. 7); 42 mΩ; WQFN-20 3 × 4 mm leadless | **[proposed] for an ≤ 18 V ceiling only.** Datasheet-proven Grade 1. Recommended input is 18 V (p. 5); 20 V is the absolute maximum and above it nothing is guaranteed. Leadless WQFN-20: accepted because no leaded Grade 1 OVP switch with reverse blocking was found, and it is a rework risk (hot air needed) the owner should weigh. **On LCSC: C2155733, 250 in stock, $3.21 at 1 (2026-12-06) [Task 7a-2 correction]**; low stock, so check it at order time. |
 | TI TPS25200-Q1 (TPS25200QDRVRQ1) | 2.5–6.5 V operating; abs. max IN **20 V** (p. 3, no 18 V-class recommendation, so lower margin than TPS25940) | AEC-Q100 stated, **grade not stated**; junction −40…+125 °C only (p. 4); order table "−40 to 125" (p. 21) | Fixed 5.25–5.55 V output clamp, disconnect above 7.6 V (p. 1, p. 5) | Fallback; grade and ambient not proven, same problem as UCS4002. WSON-6 leadless. |
 | TI LM74502-Q1 | 60 V class | AEC-Q100 [snippet] | OV threshold about 37 V [snippet] | Threshold far above a 5 V rail; not suitable. |
 | ADI LTC4367 | up to 100 V [snippet] | AEC-Q100 [snippet]; grade not seen | adjustable OV/UV [snippet] | **Lead, not verified:** analog.com was unreachable. This is the only candidate that might reach a ceiling above 18 V. A second web search (round 2) for a Grade 1 OVP or eFuse part with a 28–60 V rating from onsemi, Diodes, MPS, Richtek, ADI or Nexperia returned none; TI's 28 V eFuse family has no -Q1 datasheet (TI returns 404 for TPS25947-Q1, TPS2663-Q1, TPS2595-Q1 and similar). |
@@ -263,8 +266,8 @@ The owner approved only the bidirectional SM6T6V8CAY on VIN (power-path doc). Th
 3. **Input side (the connector VBUS pin), judged on the pulse criteria of §4, not the DC maximum.** The switch
    input is rated ±3 kV HBM (Table 7.2, p. 5), with no IEC 61000-4-2 rating. Two things limit what a
    strike or hot-plug transient does there:
-   - **Input capacitor charge sharing:** the IN capacitor absorbs part of an ESD or hot-plug pulse. Its value is
-     not fixed here; it is a Task 2 and layout item.
+   - **Input capacitor charge sharing:** the IN capacitor absorbs part of an ESD or hot-plug pulse. Item 4 sets its
+     value (C39, 6.8 µF [proposed, Task 7a-2 fix round 1]); its placement at the connector is a layout item.
    - **An optional IEC-rated input TVS, judged at the pulse:** a low stand-off (5.8 V) TVS such as SM6T6V8AY clamps
      an ESD pulse near its VCL (10.5 V at 57 A, 14.4 V at 275 A). That is a pulse clamp above the DC rating
      but for nanoseconds, the same situation as the D± array (§4). Its drawback is the sustained fault: on the
@@ -296,6 +299,161 @@ The owner approved only the bidirectional SM6T6V8CAY on VIN (power-path doc). Th
        VBUS source, which the unidirectional part conducts forward. LCSC **C2970498**, 1,600 in stock on 2026-12-06.
      The "about 30 V" clamp figure above is the 10/1000 µs value at 20 A; at the 8/20 µs surge rating it is 39.3 V.
    This scheme does not cover a 20 V PD source (about 21 V) or its hot-plug ringing; see §5.1.
+4. **TPS25940A-Q1 external parts [proposed, Task 7a-2].** Datasheet SLVSDJ0E (`TPS25940AQRVCTQ1_C2155733.pdf`, renamed from
+   `TPS25940AQRVCTQ1_TI.pdf`, same bytes). The calculations are in the Task 7a-2 report.
+   - **OVP divider: R16 = 49.9 kΩ (IN to OVP), R17 = 10.2 kΩ (OVP to GND).** Parts: ROHM ESR10EZPD4992 / ESR10EZPD1022.
+     - Ratings: ±0.5 %, ±100 ppm/°C, −55…+155 °C (ESR10 datasheet p. 1, Table 1). ROHM's product page lists ESR10EZPD as
+       "Recommended" and AEC-Q200.
+     - **Nominal trip: 0.99 V × 60.1 / 10.2 = 5.83 V**, near the middle of the 5.5–6.21 V window. A 6.0 V nominal does not
+       fit the worst case.
+     - Worst case [analysis]: V(OVPR) 0.97–1.01 V and V(OVPF) 0.90–0.94 V; I(OVP) ±100 nA (p. 6); tolerance + TCR applied to
+       the two resistors in opposite directions.
+
+       | | 25 °C | −40 °C | 125 °C |
+       |---|---|---|---|
+       | Trip (rising) | 5.663–6.006 V | 5.603–6.071 V | 5.570–6.107 V |
+       | Re-enable (falling) | 5.254–5.590 V | 5.198–5.651 V | 5.168–5.684 V |
+
+     - Margins: 70 mV above 5.5 V (hot end), 140 mV below the 6.21 V cold TVS minimum, about 390 mV below §5.4's 6.5 V.
+       ROHM guarantees resistance change after life tests only within 1–2 % (§6.5–6.9, p. 4). An added 1 % drift in opposite
+       directions gives 5.479–6.210 V hot and 5.511–6.173 V cold. Only the 5.5 V side is breached, by about 21 mV at 125 °C;
+       about 38 mV remains below 6.211 V at −40 °C [analysis].
+     - Divider current at 5 V: 83 µA. The OVP pin sees 3.05 V at 18 V; its absolute maximum is 20 V (p. 5).
+     - **Re-enable lockout [owner item, bench item].** After a trip the switch closes again only when IN falls below the
+       re-enable threshold. With the ESR10 divider that threshold can be as low as 5.168 V.
+       - A source sitting between the re-enable floor and 5.5 V can stay locked out until the cable is unplugged. Type-C vSafe5V
+         reaches 5.5 V. Legacy USB 2.0 ports may also reach it: the USB-IF "USB 2.0 VBUS Max Limit" ECN raised the high-power and
+         low-power port VBUS maximum from 5.25 V to 5.50 V (ECN change (c), Table 7-1, p. 4; dated 2014-08-11; file
+         `USB 2.0 ECN VBUS Max Limit.pdf` in usb.org's USB 2.0 specification package `usb_20_20250603.zip`).
+       - The first trip is likely, not rare. Hot-plug ringing on C39 peaks at about 6.3–7.9 V from a 5.0 V source in the series-RLC
+         estimate of the C39 bullet below, and at about 7.0–8.7 V from a 5.5 V source, against a 5.570–6.107 V trip [analysis].
+       - The roughly 7 % hysteresis cannot fit between 5.5 V and 6.21 V, so no divider ratio removes the band. Three measures narrow
+         the band or remove the trigger:
+         1. **Thin-film divider (recommended; needs an owner exception).** The Panasonic ERA-6AEB pair below, same values
+            [analysis, same method as the table above]:
+
+            | | ESR10 EZPD (on the BOM) | ERA-6AEB (recommended) |
+            |---|---|---|
+            | Trip, −40…+125 °C | 5.570–6.107 V | 5.677–5.991 V |
+            | Re-enable, worst case | 5.168 V | 5.267 V |
+            | Margin above 5.5 V | 70 mV | 177 mV |
+            | Margin below the 6.211 V cold TVS minimum | 140 mV | 229 mV |
+            | With an added 1 % resistor drift | trip minimum 5.479 V, which breaches 5.5 V; re-enable floor 5.083 V | trip minimum 5.584 V (84 mV margin); 129 mV below 6.211 V; re-enable floor 5.181 V |
+            | LCSC | not listed | both listed (C491148, C4131009), 0 in stock on 2026-12-06 |
+
+            - With ERA, sources up to the base-spec 5.25 V cannot lock out. Sources at 5.27–5.5 V still can.
+            - ROHM guarantees the ESR10 life-test resistance change only within 1–2 % (above), so the drift row is a real case for
+              ESR10. The 3-page Panasonic sheet held here gives no life-test figure, so the 1 % drift for ERA is an assumption, not a
+              datasheet value.
+            - Cost: a second resistor series against the passives one-series rule. That is an owner exception of the same kind as
+              the GCJ capacitor exception. The BOM keeps ESR10 EZPD until the owner rules.
+         2. **OVP-pin filter capacitor (bench option, not on the BOM).** A capacitor from OVP to GND forms a low-pass filter with
+            the divider's Thevenin resistance, 49.9 kΩ ∥ 10.2 kΩ = 8.47 kΩ. 1 / 2.2 / 4.7 nF give τ = 8.5 / 18.6 / 39.8 µs.
+            - Simulated hot-plug of a 5.25 V and a 5.5 V source, the lockout case [analysis; series RLC, R 0.2–0.3 Ω, L 1–2 µH,
+              source impedance ignored; `ovp_filter_sim.py` output in the Task 7a-2 report]:
+              - **1 nF is not enough.** The filtered peak reaches 5.70 V (5.25 V source) and 5.97 V (5.5 V source) with a 10 µF C39,
+                and 5.51 V and 5.78 V with the 6.8 µF C39. Those are above the 5.570 V (ESR10) or 5.677 V (ERA) trip minimum.
+              - **2.2 nF or more removes the overshoot** in every corner: the filtered voltage does not rise above the source
+                voltage. What is left is the static margin of a 5.5 V source to the trip minimum: 70 mV with ESR10 and 177 mV with
+                ERA.
+            - A real over-voltage still trips. A step to 12 V trips about 6 / 12 / 26 µs later than without the filter. During that
+              time D2 and the fast-trip comparator (3.5 A, switch off within 1 µs, p. 21) protect OUT [analysis].
+            - Proposed: leave an unfitted 0603 position from OVP to GND, and choose the value on the bench.
+         3. **Closing the band (out of scope here).** A re-enable floor of 5.5 V at every corner needs a trip ceiling of about
+            6.25 V (−40 °C) and 6.26 V (125 °C) with ERA. With ESR10 it needs 6.47 V and 6.50 V, or 6.69 V and 6.73 V with the
+            1 % drift [analysis].
+            - Every one of these ceilings is above D2's (SM6T6V8AY) 6.211 V cold minimum breakdown, so closing the band needs a
+              different OUT-side TVS.
+            - With ESR10 the ceiling also reaches §5.4's 6.5 V hand-off. Only the ERA pair together with a new D2 can close the band.
+            - This is an owner option for a later task.
+       - Bench test: hot-plug a 5.25 V source and a 5.5 V source through a 1–2 m cable, and watch OUT and FLT. Repeat with the
+         filter capacitor fitted.
+     - **Alternative, recommended (needs an owner exception): Panasonic ERA-6AEB4992V + ERA-6AEB1022V** (thin film, ±0.1 %,
+       ±25 ppm/°C).
+       - Datasheet: `ERA-6AEB4992V_C491148.pdf` (Panasonic ERA series sheet, as LCSC serves it for C491148). AEC-Q200
+         qualified and category temperature −55…+155 °C (p. 1); ERA6AEB ±0.1 %, ±25 ppm/°C, 47 Ω–1 MΩ (p. 2).
+       - Trip and re-enable: see the table in measure 1.
+       - Sourcing: the 49.9 kΩ is LCSC C491148 and the 10.2 kΩ is LCSC C4131009, both 0 in stock on 2026-12-06. The ESR10 EZPD
+         codes have no LCSC listing.
+   - **ILIM: R18 = 42.2 kΩ, ROHM ESR10EZPF4222 (±1 %).** LCSC C2107614, 0 in stock on 2026-12-06 (corrected in fix round 1;
+     Task 7a-2 had recorded no LCSC listing).
+     - The datasheet tabulates this value: I(LIM) 1.92 / 2.08 / 2.25 A and IOS 1.91 / 2.07 / 2.24 A (p. 7). Eq. 4 (p. 20) gives
+       89 / 42.2 = 2.11 A.
+     - With ±1 % and ±100 ppm/°C on the resistor: 1.88–2.29 A [analysis].
+     - The 1.88 A minimum clears the 0.97 A VBUS budget (power-path §2.3) plus about 23 mA of inrush. The next tabulated value,
+       88.7 kΩ (0.90–1.07 A), would cut into that budget.
+     - This is fault protection, not a 500/900 mA USB limit. Power-path §6 item 5 stays open.
+     - Fast trip: 1.5 × I(LIM) + 0.375 A ≈ 3.5 A (p. 21).
+     - The TPS25940AQRVCTQ1 is the auto-retry version: it retries 128 ms after TJ falls below T(TSD) − 12 °C (p. 1, p. 3, p. 21).
+     - Fallback: ESR10EZPD4222, the ±0.5 % grade of the same series as the divider.
+   - **dVdT: C49 = 10 nF, Murata GCJ188R91H103KA01D** [fix round 1; replaces GCM188R91H103KA37D so that no third class II
+     series is needed]. It is the same GCJ series as the 100 nF parts.
+     - Ratings: X8R, 50 V, ±10 %, −55…+150 °C; "Soft Termination Chip Multilayer Ceramic Capacitors for Automotive", tested to
+       AEC-Q200 (`GCJ188R91H103KA01D_C7197744.pdf`, Murata reference sheet GCJ188R91H103KA01-02B, p. 1–2).
+     - LCSC C7197744, **only 10 in stock on 2026-12-06**, $0.084 at 5. One per board.
+     - The value, tolerance and dielectric code are the same as the GCM part's, so the timing figures below are unchanged.
+     - Ramp: tdVdT = 8.3 × 10⁴ × V(IN) × C(dVdT) (Eq. 2, p. 20). That gives **4.15 ms** typical at 5 V and 3.05–5.64 ms worst case
+       [analysis: I(dVdT) 0.85–1.15 µA and gain 11.65–12.05 (p. 6–7), plus ±10 % and the X8R temperature span].
+     - Turn-on delay: 1.6 ms typical (100 µs + 150 µs per nF, p. 8).
+     - Inrush into the about 13 µF behind the switch: 16 mA typical, 23 mA worst. That 13 µF is the U4 ANODE 1 µF, two
+       CATHODE 1 µF parts and the regulator's 10 µF.
+     - 10 nF is well under the 470 nF maximum (p. 5).
+     - **Why not the BOM's 100 nF:** it gives a 41.5 ms ramp and a 15.1 ms turn-on delay. That pushes USB plug-in to 3.3 V out
+       to about 115 ms worst case. USB 2.0 allows at most 100 ms from VBUS reaching 4.01 V to the device signalling attach
+       (TSIGATT: §7.1.7.3, p. 150; Table 7-14, p. 188, in `usb_20.pdf` of the same usb.org package).
+     - Fallbacks: TDK CGA3E2X8R1H103K080AA, 10 nF X8R 50 V (TDK catalog p. 14; LCSC C5573469, 0 in stock on 2026-12-06), then
+       the former pick GCM188R91H103KA37D (LCSC C710687, 10,510 in stock), which would add a third class II series.
+   - **IN capacitor at the connector: C39 = 6.8 µF, TDK CGA6M1X8R1E685K200AC** [proposed, Task 7a-2 fix round 1; Task 7a-2 had
+     10 µF].
+     - 6.8 µF ±10 %, 25 V, X8R, 1210 (TDK catalog p. 15), the same TDK CGA series as the regulator input capacitor C38, with the
+       same 1210 land pattern. LCSC C3837954, 0 in stock on 2026-12-06, $0.41 at 1. The 10 µF part (C3845949) also shows 0.
+     - **Why not 10 µF: the USB limit.** USB 2.0 §7.2.4.1 (p. 177): "The maximum load (CRPB) that can be placed at the downstream
+       end of a cable is 10 µF in parallel with 44 Ω." The Device Capacitance ECN (Table 7-7 entry) sets CRPB at 1.0–10.0 µF
+       "across the whole VBUS voltage range (0 - 5.25V)". Both files are in usb.org's `usb_20_20250603.zip`.
+       - At +10 % and the peak of its TDK bias curve (×1.013 at 2 V), the 10 µF part reaches **11.1 µF**, above the limit.
+       - The 6.8 µF part reaches **7.6 µF** (×1.013 at 2 V), inside it.
+     - **Effective at 125 °C (R10): 5.73 µF at 5 V, 4.24 µF at 18 V**, against a floor of 5.44 µF (80 % of nominal) [TDK served
+       curves for this part: bias factor 0.9915 at 5 V and 0.735 at 18 V; 125 °C ratio 0.9435 from the 12.5 V temperature
+       curve]. On the same conservative basis the 10 µF part gives 8.36 µF; Task 7a-2 had given 9.0 µF from the 0 V curve.
+     - Item 3's ESD charge-sharing estimate becomes 1.2 µC / 5.73 µF ≈ 0.21 V (0.28 V at 18 V), against 0.14 V with 10 µF.
+     - The 25 V rating covers the 18 V ceiling. It only just covers the roughly 24 V ringing that item 3 names.
+     - **TI's advice in full** (SLVSDJ0E):
+       - §10.2.2.7, p. 31: "Where acceptable, a value in the range of 0.001 μF to 0.1 μF is recommended for C(IN)."
+       - §11, p. 38: "If the input supply is located more than a few inches from the device an input ceramic bypass capacitor
+         higher than 0.1 μF is recommended." A USB source is a cable length away, so this is the case that applies here.
+       - §11.1, p. 38, for hot-plug transients: "A low value ceramic capacitor (C(IN) = 0.001 µF to 0.1 µF) to absorb the energy
+         and dampen the transients", sized with Eq. 37: V(SPIKE) = V(IN) + I(LOAD) × √(L(IN) / C(IN)).
+       - §12.1, p. 40: "a 0.1-uF or greater ceramic decoupling capacitor is recommended between IN terminal and GND."
+     - **Eq. 37 favours a large capacitor** [analysis; L(IN) 1–2 µH of cable assumed; I(LOAD) = fast-trip maximum,
+       1.5 × 2.29 + 0.375 ≈ 3.8 A]:
+
+       | C(IN) | Turn-off spike, 1 µH | 2 µH |
+       |---|---|---|
+       | 0.1 µF | 17.0 V | 22.0 V (above the 20 V absolute maximum) |
+       | 1 µF | 8.8 V | 10.4 V |
+       | 6.8 µF part (5.73 µF) | 6.6 V | 7.3 V |
+       | 10 µF part (8.36 µF) | 6.3 V | 6.9 V |
+
+     - **Hot-plug ringing.** Task 7a-2 said a large low-ESR ceramic "rings higher"; that was wrong. A series-RLC step from a live
+       5.0 V source [analysis; R 0.2–0.3 Ω, L 1–2 µH, source impedance ignored] gives:
+       - 0.1 µF: damping ratio 0.02–0.05, peak 9.3–9.7 V;
+       - 6.8 µF part (5.73–6.74 µF): 6.3–7.9 V;
+       - 10 µF part (8.36–9.90 µF): 5.9–7.6 V.
+
+       A larger capacitor is damped better. The cost of 6.8 µF is about 0.3–0.4 V more ringing than 10 µF. Every modelled corner
+       then passes the 6.107 V trip maximum, so a first OVP trip on hot-plug becomes slightly more likely. The OVP-pin filter
+       capacitor (lockout measure 2 above) removes that trigger for either value.
+     - **Owner decision.** 6.8 µF meets USB at tolerance and R10. 10 µF rings 0.3–0.4 V less and lifts 0.07 V less under ESD, but
+       can reach 11.1 µF. Both parts are 1210, so the choice does not change the layout. The bench hot-plug test measures the real
+       ringing.
+     - Fallback: CGA6P1X8R1E106K250AC 10 µF, the C38 part (over the USB limit at tolerance, as above).
+   - **Pins.**
+     - EN/UVLO is tied to IN. No UVLO is wanted, and the pin must not float (§9.3.1, p. 19). EN/UVLO is rated 20 V like IN (p. 5).
+     - DEVSLP goes to GND, which is normal mode. TI allows floating or GND (Table 6-1, p. 4); GND keeps the pin from picking up noise.
+     - PGTH goes to GND (Table 6-1).
+     - PGOOD, FLT and IMON are left open (Table 6-1, "If unused, leave floating"). The pin map gives none of them an MCU pin. If the
+       owner wants a fault flag, FLT is open-drain and could go to a spare MCU pin with its internal pull-up [analysis].
+     - OUT capacitance: the U4 ANODE capacitor, 1 µF (C46, 0.83 µF effective), meets the ≥ 0.1 µF minimum (p. 5).
 
 ### 5.4 Hand-off to Task 2 (power path) **[requirement, not a decision]**
 

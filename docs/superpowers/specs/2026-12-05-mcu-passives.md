@@ -40,9 +40,11 @@ The research and alternatives stay as the record of why. Decisions:
    - **A stocked alternative exists for the 21-off 100 nF:** Murata GCJ188R91H104KA01D (X8R, 150 °C, LCSC C437421,
      47,860). **Chosen [user, 2026-12-06]**: the owner granted the exception to "one series per class" (§2).
 2. **One series per class, all rated −55…+150 °C or higher:**
-   - **MLCC class II:** TDK **CGA high-temperature X8R**, and Murata **GCJ X8R** for the 21 × 100 nF [user, 2026-12-06].
+   - **MLCC class II:** TDK **CGA high-temperature X8R**, and Murata **GCJ X8R** for the 21 × 100 nF [user, 2026-12-06]. Task 7a-2
+     and its fix round use GCJ at 7 more positions (6 × 100 nF and the 10 nF dVdT capacitor, §6), 28 in all. That wider use is
+     [proposed] and needs the owner's confirmation.
    - **MLCC class I:** TDK **CGA high-temperature NP0** (0 ± 30 ppm/°C to 150 °C), all 0603.
-   - **Resistors:** ROHM **ESR10 EZPF** (−55…+155 °C).
+   - **Resistors:** ROHM **ESR10 EZPF** (−55…+155 °C). The TPS25940A-Q1 OVP divider uses the same series in its ±0.5 % grade, **ESR10 EZPD** [proposed, Task 7a-2].
    - **SMPS inductor:** TDK **TFM252012ALMA2R2MTAA** (−55…+150 °C including self-heating).
    - **VDDA bead:** Murata **BLM18KN601EH1D** (−55…+175 °C), damped by a 2.0 Ω ESR10 resistor in series.
    - **TDK datasheet:** for all TDK capacitors it is TDK's CGA high-temperature catalog, as hosted by LCSC. It states
@@ -133,7 +135,8 @@ The research and alternatives stay as the record of why. Decisions:
 - **Decided [user, 2026-12-06]:** GCJ for the 100 nF as a second class II series. The alternative was TDK at every value, with 0 LCSC
   stock on the 21-off part.
 - A lead, not checked: Murata GCJ offers other X8R values. If they are stocked, an all-GCJ class II series could keep
-  one series per class with LCSC stock.
+  one series per class with LCSC stock. Task 7a-2 fix round 1 checked one value: GCJ188R91H103KA01D (10 nF) is LCSC C7197744,
+  10 in stock on 2026-12-06, and is now the dVdT capacitor (§6).
 
 ### 2.1 Supporting numbers
 
@@ -286,14 +289,17 @@ Task 2 (TPS62903-Q1) is still in its fix loop. **Two sources set what is needed:
 
 They are to be picked next round from this doc's series.
 
+**Picked [proposed, Task 7a-2, 2026-12-06]:** see the last column. Calculations are in the power-path doc (§3.2, §3.6) and the USB-C doc (§5.3). Effective values follow R10/R13: nominal × 0.9 × bias factor × temperature factor, at 125 °C and the working bias.
+
 | Item | Task 2 requirement (power-path §3.6) | TI recommendation | Candidate in this doc's series |
 |---|---|---|---|
-| Inductor | **2.2 µH** ±20 % (1 MHz configuration). Isat ≥ 2.0 A at 125 °C; ≥ 5.6 A at 125 °C to survive a 3V3-hole short (TPS62903). DCR ≤ 40 mΩ at 125 °C. Shielded, AEC-Q200 | 1 µH nominal at 2.5 MHz; 2.2 µH + 22 µF is the standard pairing at 1 MHz (Table 9-3, p. 25). Coilcraft XGL4020-222ME, 2.2 µH, 6.2 A (Table 9-4, p. 26) | A larger TDK TFM-ALMA or similar 150 °C part. The 5.6 A short case is the binding figure. The Coilcraft temperature rating was not checked |
+| Inductor | **2.2 µH** ±20 % (1 MHz configuration). Isat ≥ 2.0 A at 125 °C; ≥ 5.6 A at 125 °C to survive a 3V3-hole short (TPS62903). DCR ≤ 40 mΩ at 125 °C. Shielded, AEC-Q200 | 1 µH nominal at 2.5 MHz; 2.2 µH + 22 µF is the standard pairing at 1 MHz (Table 9-3, p. 25). Coilcraft XGL4020-222ME, 2.2 µH, 6.2 A (Table 9-4, p. 26) | A larger TDK TFM-ALMA or similar 150 °C part. The 5.6 A short case is the binding figure. **Pick [proposed, Task 7a-2]: Coilcraft XAL5030-222MEC (L2), LCSC C920280.** AEC-Q200; +125 °C ambient, +165 °C maximum part temperature. Isat 9.2 A (30 % drop, 25 °C); DCR 14.5 mΩ max, 20.2 mΩ at 125 °C (Doc 908-1 p. 1). Hot Isat is unpublished, but 5.6 A holds unless heat cuts Isat by more than 39 %. **Fallback:** XGL4020-222MEC (LCSC C6012410), 6.2 A, which holds only if heat cuts Isat by ≤ 9.7 % (owner decision; power-path §3.6). Also checked: Murata DFE322520FD (125 °C only, fails R12), Eaton HCM1A4020V2 (5 A, obsolete), and TDK SPM5030VC-2R2M-D (web snippet only: −55…+155 °C, 13.9 A typ; its PDF was blocked, so it is unverified). **Würth (fix round 1, five datasheets):** WE-XHMA is limited to 125 °C; WE-MAPI 4020HT and WE-LHMI 4020HT/5020HT fail DCR at 125 °C; WE-LHMI 7030HT 7443734648022 meets every requirement (14.7 A typical, 24.0 mΩ at 125 °C) but is 7.3 × 6.6 mm and not on LCSC. None of the five gives a hot Isat (power-path §3.6, with the list of what was not checked) |
 | Output capacitor | **10–100 µF effective**, 22 µF nominal, X7R or X8R, at 3.3 V and 125 °C | 22 µF recommended (§9.2.2.3.3.1, p. 26). TI's BOM part is CGA6P1X8L1C226M250AC (**X8L**). Effective capacitance may vary +20 %/−50 %. Output ESR ≥ 10 mΩ is needed at 100 µF with 1.5 µH or 2.2 µH, and at 200 µF with 1 µH (Table 9-3 note 3) | X8L is outside the brief's list and needed a ruling. The X8R route is **2 × CGA6P3X8R1C106K250AB** (this doc) |
-| Input capacitor | **≥ 3 µF effective**, 10 µF nominal, **rated ≥ 25 V**, at up to 6.5 V and 125 °C | CGA6P1X8R1E106K250AE, 10 µF 25 V X8R (Table 9-5, p. 26) | CGA6P1X8R1E106K250AC, same TDK series (TDK catalog p. 15) |
-| Soft-start capacitor | by Task 4 | AEC-Q200, 16 V, X8R (Table 9-1, p. 23) | TDK CGA X8R |
+| Input capacitor | **≥ 3 µF effective**, 10 µF nominal, **rated ≥ 25 V**, at up to 6.5 V and 125 °C | CGA6P1X8R1E106K250AE, 10 µF 25 V X8R (Table 9-5, p. 26) | CGA6P1X8R1E106K250AC, same TDK series (TDK catalog p. 15). **Pick [proposed, Task 7a-2] (C38): 8.2 µF effective at 6.5 V and 125 °C** [TDK served curve: bias 0.970 at 6.5 V; 125 °C factor 0.938 from the 12.5 V curve]. 7.1 µF at 150 °C. LCSC C3845949, 0 stock on 2026-12-06. Fallback: CGA6P1X8R1E106K250AE (TI's code, curve not checked) |
+| Soft-start capacitor | by Task 4 | AEC-Q200, 16 V, X8R (Table 9-1, p. 23) | TDK CGA X8R. **Pick [proposed, Task 7a-2] (C40): 100 nF GCJ188R91H104KA01D**, giving Tss 24.6 / 32 / 39.9 ms (power-path §3.2). Bias ≤ 0.8 V, so only tolerance and temperature apply: 84.6 nF minimum to 125 °C, 80.1 nF at 150 °C. Fallback: TDK CGA3E3X8R1H104K080AB (catalog p. 15) |
 | Feedback divider; MODE/S-CONF; EN divider | 113 kΩ / 24.9 kΩ; 16.9 kΩ (TC ≤ ±200 ppm/°C); 300 kΩ / 100 kΩ, all 1 %, AEC-Q200 | 113 kΩ / 24.9 kΩ for 3.322 V (Table 9-2, p. 24) | ROHM ESR10 EZPF (±1 %, ±100 ppm/°C) or EZPD (±0.5 %). All values are E96 |
-| LM74700-Q1 capacitors | VCAP ≥ 0.1 µF (rated ≥ 25 V), CATHODE ≥ 0.1 µF, ANODE ≥ 22 nF | — | TDK CGA X8R (100 nF 50 V above) |
+| LM74700-Q1 capacitors | VCAP ≥ 0.1 µF (rated ≥ 25 V), CATHODE ≥ 0.1 µF, ANODE ≥ 22 nF | — | TDK CGA X8R (100 nF 50 V above). **Picks [proposed, Task 7a-2]:** VCAP 2 × GCJ 100 nF per controller (C41–C44), 129–136 nF effective at 13.9 V and 125 °C (one alone is about 65 nF and fails). U3 ANODE GCJ 100 nF (C45), about 80 nF. U4 ANODE (also TPS25940A-Q1 OUT, ≥ 0.1 µF) and both CATHODEs: CGA4J3X8R1C105K125AB 1 µF (C46–C48), 0.83 µF at 6.5 V and 125 °C (A.1 curve). Fallbacks: TDK CGA3E3X8R1H104K080AB for the 100 nF positions; CGA5L3X8R1E225K160AB for the 1 µF positions (power-path §3.6) |
+| TPS25940A-Q1 capacitors (USB-C §5.3) | IN capacitor at the connector, ≤ 10 µF across VBUS (USB 2.0 C(RPB)); dVdT capacitor | IN: "higher than 0.1 μF" when the supply is more than a few inches away (§11, p. 38), which a USB cable is; 0.001–0.1 µF "where acceptable" (§10.2.2.7, p. 31) and for hot-plug damping, sized with Eq. 37 (§11.1, p. 38); "0.1-uF or greater" (§12.1, p. 40). dVdT ≤ 470 nF (p. 5) | **Picks [proposed, Task 7a-2 fix round 1]:** IN at the connector: **TDK CGA6M1X8R1E685K200AC 6.8 µF** 25 V X8R 1210 (C39; catalog p. 15), LCSC C3837954, 0 stock. 5.73 µF at 5 V and 4.24 µF at 18 V, both at 125 °C (TDK served curves, 12.5 V temperature curve), against the 5.44 µF R10 floor; at most 7.6 µF at +10 %, inside USB's 10 µF. The 10 µF CGA6P1X8R1E106K250AC (Task 7a-2's pick, now the fallback) can reach 11.1 µF. dVdT: **Murata GCJ188R91H103KA01D** 10 nF X8R 50 V (C49), same GCJ series as the 100 nF, −55…+150 °C, AEC-Q200 test spec (Murata sheet p. 1–2), LCSC C7197744, only 10 in stock on 2026-12-06. It replaces GCM188R91H103KA37D, so no third class II series is needed. Fallback: TDK CGA3E2X8R1H103K080AA (catalog p. 14; LCSC C5573469, 0 stock) |
 
 **Regulator-zone temperature (an owner item; these are limits, not predictions):**
 - Task 2's figures (power-path doc §3.7 item 4) are limits on the board temperature next to the regulator:

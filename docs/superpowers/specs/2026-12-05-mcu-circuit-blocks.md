@@ -221,8 +221,10 @@ Both candidates are ST ESDALY arrays: AEC-Q101 qualified (p. 1), Tj −40…+150
 | Ipp (8/20 µs, Table 1); capacitance per line, typical (Table 2) | 18 A; 140 pF | 14 A; 90 pF |
 
 **Against the pin ratings.** NRST is an "any other pins" input with an absolute maximum of **4.0 V**; BOOT0 is rated **9.0 V**
-(DS13311 Table 10, p. 114; NRST's I/O structure is "RST", Table 8). ESDA14V2LY on NRST clamps at 13.2–15.8 V at breakdown and about
-25.6 V at 15 A, so **3.3–6.4 times NRST's rating**; ESDA6V1LY gives 5.9–7.2 V and about 12.5 V, 1.5–3.1 times. On BOOT0, ESDA14V2LY clamps at 1.6–2.8 times the 9 V rating. No TVS holds an ESD pulse under a 4 V DC
+(DS13311 Table 10, p. 114; NRST's I/O structure is "RST", Table 8). ESDA14V2LY on NRST breaks down at 13.2–15.8 V, **3.3–4.0 times NRST's rating**, and clamps at about
+25.6 V at 15 A, **6.4 times**. ESDA6V1LY breaks down at 5.9–7.2 V, **1.5–1.8 times**, and clamps at about 12.5 V, **3.1 times**.
+On BOOT0, ESDA14V2LY breaks down at 1.5–1.8 times the 9 V rating and clamps at about 2.8 times (25.6 V)
+[ratios corrected in Task 7a-2: 13.2 / 9 ≈ 1.5]. No TVS holds an ESD pulse under a 4 V DC
 rating (the same point as USB-C doc §4): the external diode diverts most of the current, and the MCU's own pin protection
 (HBM 1000 V, class 1C, DS13311 Table 52, p. 157; 2000 V on pins other than VFBSMPS, note 2, p. 158) takes the remainder. A lower clamp leaves less
 for the pin, so the 6.1 V part roughly halves what NRST sees. MB1364 also fits a 6.1 V-class part (ESDALC6V1-1U2) on NRST.
@@ -247,12 +249,7 @@ left unconnected. Above breakdown on either pin, a stiff source destroys the dio
 **Fallback (BOOT0 position):** ST ESDA14WY (SOT323-3L, AEC-Q101, Tj to 175 °C, VRM 12 V, VBR 14.2–16.8 V, IRM ≤ 50 nA; DS14779 Rev 3, p. 1,
 Table 2 p. 3, Table 4 p. 5). It was not found at LCSC (DigiKey lists it). The BOM carries option (a).
 
-MB1364 fits an ESDALC6V1-1U2 diode on NRST (U20) and on its user button (U23). Decision 1 (no ESD on the
-broken-out pins) covers the NRST and BOOT0 **holes**. The **buttons**, though, are a human-touch point on the
-module itself. Does decision 1 also cover them, or should NRST and BOOT0 get one ESD diode each? No ESD is
-drawn here until the owner answers.
-
-Trade-offs for the owner:
+Trade-offs the owner weighed before the 2026-12-06 decision above (kept as the record):
 - **Cost:** two ESD diodes and their pads.
 - **Exposure:** a tactile switch's body and actuator are usually insulated, so a discharge reaches the
   contacts only through the switch.

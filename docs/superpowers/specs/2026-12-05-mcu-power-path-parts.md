@@ -464,7 +464,35 @@ Near-misses and rejects:
   - A higher ratio would conflict with a loaded VBUS of about 4.4 V. Task 3's TPS25940 dVdT soft start can shorten
     the window.
   - EN leakage ≤ 310 nA (p. 6) is negligible at these resistor values.
-- **SS/TR capacitor:** Task 4 sizes it.
+- **SS/TR capacitor [proposed, Task 7a-2]: 100 nF, Murata GCJ188R91H104KA01D** (C40). This is the BOM's 100 nF X8R part:
+  50 V, AEC-Q200, LCSC C437421. Fallback: TDK CGA3E3X8R1H104K080AB, 100 nF X8R 50 V (TDK catalog p. 15). TI asks for an
+  AEC-Q200 X8R part rated 16 V (Table 9-1, p. 23).
+  - **Soft-start time:** Tss = Css × VREF / ISS (Eq. 18, p. 27), with VREF = VFB / 0.75 = 0.8 V and ISS = 2.25 / 2.5 / 2.75 µA
+    (p. 7). That gives **24.6 / 32 / 39.9 ms** over −40…+125 °C, and 23.3 ms minimum at 150 °C.
+    [analysis: ±10 % tolerance; −6 % cold, −5.6 % at 125 °C and −11 % at 150 °C (passives doc A.1, A.3); the pin bias is
+    ≤ 0.8 V, so there is no DC-bias loss.]
+  - **Reason 1, the gate-enable window (§2.3).** Each LM74700-Q1 keeps its gate off for
+    T = ENTDLY + C(VCAP) × V(VCAP UVLOR) / I(VCAP) (Eq. 1, p. 13). Until then the load current flows in the body diode.
+    - With VCAP = 2 × 100 nF (§3.6), T is 4.5 ms typical at ANODE 12 V.
+    - At a 5 V input T is about 7.4 ms typical (Figure 7-5, p. 8: about 180 µA at ANODE 4.5 V).
+    - Scaled worst case: up to **22.5 ms**, from 110 µs + 220 nF × 7.7 V / 76 µA [analysis]. The 76 µA is the 162 µA minimum,
+      which the datasheet gives at ANODE 12 V, scaled by the lowest Figure 7-5 curve (140 µA against 300 µA typical).
+    - The minimum Tss is sized to cover this window, so the regulator is still ramping when the gates turn on.
+    - How much load the body diode carries depends on where in the ramp the gates turn on. At the estimated worst case the
+      output is about 91 % up (22.5 ms of a 24.6 ms ramp), so the diode carries close to full load only for the last few
+      milliseconds. At the typical 7.4 ms of a 32 ms ramp the output is about 23 % up.
+    - The 22.5 ms is an estimate, not a datasheet limit. Bench item 3 confirms the window.
+  - **Reason 2, the EN stop point.** While a gate is off, the node sits one body-diode drop below the input. A small start-up
+    current keeps it above the 3.28–3.52 V EN stop point (above) when VBUS is loaded to 4.4 V.
+  - **Reason 3, inrush into the 3V3 net.** The module has about 69 µF on 3V3, and the user may add more at the 3V3 hole.
+    At the minimum Tss the charging current is 10 mA for the module alone, 24 mA with 100 µF added and 76 mA with 470 µF
+    added [analysis].
+  - **The prebias rule is met:** it asks for ≥ 250 µs, which means Css > 0.75 nF (p. 18 note).
+  - **Cost: start-up is slower.**
+    - Worst case from USB plug-in to 3.3 V: about 49 ms. That is the TPS25940A-Q1 turn-on delay (1.8 ms) + its ramp (5.6 ms)
+      + the start-up delay (≤ 1.4 ms, p. 7) + Tss (39.9 ms).
+    - This is inside the USB attach time of 100 ms (TSIGATT) [general knowledge; confirm], before firmware start-up is counted.
+    - The MCU has no VDD rise-time limit (DS13311 Table 19, p. 123: 0 to ∞).
 
 ### 3.3 Heat at Ta 125 °C (method and result) [analysis]
 
@@ -564,20 +592,21 @@ The TPS6290x-Q1 passes Focus 4 with no output-OVP low-side turn-on: a grep of th
   - LMR36015-Q1 or LM61460-Q1: leadless, EC to 150 °C, not assessed further;
   - LMR33620-Q1 or A6986: conditional under §1.1.
 
-### 3.6 Regulator surroundings, for Task 4 (requirements, not part choices)
+### 3.6 Regulator surroundings: requirements, and the Task 7a-2 picks
 
 | Part | Requirement | Source |
 |---|---|---|
 | Inductor | Details below this table | TPS62903-Q1 p. 5, 6, 19, 25–26 |
 | Output capacitor | Details below this table | p. 5, 26, 39 |
-| Input capacitor | **≥ 3 µF effective**, 10 µF nominal (p. 5, 26), at up to 6.5 V DC and 125 °C. **Rated ≥ 25 V.** X7R, X7S or X8R; AEC-Q200. TI lists TDK CGA6P1X8R1E106K250AE (Table 9-5, p. 26) | p. 5, 26 |
+| Input capacitor | **≥ 3 µF effective**, 10 µF nominal (p. 5, 26), at up to 6.5 V DC and 125 °C. **Rated ≥ 25 V.** X7R, X7S or X8R; AEC-Q200. TI lists TDK CGA6P1X8R1E106K250AE (Table 9-5, p. 26). **Pick [proposed, Task 7a-2]: TDK CGA6P1X8R1E106K250AC (C38)**, 10 µF ±10 %, 25 V, X8R, 1210, AEC-Q200, −55…+150 °C (TDK catalog p. 3, p. 15). Effective at 6.5 V and 125 °C: **8.2 µF**, against a 3 µF minimum; 7.1 µF at 150 °C [analysis, from TDK's served curves: bias factor 0.970 at 6.5 V; 125 °C factor 0.938 taken from the 12.5 V curve, conservative]. LCSC C3845949, **0 in stock on 2026-12-06**. Fallback: TI's code CGA6P1X8R1E106K250AE (DigiKey lists it; not in either TDK catalog on hand, so its curve was not checked) | p. 5, 26 |
 | MODE/S-CONF resistor | 16.9 kΩ, E96 1 %, TC ≤ ±200 ppm/°C (Table 8-1 note 1, p. 14); AEC-Q200 | p. 14 |
 | Feedback divider | 113 kΩ / 24.9 kΩ, 1 %, AEC-Q200 | p. 24 |
 | EN divider | 300 kΩ / 100 kΩ, 1 %, AEC-Q200 [user, 2026-12-06] | §3.2 |
 | Low-side MOSFETs (option b) | **Two DMN3404LQ-7 in parallel**, gates tied. Gate network: **1 kΩ** series from VIN, 100 kΩ gate–source, AEC-Q200 [user, 2026-12-06]. Minimum pad is enough (§2.4) | §2.4, §2.5 |
-| SS/TR capacitor | by Task 4 | — |
+| SS/TR capacitor | **100 nF GCJ188R91H104KA01D (C40) [proposed, Task 7a-2]**, Tss 24.6 / 32 / 39.9 ms; reasons in §3.2 | §3.2 |
 | LM74700-Q1 ×2 | **VCAP ≥ 0.1 µF**, **CATHODE ≥ 0.1 µF**, **ANODE ≥ 22 nF** (p. 5). VCAP rated ≥ 25 V (13.9 V above ANODE, p. 7). The VIN-side ANODE capacitor sees −5.5 V when reversed, which a ceramic capacitor tolerates | LM74700-Q1 p. 5, 7 |
-| PG pin | Open-drain; leave open or pull up if the pin map uses it | — |
+| ↳ picks [proposed, Task 7a-2] | Effective values are at 125 °C and working bias, tolerance included (passives rulings R10, R13). **VCAP: 2 × GCJ188R91H104KA01D in parallel per controller** (U3: C41, C42; U4: C43, C44), 50 V. One gives only about 65 nF at 13.9 V, so two are needed: 129–136 nF effective [analysis: Murata bias factor about 0.80 at 13.9 V, −5.6 % at 125 °C, and a further 0.952 for the bias–temperature interaction taken from TDK's 100 nF X8R curve]. **ANODE, U3 (VIN side): GCJ188R91H104KA01D (C45)**, about 80 nF at 7.6 V. **ANODE, U4 (VBUS side): TDK CGA4J3X8R1C105K125AB 1 µF (C46).** This node is also the TPS25940A-Q1 OUT, which needs ≥ 0.1 µF (TPS25940-Q1 p. 5). **CATHODE, one per controller: CGA4J3X8R1C105K125AB 1 µF (C47 at U3, C48 at U4)**, 0.83 µF effective at 6.5 V. The ORed node and the U4 ANODE stay at or below about 7.55 V DC and 11.1 V transient. Those are the SM6T6V8 breakdown maximum (7.14 V, §4) and the 57 A clamp, both taken at 125 °C; USB-C doc §5.3 item 2 gives the same two figures. That is inside the 16 V rating; the input capacitor is 25 V only because TI asks for it. **If the owner raises the VIN TVS stand-off (§4: SM6T12CAY clamps 16.7 V), these 1 µF parts must move to 25 V.** All three are BOM series (LCSC C437421 and C2168274; C2168274 shows 0 stock on 2026-12-06). Gate-enable delay with 2 × 100 nF: §3.2. **Fallbacks:** TDK CGA3E3X8R1H104K080AB (2 × 100 nF gives 167 nF) for VCAP and the U3 ANODE; CGA5L3X8R1E225K160AB 2.2 µF 25 V (1.87 µF effective; Newark only) for the CATHODE and U4 ANODE | LM74700-Q1 p. 5, 7, 13 |
+| PG pin | Open-drain; leave open or pull up if the pin map uses it. **Left open [proposed, Task 7a-2]**; the pin map assigns no MCU pin, and TI allows open or GND (p. 18) | p. 18 |
 
 **Inductor requirements.**
 - **2.2 µH** ±20 %.
@@ -587,7 +616,51 @@ The TPS6290x-Q1 passes Focus 4 with no output-OVP low-side turn-on: a grep of th
   TPS62902** (p. 6, p. 19).
 - **DCR ≤ 40 mΩ at 125 °C.**
 - Shielded, AEC-Q200.
-- TI lists Coilcraft XGL4020-222ME, 6.2 A (Table 9-4, p. 26). Its AEC-Q200 status was not checked.
+- TI lists Coilcraft XGL4020-222ME, 6.2 A (Table 9-4, p. 26). The AEC-Q200 code XGL4020-222MEC is the fallback below.
+- **Pick [proposed, Task 7a-2]: Coilcraft XAL5030-222MEC (L2)**, LCSC C920280, 1,258 in stock on 2026-12-06, $8.49 at 1.
+  Source: Coilcraft Document 908-1, `XAL5030-222MEC_C920280.pdf`, p. 1:
+  - "AEC-Q200 qualified"; ambient −40…+125 °C with the 40 °C-rise Irms current; "Maximum part temperature +165 °C (ambient +
+    temp rise)". Shielded composite core.
+  - 2.2 µH ±20 %, DCR 13.2 typ and **14.5 mΩ max**, SRF 38 MHz.
+  - **Isat 9.2 A at a 30 % drop**, a DC value at 25 °C (note 5).
+  - Irms 7.2 A for a 20 °C rise, 9.7 A for 40 °C.
+
+  Against the requirements [analysis]:
+  - DCR at 125 °C is 14.5 × (1 + 0.00393 × 100) = **20.2 mΩ**, inside 40 mΩ.
+  - Self-heating at 1.2 A is about 0.6 °C, so the part temperature is the board temperature. That sits inside 165 °C
+    up to the regulator-zone limit (§3.7).
+  - **Hot Isat is not published in the PDF.** The derating curves sit behind Coilcraft's web tool, which this machine
+    cannot load. 9.2 A still meets 5.6 A unless heat cuts Isat by more than **39 %**.
+
+  Footprint: 5.4 × 5.2 mm (LCSC listing; take the land pattern from Coilcraft's drawing). It is **not** the 4 × 4 mm
+  XGL4020 footprint, so Task 7b must use the XAL5030 one.
+- **Fallback: Coilcraft XGL4020-222MEC**, TI's code. LCSC C6012410, 2,240 in stock on 2026-12-06, $5.32 at 1. Source:
+  Document 1529-1, `XGL4020-222MEC_C6012410.pdf`, p. 1:
+  - Same AEC-Q200, +125 °C ambient and +165 °C part-temperature lines.
+  - DCR 21.5 mΩ max, which is 29.9 mΩ at 125 °C.
+  - Isat 2.7 / 4.4 / **6.2 A** at a 10 / 20 / 30 % drop, at 25 °C.
+  - Irms 6.7 A for a 20 °C rise.
+  - **6.2 A meets 5.6 A only if heat cuts Isat by ≤ 9.7 %.** No hot curve was obtained. Choosing it smaller and cheaper,
+    accepting that unproven margin, is an owner decision.
+- **Würth survey [Task 7a-2 fix round 1, 2026-12-06].** Würth datasheets (we-online.com, as served in a browser on 2026-12-06):
+
+  | Würth part | Series, size | AEC-Q200 | Operating temperature (part, including self-heating) | Isat at 10 % / 30 % drop, typical | DCR max at 20 °C → 125 °C | Verdict |
+  |---|---|---|---|---|---|---|
+  | 78439344022 | WE-XHMA 6030 | "Compliant [Rev. E]" | −40…+125 °C | 7.5 / 16.25 A | 11.6 → 16.3 mΩ (10.5 mΩ ±10 %) | Fails: 125 °C part limit, under R12's 150 °C and the XAL5030's 165 °C |
+  | 74438356022HT | WE-MAPI 4020HT | Grade 0 | −55…+150 °C | 3.7 / 7.6 A | 32.2 → 45.5 mΩ | Fails DCR ≤ 40 mΩ at 125 °C |
+  | 7443732448022 | WE-LHMI 4020HT | Grade 0 | −55…+150 °C | 2.9 / 6.0 A | 61 → 86.2 mΩ | Fails DCR |
+  | 7443733448022 | WE-LHMI 5020HT | Grade 0 | −55…+150 °C | 3.0 / 6.7 A | 38 → 53.7 mΩ | Fails DCR |
+  | 7443734648022 | WE-LHMI 7030HT | Grade 0 | −55…+150 °C | 6.8 / **14.7 A** | 17 → 24.0 mΩ | Meets every requirement; 7.3 × 6.6 × 3.0 mm; no LCSC or JLCPCB listing |
+
+  - DCR at 125 °C is the 20 °C maximum × (1 + 0.00393 × 105) [analysis].
+  - **No hot Isat is in these five datasheets.** Each gives Isat as a typical value at an unstated temperature, and the "Typical
+    Inductance vs. Current" curve carries no temperature label. So none of the five settles the hot-Isat question.
+  - **Not checked:** WE-MAPI 6030HT, WE-LHMI 7050HT, the WE-XHMI "Performance" sub-series (−55…+150 °C per Würth's series page,
+    AEC-Q200 not stated there), and Würth's REDEXPERT tool, which may hold temperature-dependent curves.
+  - 7443734648022 (`7443734648022_Wurth.pdf`, p. 1) has the most 25 °C margin: 14.7 A still meets 5.6 A unless heat cuts Isat by
+    more than 62 %, against 39 % for the XAL5030. Its cost is a larger footprint and no LCSC listing. **XAL5030-222MEC stays the
+    pick**; 7443734648022 is an owner option if margin matters more than size and sourcing.
+  - 74438356022HT appears only as a JLCPCB shop listing (C21914647, 0 stock); LCSC's product API returns nothing for that code.
 
 **Output capacitor requirements.**
 - **10–100 µF effective** directly at the output, 22 µF nominal (p. 5, 26), X7R or X8R.
@@ -703,6 +776,9 @@ parts sit at the USB-C end, away from the MCU.
    - Nothing here limits the VBUS draw: about 0.97 A at 1.2 A out.
    - That is more than a default USB 2.0 port (500 mA) or Type-C default current (500/900 mA) allows.
    - Options: document it; let firmware read CC with the ADC and limit load; or use the TPS25940's current limit.
+   - **[Task 7a-2] The TPS25940A-Q1 limit is set at 1.88–2.29 A** (R(ILIM) 42.2 kΩ ±1 %, ±100 ppm/°C; TI tabulates 1.92–2.25 A for
+     the exact value, p. 7; USB-C doc §5.3 item 4). That is fault protection
+     above the 0.97 A budget, not a 500/900 mA USB limit. This item stays open for the owner.
 6. **Stock is as seen on 2026-12-05 only.** LCSC search is blocked from this machine. LCSC codes came from web
    searches and were checked on LCSC's product API.
 
