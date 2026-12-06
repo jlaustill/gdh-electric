@@ -727,7 +727,7 @@ it is listed here. Each line points to the doc that holds the evidence. This lis
 - **USB-only ground caveat (D2).** Silkscreen and README text: "USB-only: use the GND holes". With USB-only power and nothing driving the
   + rail row, the rail GND row is not a return path. See `2026-12-05-mcu-power-path-parts.md` §0, §2.5.
 - **18 V VBUS ceiling (D3).** TPS25940A-Q1 OVP. The part's absolute maximum is 20 V, so a 20 V (PD) source is not covered. The leadless
-  WQFN package is accepted. See `2026-12-05-mcu-usb-c-parts.md` §0, §5.
+  WQFN package is accepted. A TVS with stand-off above 18 V is fitted at the connector VBUS pin; it covers ESD and hot-plug ringing, not a large surge (clamp about 30 V) **[user, 2026-12-06]**. See `2026-12-05-mcu-usb-c-parts.md` §0, §5.3 item 3.
 - **Exceptions the owner granted:**
   - **Second class II capacitor series:** Murata GCJ (GCJ188R91H104KA01D) for the 21 × 100 nF, beside TDK CGA X8R (`2026-12-05-mcu-passives.md` §2).
   - **HSE load capacitors ±0.5 pF:** B14 relaxed from ±0.25 pF; TDK CGA3E2NP01H080D080AA, 8 pF (`2026-12-05-mcu-passives.md` §2.2).

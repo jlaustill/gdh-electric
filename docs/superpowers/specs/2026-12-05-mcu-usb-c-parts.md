@@ -228,7 +228,7 @@ a shorted connector. The ceiling must be one number, used for VBUS and CC alike.
 ### 5.3 VBUS scheme (for the ≤ 18 V ceiling) **[user, 2026-12-06, D3: TPS25940A-Q1 OVP]**
 
 The owner approved only the bidirectional SM6T6V8CAY on VIN (power-path doc). The unidirectional SM6T6V8AY on the switch OUT side (item 2) stays
-**[proposed]**. The optional input-side TVS (item 3) is with the owner and stays open.
+**[proposed]**. The input-side TVS (item 3) is decided **[user, 2026-12-06]**: fit one with stand-off above 18 V; no low-voltage TVS on the connector side.
 
 1. Connector VBUS → **OVP switch TPS25940xx-Q1**, trip threshold from a divider on the OVP pin (V(OVPR)
    0.99 V ±2 %, p. 6). It opens in about 2 µs on an over-voltage (p. 8). **It is not the ideal diode**: its reverse-current comparator only trips at V(IN) − V(OUT) = −55…−77 mV (−66 mV typ, V(REVTH), Table 7.5, p. 7), so roughly 0.9–3 A can flow backwards through the 42 mΩ switch before it opens [analysis, from the Task 2 review]. The ideal diode (LM74700-Q1 plus MOSFET, Task 2) goes after it.
@@ -255,8 +255,19 @@ The owner approved only the bidirectional SM6T6V8CAY on VIN (power-path doc). Th
      an ESD pulse near its VCL (10.5 V at 57 A, 14.4 V at 275 A). That is a pulse clamp above the DC rating
      but for nanoseconds, the same situation as the D± array (§4). Its drawback is the sustained fault: on the
      connector side it conducts any fault above about 7 V and fails short. Whether to accept that (sacrificial
-     element, safe failure) or rely on the capacitor alone is **an owner decision, not made here**; the bench ESD
-     test with a VBUS discharge decides whether the capacitor alone survives.
+     element, safe failure) or rely on the capacitor alone was left to the owner.
+   - **Decision [user, 2026-12-06]:** no low-voltage TVS on the connector side. It would conduct any 7–18 V fault
+     and fail short, which cancels D3. Instead, **fit a TVS whose stand-off is above 18 V** on the connector VBUS
+     pin, plus the input ceramic capacitor placed right at the connector. That TVS does not conduct inside the
+     18 V ceiling. It catches ESD and the hot-plug ringing of a > 5 V fault source (a 12 V source plugged in live
+     can ring toward 24 V [typical, low-damping ceramic input], above the switch's 20 V absolute maximum). Its
+     limit: at large surge currents it clamps about 30 V, so it protects the switch from ESD and ringing, not from
+     a large surge (documented residual risk, as for D3). Candidate: ST SM6T22AY (same family as the VIN TVS;
+     VRM 18.8 V, VBR 20.9–23.1 V at 25 °C [from memory, to be checked against the datasheet]). Task 7 checks
+     that the minimum breakdown stays above 18 V at −40 °C, Tj ≥ 150 °C, AEC-Q101, LCSC stock, and downloads the
+     datasheet. ESD charge-sharing estimate [analysis]: an 8 kV IEC 61000-4-2 discharge is 150 pF × 8 kV ≈ 1.2 µC,
+     which lifts a 10 µF input capacitor by about 0.12 V, so the capacitor takes most of the charge if it sits at
+     the connector. The bench ESD test with a VBUS discharge still verifies this.
    This scheme does not cover a 20 V PD source (about 21 V) or its hot-plug ringing; see §5.1.
 
 ### 5.4 Hand-off to Task 2 (power path) **[requirement, not a decision]**
