@@ -42,3 +42,4 @@ ID	Name	Designator	Footprint	Quantity	Manufacturer Part	Manufacturer	Supplier	Su
 "41"	"10.2kΩ"	"R17"	"R0805"	"1"	"ESR10EZPD1022"	"ROHM"	"ROHM"	""	""	"datasheets/ESR10EZPF1002_C510098.pdf"
 "42"	"42.2kΩ"	"R18"	"R0805"	"1"	"ESR10EZPF4222"	"ROHM"	"LCSC"	"C2107614"	"0.0147"	"datasheets/ESR10EZPF1002_C510098.pdf"
 "43"	"6.8µF"	"C39"	"C1210"	"1"	"CGA6M1X8R1E685K200AC"	"TDK"	"LCSC"	"C3837954"	"0.4092"	"datasheets/TDK-CGA-automotive-catalog_LCSC.pdf"
+"44"	"2.2nF"	"C50"	"C0603"	"1"	"CGA3E2NP01H222J080AA"	"TDK"	"DigiKey"	""	""	"datasheets/TDK-CGA-automotive-catalog_LCSC.pdf"

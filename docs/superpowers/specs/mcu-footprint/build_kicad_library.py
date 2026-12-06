@@ -609,6 +609,7 @@ def build_parts(bill):
         "38": ("Device:C", "Capacitor_SMD:C_1210_3225Metric"),
         "39": ("Device:C", "Capacitor_SMD:C_0603_1608Metric"),
         "43": ("Device:C", "Capacitor_SMD:C_1210_3225Metric"),
+        "44": ("Device:C", "Capacitor_SMD:C_0603_1608Metric"),
     }
     for bom_id in ("27", "28", "29", "30", "31", "32", "33", "34", "35", "36", "40", "41", "42"):
         generic[bom_id] = ("Device:R", "Resistor_SMD:R_0805_2012Metric")

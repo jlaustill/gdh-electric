@@ -27,11 +27,11 @@ One part serves both buttons (footprint doc §3: top side, beside the MCU, near 
 
 | Rule | Source |
 |---|---|
-| Ta −40…+125 °C; the hot end is never relaxed; the cold end may relax only if no −40 °C part exists | `global-constraints.md` (Temperature) |
-| AEC-Q200 on the exact orderable code | `global-constraints.md` (Qualification) |
+| Ta −40…+125 °C; the hot end is never relaxed; the cold end may relax only if no −40 °C part exists | `spec/README.md` Part 1 §4 ("every module must be rated for -40C to 125C"); the plan's rule for this module adds that only non-critical mechanical parts may relax the cold end |
+| AEC-Q200 on the exact orderable code | the plan's rule for this module: AEC-Q100 for ICs, AEC-Q101 for discretes, AEC-Q200 for passives, on the exact orderable code, not just the series (`spec/README.md` Part 1 §4, robust by default) |
 | SMT on top, nothing through to the bottom | task brief, footprint doc §1 |
-| Hand-reworkable footprint (visible leads or pads) | `global-constraints.md` (Right to repair) |
-| LCSC preferred; off-LCSC allowed but flagged | `global-constraints.md` (Sourcing) |
+| Hand-reworkable footprint (visible leads or pads) | the plan's rule for this module: prefer packages a person can hand-rework; a leadless part needs a stated reason (`spec/README.md` Part 1 §2, right to repair) |
+| LCSC preferred; off-LCSC allowed but flagged | the plan's rule for this module: LCSC is preferred; a part not on LCSC is allowed, because the module is assembled at PCBWay, but it must be flagged to the owner |
 | Size about 6 × 6 mm or smaller | task brief |
 
 ## 2. Finger-reach geometry (computed here, not measured)
@@ -183,19 +183,22 @@ Ranking basis, in order: (1) reaches +125 °C with −40 °C (all six do); (2) f
 | File | Role | Checks |
 |---|---|---|
 | `modules/mcu-stm32h725/v0.0.1/datasheets/KSC623J-LFG_C386734.pdf` | **top pick** (saved in the repo) | starts `%PDF`; 17 pages; `pdftotext -l 2` contains "KSC"; this is the C&K **KSC series** sheet as LCSC serves it for C386734 (the exact code appears as KSC621/631/641 in the p.11 table plus the p.11 how-to-order key, not as "KSC623J") |
-| `1.14.005.101-0000_C29288628.pdf` (scratchpad `/tmp/claude-1000/s/501901591547/scratchpad/buttons/`) | runner-up; not in the repo | starts `%PDF`; 8 pages; text contains "1.14.005.101"; page numbers above refer to this copy |
+| `1.14.005.101-0000_C29288628.pdf` (session copy, not kept) | runner-up; not in the repo | starts `%PDF`; 8 pages; text contains "1.14.005.101"; page numbers above refer to this copy |
 | `rafi-1141051010000.pdf` (same folder) | MICON 5 SL, near-sibling | starts `%PDF`; 8 pages; contains "1.14.105.101" |
 | `PTS815SJG250SMTRLFS_C411883.pdf` (same folder) | C&K PTS815 near-miss | starts `%PDF`; 2 pages; contains "PTS 815" |
 | `KMR223G-LFG_C221678.pdf`, `KSR223G-LFG_C221786.pdf`, `SKRPABE010_C115360.pdf` (same folder) | LCSC's copies for candidates 6, 5 and the Alps near-miss | start `%PDF`; the Alps file is a scanned image (read by eye, pp. 1 to 3) |
 | `ckswitches-KSC-series-farnell-2706287.pdf`, `ckswitches-tactile-selection-guide-farnell-2631234.pdf`, `rafi-brochure.pdf` | cross-checks | start `%PDF` |
 
-The scratchpad is session-local and can be cleared. Move anything the owner wants to keep into the repo.
+The session copies were not kept; only the KSC sheet is in the repo [Final review fix, 2026-12-06: the session folder path
+was removed].
 The LCSC copy of the KSC datasheet for C2799388 is an 862-page, 47 MB catalogue; it was not saved.
 
 ## 7. Open items for the owner (status 2026-12-06)
 
 Decided [user, 2026-12-06]: item 2 (KSC623J LFG) and, by choosing it, item 1 (no AEC-Q200 tactile switch exists; documented exception, footprint doc §9) and
-item 5 (the extra NRST pull-up, circuit-blocks B12). Item 3 (the stock route) and item 4 (the outline) stay for Task 7. The original text follows.
+item 5 (the extra NRST pull-up, circuit-blocks B12). Items 3 and 4 were carried into Task 7 [Final review fix, 2026-12-06]: the stock
+route is in footprint doc §9 (sourcing exceptions, PCBWay sourcing), and the KiCad library uses the KSC6xxJ footprint with the
+long axis along y written into the footprint doc §8 placement table. The original text follows.
 
 1. **Accept no AEC-Q200 on the switch?** If not, the options are to ask Littelfuse and RAFI for qualification
    data on the exact code, or to drop the +125 °C floor (the global constraint says the hot end never
@@ -212,8 +215,9 @@ item 5 (the extra NRST pull-up, circuit-blocks B12). Item 3 (the stock route) an
 ## 8. Requirements for the passives task (the KSC623J LFG pick is accepted [user, 2026-12-06])
 
 - **NRST external pull-up to 3V3: R ≤ 84 kΩ, 10 kΩ 5 % recommended.** Reason: KSC gold minimum current 0.1 mA
-  [KSC PDF p.1] against internal RPU 30/40/50 kΩ [DS13311 Table 61, p.167]. It adds to the circuit-blocks
-  block B12, which currently says the internal pull-up is the only one. Must be −40…+125 °C, AEC-Q200.
+  [KSC PDF p.1] against internal RPU 30/40/50 kΩ [DS13311 Table 61, p.167]. Circuit-blocks B12 now carries this
+  10 kΩ pull-up [Final review fix, 2026-12-06: this line said B12 had only the internal pull-up]. Must be −40…+125 °C,
+  AEC-Q200.
 - BOOT0 pull-down 10 kΩ with a 1 kΩ series resistor (circuit-blocks B13) already meets the 0.1 mA minimum
   (300 µA); keep the pull-down at 33 kΩ or less.
 - Optional 330–390 Ω between the NRST button and NRST (inrush limit, §4 notes).

@@ -266,18 +266,21 @@ a shorted connector. The ceiling must be one number, used for VBUS and CC alike.
 ### 5.3 VBUS scheme (for the ≤ 18 V ceiling) **[user, 2026-12-06, D3: TPS25940A-Q1 OVP]**
 
 The owner approved only the bidirectional SM6T6V8CAY on VIN (power-path doc). The unidirectional SM6T6V8AY on the switch OUT side (item 2) stays
-**[proposed]**. The input-side TVS (item 3) is decided **[user, 2026-12-06]**: fit one with stand-off above 18 V; no low-voltage TVS on the connector side.
+**[proposed] and is an open owner item**: it decides whether the OVP re-enable lockout band can be closed, so it goes to the owner
+together with the lockout and the divider series (decision D8) in item 4, "Coupled owner decision" [Final review fix, 2026-12-06]. The input-side TVS (item 3) is decided **[user, 2026-12-06]**: fit one with stand-off above 18 V; no low-voltage TVS on the connector side.
 
 1. Connector VBUS → **OVP switch TPS25940xx-Q1**, trip threshold from a divider on the OVP pin (V(OVPR)
    0.99 V ±2 %, p. 6). It opens in about 2 µs on an over-voltage (p. 8). **It is not the ideal diode**: its reverse-current comparator only trips at V(IN) − V(OUT) = −55…−77 mV (−66 mV typ, V(REVTH), Table 7.5, p. 7), so roughly 0.9–3 A can flow backwards through the 42 mΩ switch before it opens [analysis, from the Task 2 review]. The ideal diode (LM74700-Q1 plus MOSFET, Task 2) goes after it.
    **Trip window [analysis]:** the trip must sit above 5.5 V (vSafe5V maximum) and below the TVS's minimum
    breakdown at the cold end, 6.45 V × (1 + 5.7 × 10⁻⁴ × (−65)) ≈ 6.21 V at −40 °C (SM6T Table 2 note 1, p. 3).
-   With ±2 % on the reference plus divider tolerance, a nominal 6.0 V trip can reach about 6.2 V, so the window
-   is tight: use ≤ 0.5 % divider resistors and state the tolerance in the Task 2 hand-off.
+   With ±2 % on the reference plus divider tolerance the window is tight: use ≤ 0.5 % divider resistors and state the
+   tolerance in the Task 2 hand-off. Item 4 sets a 5.83 V nominal trip, 5.570–6.107 V worst case with the divider on the BOM
+   [Final review fix, 2026-12-06: the 6.0 V nominal first written here does not fit the worst case].
 2. **TVS on the OUT side of the switch, as TI's own §11.1 specifies: "A 18-V TVS across output to GND to absorb
    positive spikes" (TPS25940-Q1 p. 38).** TI names an **18 V** TVS there. On this 5 V node an 18 V part would clamp
    far above what the ORing element and regulator downstream can take (§5.4), so the proposed part is a 5.8 V
-   stand-off TVS, ST SM6T6V8AY (LCSC C2970030, 2,225 in stock). If Task 2's downstream parts tolerate it, TI's
+   stand-off TVS, ST SM6T6V8AY (LCSC C2970030, 2,225 in stock) **[proposed; open owner item: see item 4, "Coupled owner
+   decision"]**. If Task 2's downstream parts tolerate it, TI's
    18 V figure is the alternative. The TVS sees only the few microseconds before the switch opens. Datasheet: AEC-Q101 (p. 1), VRM 5.8 V, VBR 6.45–7.14 V, VCL 10.5 V at 57 A
    (10/1000 µs), 14.4 V at 275 A (8/20 µs), R_D 0.059 Ω (Table 2, p. 3), Tj −55…+150 °C (p. 2). At 125 °C
    (αT 5.7 × 10⁻⁴ per °C, note 1) VBR max is about 7.55 V and VCL about 11.1 V at 57 A [analysis]. A trip above
@@ -301,7 +304,8 @@ The owner approved only the bidirectional SM6T6V8CAY on VIN (power-path doc). Th
      can ring toward 24 V [typical, low-damping ceramic input], above the switch's 20 V absolute maximum). Its
      limit: at large surge currents it clamps about 30 V, so it protects the switch from ESD and ringing, not from
      a large surge (documented residual risk, as for D3). ESD charge-sharing estimate [analysis]: an 8 kV IEC 61000-4-2 discharge is 150 pF × 8 kV ≈ 1.2 µC,
-     which lifts a 10 µF input capacitor by about 0.12 V, so the capacitor takes most of the charge if it sits at
+     which lifts the 6.8 µF C39 by about 0.18 V (0.21 V at its 5.73 µF effective value, item 4) [Final review fix, 2026-12-06:
+     this line first said 10 µF and 0.12 V], so the capacitor takes most of the charge if it sits at
      the connector. The bench ESD test with a VBUS discharge still verifies this.
    - **Pick [proposed, Task 7a]: ST SM6T22AY** (unidirectional, SMB / DO-214AA, LCSC **C1974287**, 1,580 in stock
      on 2026-12-06). Checked in DS6905 Rev 11 (`SM6T6V8AY_C2970030.pdf`; LCSC serves the same DS6905 for C1974287):
@@ -321,7 +325,9 @@ The owner approved only the bidirectional SM6T6V8CAY on VIN (power-path doc). Th
      The "about 30 V" clamp figure above is the 10/1000 µs value at 20 A; at the 8/20 µs surge rating it is 39.3 V.
    This scheme does not cover a 20 V PD source (about 21 V) or its hot-plug ringing; see §5.1.
 4. **TPS25940A-Q1 external parts [proposed, Task 7a-2].** Datasheet SLVSDJ0E (`TPS25940AQRVCTQ1_C2155733.pdf`, renamed from
-   `TPS25940AQRVCTQ1_TI.pdf`, same bytes). The calculations are in the Task 7a-2 report.
+   `TPS25940AQRVCTQ1_TI.pdf`, same bytes). The calculations are committed in `mcu-calculations/` [Final review fix, 2026-12-06]:
+   `ovp_divider_window.py` (trip and re-enable window, the lockout band, the OUT-side TVS options),
+   `ovp_hot_plug_filter_simulation.py` (hot-plug ringing and the OVP-pin filter) and `usb_current_limit_check.py` (ILIM).
    - **OVP divider: R16 = 49.9 kΩ (IN to OVP), R17 = 10.2 kΩ (OVP to GND).** Parts: ROHM ESR10EZPD4992 / ESR10EZPD1022.
      - Ratings: ±0.5 %, ±100 ppm/°C, −55…+155 °C (ESR10 datasheet p. 1, Table 1). ROHM's product page lists ESR10EZPD as
        "Recommended" and AEC-Q200.
@@ -368,34 +374,92 @@ The owner approved only the bidirectional SM6T6V8CAY on VIN (power-path doc). Th
               datasheet value.
             - Cost: a second resistor series against the passives one-series rule. That is an owner exception of the same kind as
               the GCJ capacitor exception. The BOM keeps ESR10 EZPD until the owner rules.
-         2. **OVP-pin filter capacitor (bench option, not on the BOM).** A capacitor from OVP to GND forms a low-pass filter with
-            the divider's Thevenin resistance, 49.9 kΩ ∥ 10.2 kΩ = 8.47 kΩ. 1 / 2.2 / 4.7 nF give τ = 8.5 / 18.6 / 39.8 µs.
+         2. **OVP-pin filter capacitor: C50 = 2.2 nF, TDK CGA3E2NP01H222J080AA, fitted [proposed, Final review fix,
+            2026-12-06]** (it was a bench option with an unfitted position and no BOM row). A capacitor from OVP to GND forms a
+            low-pass filter with the divider's Thevenin resistance, 49.9 kΩ ∥ 10.2 kΩ = 8.47 kΩ. 1 / 2.2 / 4.7 nF give
+            τ = 8.5 / 18.6 / 39.8 µs.
             - Simulated hot-plug of a 5.25 V and a 5.5 V source, the lockout case [analysis; series RLC, R 0.2–0.3 Ω, L 1–2 µH,
-              source impedance ignored; `ovp_filter_sim.py` output in the Task 7a-2 report]:
+              source impedance ignored; `mcu-calculations/ovp_hot_plug_filter_simulation.py`, sections 1–2]:
               - **1 nF is not enough.** The filtered peak reaches 5.70 V (5.25 V source) and 5.97 V (5.5 V source) with a 10 µF C39,
                 and 5.51 V and 5.78 V with the 6.8 µF C39. Those are above the 5.570 V (ESR10) or 5.677 V (ERA) trip minimum.
               - **2.2 nF or more removes the overshoot** in every corner: the filtered voltage does not rise above the source
                 voltage. What is left is the static margin of a 5.5 V source to the trip minimum: 70 mV with ESR10 and 177 mV with
                 ERA.
-            - A real over-voltage still trips. A step to 12 V trips about 6 / 12 / 26 µs later than without the filter. During that
-              time D2 and the fast-trip comparator (3.5 A, switch off within 1 µs, p. 21) protect OUT [analysis].
-            - Proposed: leave an unfitted 0603 position from OVP to GND, and choose the value on the bench.
-         3. **Closing the band (out of scope here).** A re-enable floor of 5.5 V at every corner needs a trip ceiling of about
-            6.25 V (−40 °C) and 6.26 V (125 °C) with ERA. With ESR10 it needs 6.47 V and 6.50 V, or 6.69 V and 6.73 V with the
-            1 % drift [analysis].
-            - Every one of these ceilings is above D2's (SM6T6V8AY) 6.211 V cold minimum breakdown, so closing the band needs a
-              different OUT-side TVS.
-            - With ESR10 the ceiling also reaches §5.4's 6.5 V hand-off. Only the ERA pair together with a new D2 can close the band.
-            - This is an owner option for a later task.
-       - Bench test: hot-plug a 5.25 V source and a 5.5 V source through a 1–2 m cable, and watch OUT and FLT. Repeat with the
-         filter capacitor fitted.
+            - **Value [analysis]:** 2.2 nF is the smallest standard value the simulation supports. At its tolerance minimum, 2.09 nF
+              (C0G moves only 0 ± 30 ppm/°C, so about 2.08 nF at 150 °C), the worst filtered overshoot over every corner (source
+              5.0 / 5.25 / 5.5 V; C39 5.73, 6.74, 8.36 or 9.90 µF effective; R 0.2 / 0.3 Ω; L 1 / 2 µH) is 0.00 mV. 1.8 nF gives
+              2.8 mV and 1.5 nF gives 54 mV (script section 3). The re-ratioed dividers of option 2 below raise the Thevenin
+              resistance to 8.57–8.60 kΩ, so the filter only gets slower and the result carries over.
+            - **Part:** 2.2 nF ±5 %, C0G/NP0, 50 V, 0603, the TDK CGA NP0 series already on the BOM for C32–C36 (TDK catalog
+              `TDK-CGA-automotive-catalog_LCSC.pdf`, pdf p. 12, 50 V column; NP0 −55…+150 °C and AEC-Q200, pdf p. 3). It meets R12
+              (≥ 150 °C) and R10 (a class I dielectric has no DC-bias loss). The pin sees at most 3.05 V (18 V in), against 50 V.
+            - **Sourcing:** no LCSC listing found (web search, 2026-12-06; LCSC search is blocked from this machine). DigiKey:
+              32,570 in stock, Active, on 2026-12-06. No per-part PDF: TDK refuses automated requests, so the BOM row points at the
+              committed TDK catalog like the other TDK rows.
+            - A real over-voltage still trips. A step to 12 V trips about 6 / 12 / 26 µs later than without the filter (1 / 2.2 /
+              4.7 nF). During that time D2 and the fast-trip comparator (3.5 A, switch off within 1 µs, p. 21) protect OUT
+              [analysis].
+            - The bench hot-plug test below (also footprint doc §9, mandatory bench tests) confirms the value or tunes it.
+         3. **Coupled owner decision: the lockout band, the OUT-side TVS (D2) and the divider series (D8) [proposed, Final review
+            fix, 2026-12-06; numbers from `mcu-calculations/ovp_divider_window.py`].** Closing the band means a re-enable floor
+            of at least 5.5 V at every corner. That needs a higher trip, and the trip ceiling is D2's minimum breakdown at
+            −40 °C. So D2, the lockout and D8 are one decision. The table has a column for each divider series, so it reads the
+            same whichever way D8 goes.
+            - **Ceilings for a closed band** [analysis, continuous ratio]: about 6.25 V (−40 °C) and 6.26 V (125 °C) with ERA;
+              6.47 V and 6.50 V with ESR10; 6.69 V and 6.73 V with ESR10 plus a 1 % drift. Every one is above SM6T6V8AY's 6.211 V,
+              so option 2 changes D2.
+            - **The candidate D2: ST SM6T7V5AY**, the next row of the same DS6905 Table 2 (p. 3). The PDF LCSC serves for it is
+              byte-identical to the committed `SM6T6V8CAY_C1854502.pdf` (DS6905 Rev 10), and its row is the same in Rev 11
+              (`SM6T6V8AY_C2970030.pdf`), so no new file is added. VRM 6.40 V; VBR 7.13 / 7.50 / 7.88 V at 10 mA; VCL 11.3 V at
+              53 A (10/1000 µs) and 15.2 V at 266 A (8/20 µs); αT 6.1 × 10⁻⁴/°C. AEC-Q101, unidirectional, SMB like D2.
+              - Minimum breakdown at −40 °C: 7.13 V × (1 − 6.1 × 10⁻⁴ × 65) = **6.847 V** (6.782 V at −55 °C).
+              - At 125 °C: maximum breakdown **8.36 V** and clamp **12.0 V at 53 A** (16.1 V at 266 A), against 7.55 V and 11.1 V
+                for SM6T6V8AY.
+              - LCSC **C1975643, 25 in stock**, $1.92 at 1; DigiKey 1,185 in stock (both 2026-12-06).
+
+            **Option 1** keeps D2 and the divider ratio. **Option 2** changes D2 to SM6T7V5AY and re-picks R16 (R17 stays 10.2 kΩ, so
+            the Thevenin resistance at the OVP pin stays within 2 %) for the lowest trip whose re-enable floor is ≥ 5.5 V.
+
+            | | Option 1, ESR10 EZPD | Option 1, ERA-6AEB | Option 2, ESR10 EZPD | Option 2, ERA-6AEB |
+            |---|---|---|---|---|
+            | Parts | D2 SM6T6V8AY; R16 / R17 49.9 k / 10.2 k (ESR10EZPD4992 / 1022, on the BOM) | D2 SM6T6V8AY; 49.9 k / 10.2 k (ERA-6AEB4992V / 1022V) | D2 SM6T7V5AY; **R16 54.9 k** (ESR10EZPD5492) / R17 10.2 k | D2 SM6T7V5AY; **R16 53.6 k** (ERA-6AEB5362V) / R17 10.2 k (ERA-6AEB1022V) |
+            | C50 2.2 nF | fitted | fitted | fitted (keeps hot-plug trips away) | fitted (keeps hot-plug trips away) |
+            | Trip, −40…+125 °C | 5.570–6.107 V | 5.677–5.991 V | 6.031–6.617 V | 6.026–6.360 V |
+            | Re-enable floor | 5.168 V: **band open** (5.168–5.5 V) | 5.267 V: **band open** (5.267–5.5 V) | 5.596 V: **closed** | 5.591 V: **closed** |
+            | Margin below D2's −40 °C minimum breakdown | 140 mV (6.211 V) | 229 mV | 269 mV (6.847 V) | 497 mV |
+            | Trip maximum against D2's stand-off | 307 mV above 5.80 V | 191 mV above 5.80 V | 217 mV above 6.40 V | **40 mV below** 6.40 V |
+            | §5.4 DC hand-off (now ≥ 6.5 V) | holds, 393 mV | holds, 509 mV | **must rise to ≥ 6.62 V** | holds, 140 mV |
+            | §5.4 transient hand-off (now ≥ 11.1 V) | 11.1 V | 11.1 V | **12.0 V** | **12.0 V** |
+            | With an added 1 % resistor drift | trip minimum 5.479 V (breaches 5.5 V); floor 5.083 V | trip minimum 5.584 V; floor 5.181 V | trip 5.931–6.731 V; floor 5.502 V (closed); 157 mV below 6.847 V; hand-off ≥ 6.73 V | trip 5.926–6.468 V; floor 5.498 V (2 mV short); 389 mV below 6.847 V; 68 mV above 6.40 V; hand-off holds, 32 mV |
+            | New stock exposure | none (but ESR10EZPD4992 / 1022 are not kept in stock at DigiKey, 9 weeks) | ERA codes: LCSC 0; DigiKey 55,689 (4992V); 1022V not confirmed at DigiKey | SM6T7V5AY (LCSC 25); ESR10EZPD5492 not kept in stock at DigiKey (9 weeks) | SM6T7V5AY (LCSC 25); ERA-6AEB5362V DigiKey 12,230; 1022V not confirmed at DigiKey |
+
+            - **Downstream consequence of option 2** [analysis]: the ORed node's parts are rated far above 8.36 V DC and 12.0 V:
+              TPS62903-Q1 VIN 18 V operating and 19.5 V absolute, DMN3404LQ-7 30 V, LM74700-Q1 60 V (power-path §3.5); the
+              1 µF parts C46–C48 are 16 V and C38 is 25 V. So option 2 changes the §5.4 figures and the matching power-path lines
+              (7.55 V and 11.1 V become 8.36 V and 12.0 V; with ESR10 the DC figure becomes 6.62–6.73 V), but no part.
+            - **The ERA drift row is an assumption:** the Panasonic sheet held here gives no life-test figure (above).
+            - **Recommendation:** fit C50 in every case, and **choose option 2 whichever way D8 goes.** With either divider series,
+              option 2 against option 1 closes the band, has more margin below D2's cold minimum breakdown (269 / 497 mV against
+              140 / 229 mV) and runs the trip maximum closer to or below D2's stand-off (217 mV above / 40 mV below, against 307 /
+              191 mV above). With ESR10 and a 1 % drift, option 1's trip minimum (5.479 V) also falls below 5.5 V; option 2's does not.
+              - **With ERA (the better variant):** option 2 also keeps the 6.5 V DC hand-off. Cost: one more ERA code.
+              - **With ESR10:** the §5.4 DC hand-off figure rises to 6.62 V (6.73 V with drift). Every ORed-node part is rated far
+                above it (next bullet but one), so this changes a number, not a part. The R16 code is no worse to source than today's
+                ESR10EZPD4992.
+              - **The common cost is SM6T7V5AY's thin LCSC stock (25; DigiKey 1,185).** Option 1 is the fallback if the owner does not
+                want to depend on it: C50 removes the hot-plug trigger, so the band that stays open needs a real over-voltage first.
+              [Final review fix, 2026-12-06]
+            - The BOM keeps D2 SM6T6V8AY and R16 49.9 kΩ until the owner rules.
+       - Bench test: hot-plug a 5.25 V source and a 5.5 V source through a 1–2 m cable, and watch OUT and FLT. After a forced
+         OVP trip, check that the switch re-enables at each source voltage. Repeat with C50 removed, to see the margin it buys.
      - **Alternative, recommended (needs an owner exception): Panasonic ERA-6AEB4992V + ERA-6AEB1022V** (thin film, ±0.1 %,
        ±25 ppm/°C).
        - Datasheet: `ERA-6AEB4992V_C491148.pdf` (Panasonic ERA series sheet, as LCSC serves it for C491148). AEC-Q200
          qualified and category temperature −55…+155 °C (p. 1); ERA6AEB ±0.1 %, ±25 ppm/°C, 47 Ω–1 MΩ (p. 2).
        - Trip and re-enable: see the table in measure 1.
        - Sourcing: the 49.9 kΩ is LCSC C491148 and the 10.2 kΩ is LCSC C4131009, both 0 in stock on 2026-12-06. The ESR10 EZPD
-         codes have no LCSC listing.
+         codes have no LCSC listing. DigiKey [Final review fix, 2026-12-06]: ERA-6AEB4992V 55,689 in stock (55-week factory lead);
+         ERA-6AEB1022V not confirmed (the product page fetched showed a different part).
    - **ILIM: R18 = 42.2 kΩ, ROHM ESR10EZPF4222 (±1 %).** LCSC C2107614, 0 in stock on 2026-12-06 (corrected in fix round 1;
      Task 7a-2 had recorded no LCSC listing).
      - The datasheet tabulates this value: I(LIM) 1.92 / 2.08 / 2.25 A and IOS 1.91 / 2.07 / 2.24 A (p. 7). Eq. 4 (p. 20) gives
@@ -407,6 +471,40 @@ The owner approved only the bidirectional SM6T6V8CAY on VIN (power-path doc). Th
      - Fast trip: 1.5 × I(LIM) + 0.375 A ≈ 3.5 A (p. 21).
      - The TPS25940AQRVCTQ1 is the auto-retry version: it retries 128 ms after TJ falls below T(TSD) − 12 °C (p. 1, p. 3, p. 21).
      - Fallback: ESR10EZPD4222, the ±0.5 % grade of the same series as the divider.
+     - Sourcing [Final review fix, 2026-12-06]: ESR10EZPF4222 is "not normally stocked" at DigiKey as well (8-week lead). The I3
+       alternative series, Vishay CRCW0805 e3, has CRCW080542K2FKEA: DigiKey 9,749 in stock (footprint doc §9, sourcing).
+     - **USB current limit at 0.9 A? [analysis, Final review fix, 2026-12-06; `mcu-calculations/usb_current_limit_check.py`].**
+       The owner's answer to the review question (2026-12-06): "The module limiting USB current to 900 mA would be a good bonus,
+       but I wouldn't call it a requirement."
+       - **Limit side.** I(LIM) = 89 / R(ILIM), R in kΩ (Eq. 4, p. 20); R(ILIM) 16.9–150 kΩ recommended (p. 5). Table 7.5 (p. 7,
+         −40…+125 °C) gives 0.90 / 0.99 / 1.07 A at 88.7 kΩ, and nothing lower for this version: the 150 kΩ row (0.53–0.63 A)
+         is marked "Only for TPS25940-Q1/TPS25940L-Q1". Scaling the 88.7 kΩ row by 88.7 / R and adding the resistor's ±2 %
+         (1 % + 100 ppm/°C × 100 K, the basis of the 1.88–2.29 A above), the smallest E96 value whose maximum is ≤ 0.9 A is
+         **110 kΩ: 0.711–0.880 A** (Eq. 4 gives 0.809 A). That holds for ESR10 EZPF and for the CRCW alternative (both 1 %).
+         ±0.5 % gives 0.715–0.876 A. ERA (±0.1 %, ±25 ppm/°C) allows 107 kΩ: 0.743–0.890 A. Below 0.99 A this extrapolates
+         TI's table; TI does not guarantee it.
+       - **Load side.** VBUS draw = 3.3 V × I(OUT) / 93 % / 4.4 V, the power-path doc's basis (§2.3). The 3V3 output cases of
+         circuit-blocks §5 all include the 500 mA hole (D1) and the MCU's worst case: 0.621 A at Ta 125 °C with the thermal policy
+         obeyed (0.77 A out), 0.702 A for the hot firmware fault (0.87 A), 0.710 A at 25 °C full speed (0.88 A) and **0.742 A at
+         the module peak** (0.92 A out: VOS0 at Tj 105 °C). At the top of the 3.22–3.42 V set-point window (power-path §3.2) with
+         4.3 V at the regulator (4.4 V at the connector less the switch and ORing drops) they are 0.659 / 0.744 / 0.753 / 0.787 A.
+       - **Start-up.** A limit this low does not stretch start-up by itself. The dVdT inrush is 23 mA worst into about 13 µF (dVdT
+         bullet below) and ends before the regulator ramps. The regulator's soft start (≥ 24.6 ms, power-path §3.2) charges the
+         3V3 net with 11 mA, or 74 mA with 470 µF added at the hole: 9 / 60 mA at VBUS. TI: with load present during start-up
+         "the current never exceeds the overcurrent limit set by R(ILIM)" (p. 20). What stalls start-up is a steady load above
+         the limit's minimum: the switch holds I(LIM), OUT sags, the buck draws more current, and the ORed node falls to the
+         regulator's EN stop point (3.28–3.52 V). The module then cycles through restarts.
+       - **Result: the two conditions do not both hold.** The 110 kΩ minimum (0.711 A) is **31 mA below** the 0.742 A module peak
+         draw, and 76 mA below it on the wider basis. No 1 % value (ESR10 or CRCW) fits: the window 0.9 A / 0.742 A is 1.213 wide,
+         and the limit's own spread is 1.237 with a 1 % resistor. A 0.1 % ERA part (spread 1.197) fits only on paper: 107 kΩ
+         leaves 2 mA on the nominal basis and is 43 mA short on the wider one, and it adds a third resistor code to the
+         one-series exception. The limit does hold for the hot
+         cases: 90 mA of margin at the 125 °C policy point, 10 mA at the hot firmware fault. At the module peak a 110 kΩ limit
+         carries a 3V3 hole of about 460 mA (410 mA on the wider basis), not the decided 500 mA.
+       - **Owner item [proposed]: document "no USB current limit; fault protection at 1.88–2.29 A", and keep R18 = 42.2 kΩ.** The
+         alternative, a 110 kΩ limit (0.711–0.880 A) with the 3V3-hole budget under USB power cut to about 400 mA, gives up part
+         of a decided budget (D1) for a bonus. ESR10EZPF1103 (110 kΩ) is "not normally stocked" at DigiKey (8 weeks, 2026-12-06).
+         The BOM keeps R18 = 42.2 kΩ until the owner rules.
    - **dVdT: C49 = 10 nF, Murata GCJ188R91H103KA01D** [fix round 1; replaces GCM188R91H103KA37D so that no third class II
      series is needed]. It is the same GCJ series as the 100 nF parts.
      - Ratings: X8R, 50 V, ±10 %, −55…+150 °C; "Soft Termination Chip Multilayer Ceramic Capacitors for Automotive", tested to
@@ -445,7 +543,7 @@ The owner approved only the bidirectional SM6T6V8CAY on VIN (power-path doc). Th
        - §11.1, p. 38, for hot-plug transients: "A low value ceramic capacitor (C(IN) = 0.001 µF to 0.1 µF) to absorb the energy
          and dampen the transients", sized with Eq. 37: V(SPIKE) = V(IN) + I(LOAD) × √(L(IN) / C(IN)).
        - §12.1, p. 40: "a 0.1-uF or greater ceramic decoupling capacitor is recommended between IN terminal and GND."
-     - **Eq. 37 favours a large capacitor** [analysis; L(IN) 1–2 µH of cable assumed; I(LOAD) = fast-trip maximum,
+     - **Eq. 37 favours a large capacitor** [analysis; `mcu-calculations/ovp_hot_plug_filter_simulation.py` section 4; L(IN) 1–2 µH of cable assumed; I(LOAD) = fast-trip maximum,
        1.5 × 2.29 + 0.375 ≈ 3.8 A]:
 
        | C(IN) | Turn-off spike, 1 µH | 2 µH |
@@ -456,14 +554,15 @@ The owner approved only the bidirectional SM6T6V8CAY on VIN (power-path doc). Th
        | 10 µF part (8.36 µF) | 6.3 V | 6.9 V |
 
      - **Hot-plug ringing.** Task 7a-2 said a large low-ESR ceramic "rings higher"; that was wrong. A series-RLC step from a live
-       5.0 V source [analysis; R 0.2–0.3 Ω, L 1–2 µH, source impedance ignored] gives:
+       5.0 V source [analysis; R 0.2–0.3 Ω, L 1–2 µH, source impedance ignored; `mcu-calculations/ovp_hot_plug_filter_simulation.py`
+       section 4] gives:
        - 0.1 µF: damping ratio 0.02–0.05, peak 9.3–9.7 V;
        - 6.8 µF part (5.73–6.74 µF): 6.3–7.9 V;
        - 10 µF part (8.36–9.90 µF): 5.9–7.6 V.
 
        A larger capacitor is damped better. The cost of 6.8 µF is about 0.3–0.4 V more ringing than 10 µF. Every modelled corner
        then passes the 6.107 V trip maximum, so a first OVP trip on hot-plug becomes slightly more likely. The OVP-pin filter
-       capacitor (lockout measure 2 above) removes that trigger for either value.
+       capacitor (C50, lockout measure 2 above) removes that trigger for either value.
      - **Owner decision.** 6.8 µF meets USB at tolerance and R10. 10 µF rings 0.3–0.4 V less and lifts 0.07 V less under ESD, but
        can reach 11.1 µF. Both parts are 1210, so the choice does not change the layout. The bench hot-plug test measures the real
        ringing.
@@ -481,10 +580,12 @@ The owner approved only the bidirectional SM6T6V8CAY on VIN (power-path doc). Th
 | Ceiling chosen | VBUS node after the protection | The ORing element and regulator input must tolerate |
 |---|---|---|
 | 5.5 V only | TVS at the connector, no OVP | the TVS clamp: ≥ 7.55 V DC breakdown at 125 °C and ≥ 11.1 V at 57 A |
-| ≤ 18 V (TPS25940xx-Q1) | held at or below the trip threshold, about 6.0–6.2 V, plus the TVS clamp during the trip delay | **≥ 6.5 V DC and ≥ 11.1 V transient (125 °C figure)** |
+| ≤ 18 V (TPS25940xx-Q1) | held at or below the trip threshold, 5.570–6.107 V with the divider on the BOM (5.677–5.991 V with ERA; §5.3 item 4), plus the TVS clamp during the trip delay | **≥ 6.5 V DC and ≥ 11.1 V transient (125 °C figure)**. Option 2 of the coupled owner decision (§5.3 item 4) would make these ≥ 6.5 V DC with ERA (≥ 6.62–6.73 V with ESR10) and ≥ 12.0 V transient |
 | above 18 V | no part proposed | to be set when a part is found |
 
-- **Stack: connector VBUS → OVP (TPS25940A-Q1) → ideal diode (LM74700-Q1 + MOSFET, Task 2) → ORed node.** The TPS25940xx-Q1 must **not** replace the ideal diode: its reverse-current comparator trips only at V(IN) − V(OUT) = −55…−77 mV (V(REVTH), p. 7), which lets about 0.9–3 A flow backwards first. Review Focus 2 (no back-feed into the host's USB port or the rail) is met by the ideal diode, not by the OVP switch.
+- **Stack: connector VBUS → [SM6T22AY (D3) + 6.8 µF (C39) at the connector, owner decision B] → OVP (TPS25940A-Q1) →
+  [SM6T6V8AY (D2) + 1 µF (C46) on OUT] → ideal diode (LM74700-Q1 + MOSFET, Task 2) → ORed node** [Final review fix, 2026-12-06:
+  the connector-side parts added; D2 is [proposed] and an open owner item, §5.3 item 4, "Coupled owner decision"]. The TPS25940xx-Q1 must **not** replace the ideal diode: its reverse-current comparator trips only at V(IN) − V(OUT) = −55…−77 mV (V(REVTH), p. 7), which lets about 0.9–3 A flow backwards first. Review Focus 2 (no back-feed into the host's USB port or the rail) is met by the ideal diode, not by the OVP switch.
 - Trip tolerance: ±2 % reference plus the divider (§5.3 item 1).
 - The 7.1–7.8 V figures given earlier applied to surge transients only; a 5 V source does not flow current through
   the TVS in normal operation.

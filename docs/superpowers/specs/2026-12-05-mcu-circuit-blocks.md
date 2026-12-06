@@ -307,5 +307,6 @@ Every power, strap and oscillator pin in DS13311 Table 8's LQFP144 column has a 
 
 That is 49 pins. The other 95 are the 93 GPIO left after the four crystal pins, plus the two analog-only pins
 PC2_C/PC3_C (30, 31): 49 + 95 = 144, which matches the footprint doc §3 count (97 GPIO − 4 crystal pins).
-The script and its output are in the Task 1 report
-(`.superpowers/sdd/2026-12-05-mcu-component-selection/task-1-report.md`).
+The check is committed as `mcu-calculations/power_pin_coverage_check.py`: it parses DS13311 Table 8 and Figure 8 from
+the committed datasheet and asserts that every power, strap and oscillator pin appears in the §4 table (prints
+`RESULT: PASS`) [Final review fix, 2026-12-06: moved from the session record into the repo].

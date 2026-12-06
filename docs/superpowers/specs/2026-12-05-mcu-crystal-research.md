@@ -66,8 +66,8 @@ At 40 MHz every common rate divides straight off the crystal; at 25 MHz the FD r
 | Epson FC-13A 9.0 pF (X1A0000910005) | 3215 | 9 pF | 70 kΩ | 0.9 | 1.163 → 10 | LCSC C255869 968 |
 
 - **Decision D5 [user, 2026-12-06]:** the ABS07AIG stays as a documented exception (+125 °C in a ≈ 133–143 °C zone). Firmware enables the LSE clock
-  security fallback and sets LSEDRV = 11 when hot. One search for a 150 °C 32.768 kHz crystal or an AEC-Q100 MEMS 32 kHz oscillator is under way. A swap goes back to the
-  owner (footprint doc §5, §9).
+  security fallback and sets LSEDRV = 11 when hot. The search for a 150 °C 32.768 kHz crystal or an AEC-Q100 MEMS 32 kHz oscillator is finished: none found, so the ABS07AIG
+  stays (section "LSE above +125 °C: search result (2026-12-06)" below; footprint doc §5, §9) [Final review fix, 2026-12-06].
 - **CL 7 pF at LSEDRV = 10 gives about 2× ESR headroom on every part.** That is the rugged default. 6 pF at
   LSEDRV = 01 passes, but with 1–30 % headroom, mostly against 25 °C ESR figures.
 - **ESR maximums are stated under different conditions.** Abracon states its maximum over the full −40…+125;
@@ -81,8 +81,8 @@ At 40 MHz every common rate divides straight off the crystal; at 25 MHz the FD r
   Near room temperature the error is ±20 ppm (~2 s/day). Firmware can correct with the parabola and the DTS.
   Even uncorrected, this is roughly 100× better than the LSI.
 
-Full agent reports, datasheets and the gm/stock scripts were in the session scratchpad
-(`/tmp/claude-1000/s/501901591547/scratchpad/{hse,lse,st,scripts}`), which is not durable.
+Full agent reports, datasheets and the gm/stock scripts were kept only in a session folder that is not durable and is not
+part of this record [Final review fix, 2026-12-06: the folder path was removed].
 
 ## LSE above +125 °C: search result (2026-12-06)
 

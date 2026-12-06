@@ -119,6 +119,8 @@ Three things improve it:
 - **A module with solid ground planes**, soldered to a carrier, sheds heat better than the JEDEC board. Perhaps ~300 MHz **[12-03, estimate]**.
 - **Dynamic scaling:** run fast when the module is cool and drop the VOS level when it is hot.
 
+**Decision D1 [user, 2026-12-06]:** the ~170 MHz figure assumes the MCU is the only heat source; with the 3V3 hole loaded it holds only with the hole derated (500 mA to Ta 120 °C, published as 225 mA at 125 °C until the oven soak), see `2026-12-05-mcu-power-path-parts.md` §0 and §3.7 [Final review fix, 2026-12-06: pointer added].
+
 Below 105 °C junction the full 520/550 MHz (VOS0) is available **[DS]**.
 
 
