@@ -107,7 +107,8 @@ BOOT0 buttons sit on the other side of the center line, between the MCU and that
 `mcu-footprint/fit-test.scad` (parametric OpenSCAD) → `mcu-footprint/fit-test.stl`. It is a 1.6 mm plate with
 every hole at its §2 position, 28 per row, plus both rail groups. Raised outlines show the MCU, the USB-C and
 the buttons. Print 1 used one rail group with grooves that took either phase. It confirmed the rows and the
-width. Print 2 has exact rail holes at both ends.
+width. Print 2 has exact rail holes at both ends. **Print 2 verified 2026-12-05 [user]:** "fitment is perfect"
+(photo: half-pitch rail end seated, outer rows in the first column past each channel, USB-C over the covered strip).
 
 Print it flat, raised outlines up. If the pins will not go in, raise `hole_diameter` (default 1.4 mm); if they
 fall out, lower it.
@@ -136,14 +137,14 @@ Research and alternates: `2026-12-05-mcu-crystal-research.md`. Datasheets: `data
   frequency cannot break USB recovery.
 - **Firmware:** set LSEDRV = 10 (medium-high). Load capacitors are CL1 = CL2 = 2·(CL − Cs). Size them once the
   layout gives the stray capacitance Cs, then tune on the bench (AN2867 §3.3, §4.2).
+- **CAN FD rates [user]:** 5 Mbit/s is beyond anything the owner has seen in use, so 40 MHz is sufficient;
+  no further bitrate decision is needed.
 - **Sourcing:** the HSE is not on LCSC (DigiKey stocks it). It ships with the MCU through PCBWay.
 
 ## 6. Open
 
-- The CAN FD data-phase bitrates in use (40 MHz HSE covers up to 5 Mbit/s directly).
-- Reprint (print 2) to check both rail ends and the USB-C position.
-- The VIN input range. The footprint is symmetric about the rail, so the module also plugs in turned 180°,
+- VIN input range (reverse-polarity protection is agreed).
+- VIN detail: the footprint is symmetric about the rail, so the module also plugs in turned 180°,
   which swaps VIN and GND. **Reverse-polarity protection on VIN** is silently omittable, so per the doctrine
   it goes on the module.
-- Spec amendments: Part 1 §3 prefers castellations, so it needs to allow a flat-soldered plated-hole grid.
-  Part 2 §1 needs to allow a module-level `registers/` folder.
+- ~~Spec amendments~~ approved by the owner 2026-12-05 and made in `spec/README.md` (Part 1 §3, Part 2 §1).

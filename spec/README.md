@@ -21,6 +21,10 @@ Bridge a gap no one else fills: sell proven, breadboard-compatible reference boa
 ### 3. Breadboard-compatible & production-ready
 Modules expose standard, hand-friendly interfaces (e.g. castellated pads / 0.1"-compatible breakouts) so they drop onto a breadboard for prototyping, yet are designed for reflow and production use without redesign. The goal is to make modules that are re-usable to minimize landfill waste, save customers money in the long run, and provide the maximum value possible. By using castellated edges instead of 2.54mm pins modules can be easily desoldered on a hot plate vs having to deal with pins that are much more difficult to desolder and often times result in lifted pads and traces, burnt boards, etc.
 
+A module that must straddle a breadboard (for example, across a shared power rail) may use a **0.1" plated through-hole grid** instead of castellations, if both of these hold:
+- **The bottom is flat and has no components.** A carrier then solders the module down flat onto plain round pads, through the holes. That joint comes apart on a hot plate as easily as a castellation does.
+- **Header pins are for breadboard use only.** Male pins point down into the breadboard and female sockets point up, with their tails trimmed flush. A module going onto a carrier is soldered without pins.
+
 ### 4. Robust by default
 Boards favor real-world durability over minimal BOMs. Where the application warrants it, they include proper protection and quality parts. Example: the `crd-mcp2562` CAN transceiver carries layered line protection (ESD/TVS, common-mode choke, transient blocking units, and gas-discharge tubes) and uses AEC-Q200-grade parts exclusively. At a minimum, every module must be rated for -40C to 125C and any components that aren't up to the task will not be used.
 
@@ -41,6 +45,8 @@ Cost follows the same logic: every connector or LED added to the module is paid 
 
 ### 1. Repository layout
 Each module lives at `modules/<name>/<version>/`. The name is stable; each fabricated revision is its own version folder — a module *is* a versioned snapshot, and it's version must be silk screened onto the PCB as such.
+
+Files that belong to the module but not to one board revision live in folders at `modules/<name>/`, beside the version folders. The one defined so far is **`registers/`**, the chip's register description and the files generated from it, such as an SVD and its `.cnx` output. A chip's register map does not change when the board is revised. Any third-party file in such a folder keeps its own license. The folder must carry a notice that names that license, since it is not CC0 (see §5).
 
 ### 2. Required deliverables
 Every module version folder contains:
@@ -64,7 +70,7 @@ Every module version folder contains:
 - Sourced from the supplier or manufacturer and verified to match the part.
 
 ### 5. Licensing
-Design files are dedicated to the public domain under **CC0 1.0 Universal**, consistent with the right-to-repair and perpetuity goals above.
+Design files are dedicated to the public domain under **CC0 1.0 Universal**, consistent with the right-to-repair and perpetuity goals above. Third-party files committed alongside them, such as a vendor's register description in `registers/` (§1), keep their own license. A notice in their folder names that license.
 
 ### 6. Reserved for future revisions
 The following are intentionally not yet specified; they will be added as conventions settle:
