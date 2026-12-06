@@ -1,0 +1,4 @@
+(fp_lib_table
+	(version 7)
+	(lib (name "gdh-mcu-stm32h725")(type "KiCad")(uri "${KIPRJMOD}/gdh-mcu-stm32h725.pretty")(options "")(descr "GDH Electric mcu-stm32h725 v0.0.1 parts and module holes"))
+)

@@ -1,0 +1,270 @@
+(footprint "USB_C_Receptacle_Molex_201267-0005"
+	(version 20241229)
+	(generator "build_kicad_library")
+	(layer "F.Cu")
+	(descr "Molex 201267-0005 USB Type-C receptacle, top mount, 24 SMD contacts and 4 plated shell slots for a 1.60 mm board; built from Molex drawing 2012670005 PSD 000 revision C2 sheet 2 (recommended PCB layout; https://docs.rs-online.com/a707/A700000014532055.pdf). Shell legs reach 2.30 below the seating plane (sheet 1): 0.70 below a 1.60 mm board, trim flush. Mating face overhangs the PCB edge by 0.18")
+	(tags "USB C Type-C receptacle Molex 201267")
+	(property "Reference" "REF**"
+		(at 0 -5.2 0)
+		(layer "F.SilkS")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Value" "USB_C_Receptacle_Molex_201267-0005"
+		(at 0 5.2 0)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Datasheet" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Description" "Molex 201267-0005 USB Type-C receptacle, top mount, 24 SMD contacts and 4 plated shell slots for a 1.60 mm board; built from Molex drawing 2012670005 PSD 000 revision C2 sheet 2 (recommended PCB layout; https://docs.rs-online.com/a707/A700000014532055.pdf). Shell legs reach 2.30 below the seating plane (sheet 1): 0.70 below a 1.60 mm board, trim flush. Mating face overhangs the PCB edge by 0.18"
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(attr smd)
+	(pad "A1" smd rect
+		(at -3 -3.97)
+		(size 0.3 0.7)
+		(layers "F.Cu" "F.Paste" "F.Mask")
+	)
+	(pad "A2" smd rect
+		(at -2.5 -3.97)
+		(size 0.3 0.7)
+		(layers "F.Cu" "F.Paste" "F.Mask")
+	)
+	(pad "A3" smd rect
+		(at -2 -3.97)
+		(size 0.3 0.7)
+		(layers "F.Cu" "F.Paste" "F.Mask")
+	)
+	(pad "A4" smd rect
+		(at -1.5 -3.97)
+		(size 0.3 0.7)
+		(layers "F.Cu" "F.Paste" "F.Mask")
+	)
+	(pad "A5" smd rect
+		(at -1 -3.97)
+		(size 0.3 0.7)
+		(layers "F.Cu" "F.Paste" "F.Mask")
+	)
+	(pad "A6" smd rect
+		(at -0.5 -3.97)
+		(size 0.3 0.7)
+		(layers "F.Cu" "F.Paste" "F.Mask")
+	)
+	(pad "A7" smd rect
+		(at 0.5 -3.97)
+		(size 0.3 0.7)
+		(layers "F.Cu" "F.Paste" "F.Mask")
+	)
+	(pad "A8" smd rect
+		(at 1 -3.97)
+		(size 0.3 0.7)
+		(layers "F.Cu" "F.Paste" "F.Mask")
+	)
+	(pad "A9" smd rect
+		(at 1.5 -3.97)
+		(size 0.3 0.7)
+		(layers "F.Cu" "F.Paste" "F.Mask")
+	)
+	(pad "A10" smd rect
+		(at 2 -3.97)
+		(size 0.3 0.7)
+		(layers "F.Cu" "F.Paste" "F.Mask")
+	)
+	(pad "A11" smd rect
+		(at 2.5 -3.97)
+		(size 0.3 0.7)
+		(layers "F.Cu" "F.Paste" "F.Mask")
+	)
+	(pad "A12" smd rect
+		(at 3 -3.97)
+		(size 0.3 0.7)
+		(layers "F.Cu" "F.Paste" "F.Mask")
+	)
+	(pad "B12" smd rect
+		(at -3.05 -2.27)
+		(size 0.9 0.7)
+		(layers "F.Cu" "F.Paste" "F.Mask")
+	)
+	(pad "B11" smd rect
+		(at -2.25 -2.27)
+		(size 0.3 0.7)
+		(layers "F.Cu" "F.Paste" "F.Mask")
+	)
+	(pad "B10" smd rect
+		(at -1.75 -2.27)
+		(size 0.3 0.7)
+		(layers "F.Cu" "F.Paste" "F.Mask")
+	)
+	(pad "B9" smd rect
+		(at -1.25 -2.27)
+		(size 0.3 0.7)
+		(layers "F.Cu" "F.Paste" "F.Mask")
+	)
+	(pad "B8" smd rect
+		(at -0.75 -2.27)
+		(size 0.3 0.7)
+		(layers "F.Cu" "F.Paste" "F.Mask")
+	)
+	(pad "B7" smd rect
+		(at -0.25 -2.27)
+		(size 0.3 0.7)
+		(layers "F.Cu" "F.Paste" "F.Mask")
+	)
+	(pad "B6" smd rect
+		(at 0.25 -2.27)
+		(size 0.3 0.7)
+		(layers "F.Cu" "F.Paste" "F.Mask")
+	)
+	(pad "B5" smd rect
+		(at 0.75 -2.27)
+		(size 0.3 0.7)
+		(layers "F.Cu" "F.Paste" "F.Mask")
+	)
+	(pad "B4" smd rect
+		(at 1.25 -2.27)
+		(size 0.3 0.7)
+		(layers "F.Cu" "F.Paste" "F.Mask")
+	)
+	(pad "B3" smd rect
+		(at 1.75 -2.27)
+		(size 0.3 0.7)
+		(layers "F.Cu" "F.Paste" "F.Mask")
+	)
+	(pad "B2" smd rect
+		(at 2.25 -2.27)
+		(size 0.3 0.7)
+		(layers "F.Cu" "F.Paste" "F.Mask")
+	)
+	(pad "B1" smd rect
+		(at 3.05 -2.27)
+		(size 0.9 0.7)
+		(layers "F.Cu" "F.Paste" "F.Mask")
+	)
+	(pad "SHIELD" thru_hole oval
+		(at -4.32 -3.16)
+		(size 1.1 2.1)
+		(drill oval 0.6 1.6)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+	)
+	(pad "SHIELD" thru_hole oval
+		(at -4.62 2.2)
+		(size 1.1 3.6)
+		(drill oval 0.6 2.1
+			(offset 0 -0.5)
+		)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+	)
+	(pad "SHIELD" thru_hole oval
+		(at 4.32 -3.16)
+		(size 1.1 2.1)
+		(drill oval 0.6 1.6)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+	)
+	(pad "SHIELD" thru_hole oval
+		(at 4.62 2.2)
+		(size 1.1 3.6)
+		(drill oval 0.6 2.1
+			(offset 0 -0.5)
+		)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+	)
+	(fp_rect
+		(start -4.695 -4.15)
+		(end 4.695 4.15)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.Fab")
+	)
+	(fp_line
+		(start -5.6 3.97)
+		(end 5.6 3.97)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+	)
+	(fp_text user "PCB edge"
+		(at 0 3.37 0)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.5 0.5)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_line
+		(start -4.82 -1.85)
+		(end -4.82 -0.36)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+	)
+	(fp_line
+		(start 4.82 -1.85)
+		(end 4.82 -0.36)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+	)
+	(fp_rect
+		(start -5.42 -4.57)
+		(end 5.42 4.4)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.CrtYd")
+	)
+	(fp_text user "${REFERENCE}"
+		(at 0 0.8 0)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(embedded_fonts no)
+)

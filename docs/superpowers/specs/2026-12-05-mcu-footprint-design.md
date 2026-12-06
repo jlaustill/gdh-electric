@@ -165,6 +165,8 @@ Research and alternates: `2026-12-05-mcu-crystal-research.md`. Datasheets: `modu
   - MB-102 breadboard power modules have a 3.3 V / 5 V jumper per rail. One wrong jumper would put 5 V on an MCU
     rated 3.6 V max.
   - With 5 V input, the same mistake in reverse (3.3 V on the rail) only browns the board out.
+- **Rail pin sides [Task 7b, 2026-12-06]:** VIN is the −x rail row and rail GND is the +x row, per the `fit-test.scad`
+  labels, which `mcu-footprint/generate_module_footprint.py` enforces.
 - **Reverse polarity:** the footprint is symmetric about the rail, so a module plugged in turned 180° swaps VIN
   and GND. That makes the protection silently omittable, so it goes on the module.
 - **To settle in the schematic:**
@@ -179,7 +181,9 @@ Research and alternates: `2026-12-05-mcu-crystal-research.md`. Datasheets: `modu
 - ~~Power-path parts: the 3.3 V regulator, the VIN/VBUS ORing, and reverse-polarity protection (§6).~~ Approved 2026-12-06 (§6).
 - Owner to-dos: ask Molex which rating the 201267-0005 has (+85 or +105 °C); download the TDK per-part PDFs; ask TDK for the TFM252012ALMA2R2MTAA
   hot Isat (passives doc §8).
-- Task 7 (BOM and KiCad libraries): verify the Molex 201267-0005 flat bottom and flush edge from Molex's drawing (fallback 217179-0001).
+- ~~Task 7 (BOM and KiCad libraries): verify the Molex 201267-0005 flat bottom and flush edge from Molex's drawing (fallback 217179-0001).~~
+  Closed [Task 7b, 2026-12-06]: flat bottom passes as trimmable flush (assembly step in §9), mating face 0.18 mm proud at Molex's
+  recommended edge position. The fallback is not needed. See `2026-12-05-mcu-usb-c-parts.md` §0.
 - Bench: the mandatory IEC 61000-4-2 ESD test and the 125 °C oven soak (§9).
 - Search for a 150 °C 32.768 kHz crystal or an AEC-Q100 MEMS 32 kHz oscillator (§5, D5). A swap goes back to the owner.
 - Circuit-blocks §6.6 decided **[user, 2026-12-06]**: one ESD diode each on NRST and BOOT0, at the buttons (part picked in Task 7).
@@ -779,6 +783,9 @@ it is listed here. Each line points to the doc that holds the evidence. This lis
   - **Gate-enable window.** The soft start is sized to cover an estimated 22.5 ms worst case; bench item 3 confirms it
     (power-path §3.2).
   - **Sourcing.** See the line above.
+- **Assembly step [Task 7b, 2026-12-06]: trim J1 shell legs flush with the bottom face.** The Molex 201267-0005 shell legs
+  reach 2.30 mm below the seating plane, about 0.70 mm proud of the 1.60 mm board. Trimmed flush, they meet the flat-bottom
+  constraint. See `2026-12-05-mcu-usb-c-parts.md` §0.
 - **Mandatory bench tests.**
   - IEC 61000-4-2 ESD on a prototype, at the connector shell, VBUS, D+ and D− (`2026-12-05-mcu-usb-c-parts.md` §4).
   - 125 °C oven soak at 1.2 A out, 3V3 hole loaded (`2026-12-05-mcu-power-path-parts.md` §7 item 4). It decides whether the 225 mA figure

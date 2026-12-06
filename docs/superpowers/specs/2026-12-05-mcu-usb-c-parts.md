@@ -16,12 +16,28 @@ where LCSC sells the part; otherwise the maker name stands in for the supplier c
 - **D4, receptacle: Molex 201267-0005.**
   - The owner asks Molex which operating rating is right, +85 °C or +105 °C (owner to-do). Until Molex answers, the working
     value stays +85 °C.
-  - Task 7 verifies the flat bottom and the flush-with-edge position from Molex's mechanical drawing (§2.3, open until the
-    drawing is fetched). **Fallback: Molex 217179-0001**, if the 201267-0005 drawing fails either check.
+  - Task 7 verifies the flat bottom and the flush-with-edge position from Molex's mechanical drawing. **Closed [Task 7b,
+    2026-12-06]: both pass** (the "Flat-bottom and flush check" bullet below). The fallback, Molex 217179-0001, is not needed.
   - **The USB-C port is documented as a service port.** The header holes PA11/PA12 are the rated path for hot sealed
     installations, because no receptacle reaching +125 °C was found (§2.2).
-  - **Flat-bottom and flush check [Task 7a, 2026-12-06]: not determinable from the documents on hand; owner to-do.**
-    - `2012670005_C565324.pdf` (renamed from `2012670005_Molex.pdf` in Task 7a-2, same bytes) is Molex's 2-page part sheet, not the mechanical drawing. It gives "PCB Locator: Yes", "PCB Retention: None",
+  - **Flat-bottom and flush check: closed [Task 7b, 2026-12-06], both pass.** Source: Molex drawing 2012670005
+    "Product customer drawing", PSD 000 revision C2 (2025-03-08), 2 sheets, downloaded from RS Components
+    (https://docs.rs-online.com/a707/A700000014532055.pdf) because molex.com timed out. A local copy, `datasheets/2012670005-customer-drawing_RS.pdf`, stays
+    untracked until the owner rules on its "proprietary to Molex" legend.
+    - **Flat bottom: passes as trimmable flush per the flat-bottom constraint; trim step required.** Sheet 1 (side view):
+      the four shell legs reach **2.30 mm below the seating plane**, so on the recommended 1.60 mm board they stand
+      **about 0.70 mm proud** of the bottom face. The 24 contacts are SMT (sheet 2). Trim the shell legs flush with the
+      bottom face after soldering (footprint doc §9, assembly step).
+    - **Flush with the board edge: passes, 0.18 mm proud at Molex's recommended position.** Sheet 2 ("Recommended PCB
+      layout", 1.60 mm board) draws the PCB edge **7.13 mm** ahead of the rear shell-slot centre line, and the product
+      profile's mating face **0.18 mm** past that edge (7.31 mm from the same line, sheet 1). Placed on the drawing's
+      PCB edge, the face overhangs the module edge by 0.18 mm. Placed 0.18 mm further inboard, it is exactly flush, and
+      the front shell-slot copper (front edge 0.47 mm inside the drawing's PCB edge) still lands on the board
+      [analysis]. Which of the two counts as "flush" is for the owner to confirm (R26 ruled on the flat bottom only). The
+      KiCad footprint `USB_C_Receptacle_Molex_201267-0005` marks the drawing's PCB edge on F.Fab; the layout picks
+      between the two positions.
+    - The Task 7a finding below (part sheet only, no dimensions) is superseded.
+    - [Task 7a, 2026-12-06] `2012670005_C565324.pdf` (renamed from `2012670005_Molex.pdf` in Task 7a-2, same bytes) is Molex's 2-page part sheet, not the mechanical drawing. It gives "PCB Locator: Yes", "PCB Retention: None",
       "Termination Interface: Style: Surface Mount" and "PCB Thickness - Recommended: 1.60mm" (p. 1), with no dimensions. The family datasheet
       lists 201267 as "Top-mount, Stand-off 0.35mm" and gives its PCB thickness as 1.60 mm (`Molex-USB-Type-C-family_987651-4081.pdf` p. 6 and p. 5).
       DigiKey lists "Surface Mount, Right Angle; Through Hole", which most likely means the locator pegs go into holes [inferred].
@@ -30,8 +46,8 @@ where LCSC sells the part; otherwise the maker name stands in for the supplier c
     - The sales drawings (`molex.com/.../2012670005_sd.pdf`, and `2171790001_sd.pdf` for the fallback, which LCSC links as the C3197684
       datasheet) did not load from this machine (molex.com timed out). The LCSC and Farnell copies for 201267-0005 are the same part
       sheet. The EasyEDA model API refused the request (403).
-    - **Owner to-do:** download both sales drawings in a browser into `datasheets/`, or measure a sample. The fallback 217179-0001 is unchecked
-      for the same reason.
+    - [Task 7a] Owner to-do, now closed for 201267-0005 by the RS copy above: download both sales drawings, or measure a
+      sample. The fallback 217179-0001 stays unchecked; it is no longer needed.
     - **Sourcing correction:** Molex 2012670005 is on LCSC as **C565324** (9,530 in stock, $1.84 at 1, seen 2026-12-06 on LCSC's product
       API). §2.1 is corrected to match [Task 7a-2].
 - **D3, VBUS and CC fault ceiling: 18 V**, using the **TI TPS25940A-Q1** OVP switch (§5.1, §5.3).
@@ -129,23 +145,28 @@ The PDF is image-only (no text layer, so the `pdftotext` part-number check canno
   - Neither the 2.2" width (the body is within y = 9.50…18.44 mm of 27.94 mm) nor the header rows (|y| ≥ 24.13 mm)
     conflict.
   - Task 7 must confirm with the HYP 3D model; the 2.5 mm overhang reading is the figure that settles it.
-- **Molex 201267-0005 and 217179-0001: not computed.** I have no mechanical drawing for either (the Molex site is
-  unreachable, DigiKey lists no document). 201267-0005 has "PCB Retention: None", "PCB Locator: Yes" (part sheet p. 1),
-  and DigiKey lists "Surface Mount, Right Angle; Through Hole" while the part sheet says "Surface Mount". The flat-bottom
-  and flush checks for the Molex parts therefore **remain open** until a drawing is fetched.
+- **Molex 201267-0005: checked in Task 7b [2026-12-06] from Molex's drawing (https://docs.rs-online.com/a707/A700000014532055.pdf), see §0.** Flat bottom passes
+  as trimmable flush: the shell legs reach 2.30 mm below the seating plane (sheet 1), about 0.70 mm proud of a 1.60 mm
+  board, so a trim step is required. The mating face sits 0.18 mm past the drawing's PCB edge (sheet 2). **217179-0001:
+  not computed, and no longer needed.** (Task 7a had no drawing for either part. The "Through Hole" in DigiKey's listing
+  is most likely the four plated shell legs [analysis].)
 
 ### 2.4 Owner decision [user, 2026-12-06, D4]
 
-**Decided: option A, Molex 201267-0005.** Fallback if Task 7's drawing check fails: option B, Molex 217179-0001.
+**Decided: option A, Molex 201267-0005.** Fallback if Task 7's drawing check fails: option B, Molex 217179-0001. [Task 7b,
+2026-12-06: the check passed, so the fallback is not needed.]
 - Owner to-do: ask Molex which rating is right, +85 °C or +105 °C (product specification PS-2012670005-000).
 - Task 7: verify the flat bottom (no legs or contacts below the seating plane beyond the board) and the flush mating face from
-  Molex's mechanical drawing. The 201267-0005 checks in §2.3 stay open until then.
+  Molex's mechanical drawing. **Closed [Task 7b, 2026-12-06]:** flat bottom passes as trimmable flush (legs about 0.70 mm
+  proud of a 1.60 mm board; trim step required), and the mating face is 0.18 mm proud at Molex's recommended edge position
+  (§0, §2.3).
 - **Service port.** The USB-C port is documented as a service port. For a hot sealed installation, the rated path is the header
   holes PA11/PA12 (footprint doc §9).
 
 The options as the evidence stood when the owner decided:
 - **A (chosen).** Molex 201267-0005, working value +85 °C, possibly +105 °C if Molex's product specification confirms it.
-  Cold end −40 °C or −30 °C. Standard plug, 20,000 cycles. Legs and flush position unverified.
+  Cold end −40 °C or −30 °C. Standard plug, 20,000 cycles. Legs and flush position unverified. [Task 7b, 2026-12-06:
+  since verified from Molex's drawing, see §0.]
 - **B (fallback).** Molex 217179-0001 (+85 °C, −40 °C, LCSC, flat-bottom unverified).
 - **C (not chosen).** HYP TC020-24LB02R-C3 (+85 °C, −25 °C), the only one whose drawing I could check (flat bottom passes,
   flush computed in §2.3).

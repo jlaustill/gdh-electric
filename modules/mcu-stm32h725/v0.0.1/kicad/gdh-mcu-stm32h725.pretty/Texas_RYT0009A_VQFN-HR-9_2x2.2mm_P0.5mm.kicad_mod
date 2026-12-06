@@ -1,0 +1,227 @@
+(footprint "Texas_RYT0009A_VQFN-HR-9_2x2.2mm_P0.5mm"
+	(version 20241229)
+	(generator "build_kicad_library")
+	(layer "F.Cu")
+	(descr "TI RYT0009A VQFN-HR 9 pin, 2.0 x 2.2 mm body, built from the TPS62903-Q1 datasheet SLVSG65A land pattern (p. 50) and stencil (p. 51); pin 1 at the left column, second row")
+	(tags "VQFN-HR RYT0009A TPS62903")
+	(property "Reference" "REF**"
+		(at 0 -2.33 0)
+		(layer "F.SilkS")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Value" "Texas_RYT0009A_VQFN-HR-9_2x2.2mm_P0.5mm"
+		(at 0 2.33 0)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Datasheet" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Description" "TI RYT0009A VQFN-HR 9 pin, 2.0 x 2.2 mm body, built from the TPS62903-Q1 datasheet SLVSG65A land pattern (p. 50) and stencil (p. 51); pin 1 at the left column, second row"
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(attr smd)
+	(pad "1" smd roundrect
+		(at -0.7625 -0.25)
+		(size 0.875 0.25)
+		(layers "F.Cu" "F.Paste" "F.Mask")
+		(roundrect_rratio 0.2)
+	)
+	(pad "2" smd roundrect
+		(at -0.7625 0.25)
+		(size 0.875 0.25)
+		(layers "F.Cu" "F.Paste" "F.Mask")
+		(roundrect_rratio 0.2)
+	)
+	(pad "6" smd roundrect
+		(at 0.7625 -0.25)
+		(size 0.875 0.25)
+		(layers "F.Cu" "F.Paste" "F.Mask")
+		(roundrect_rratio 0.2)
+	)
+	(pad "5" smd roundrect
+		(at 0.7625 0.25)
+		(size 0.875 0.25)
+		(layers "F.Cu" "F.Paste" "F.Mask")
+		(roundrect_rratio 0.2)
+	)
+	(pad "8" smd roundrect
+		(at 0 -0.95)
+		(size 0.25 0.65)
+		(layers "F.Cu" "F.Paste" "F.Mask")
+		(roundrect_rratio 0.2)
+	)
+	(pad "9" smd custom
+		(at -0.5 -0.75)
+		(size 0.25 0.25)
+		(layers "F.Cu" "F.Paste" "F.Mask")
+		(options
+			(clearance outline)
+			(anchor rect)
+		)
+		(primitives
+			(gr_poly
+				(pts
+					(xy -0.7 -0.125)
+					(xy -0.125 -0.125)
+					(xy -0.125 -0.525)
+					(xy 0.125 -0.525)
+					(xy 0.125 0.125)
+					(xy -0.7 0.125)
+				)
+				(width 0)
+				(fill yes)
+			)
+		)
+	)
+	(pad "7" smd custom
+		(at 0.5 -0.75)
+		(size 0.25 0.25)
+		(layers "F.Cu" "F.Paste" "F.Mask")
+		(options
+			(clearance outline)
+			(anchor rect)
+		)
+		(primitives
+			(gr_poly
+				(pts
+					(xy 0.7 -0.125)
+					(xy 0.125 -0.125)
+					(xy 0.125 -0.525)
+					(xy -0.125 -0.525)
+					(xy -0.125 0.125)
+					(xy 0.7 0.125)
+				)
+				(width 0)
+				(fill yes)
+			)
+		)
+	)
+	(pad "3" smd custom
+		(at -0.5 0.75)
+		(size 0.25 0.25)
+		(layers "F.Cu" "F.Paste" "F.Mask")
+		(options
+			(clearance outline)
+			(anchor rect)
+		)
+		(primitives
+			(gr_poly
+				(pts
+					(xy -0.7 -0.125)
+					(xy 0.175 -0.125)
+					(xy 0.175 0.125)
+					(xy 0.125 0.125)
+					(xy 0.125 0.525)
+					(xy -0.125 0.525)
+					(xy -0.125 0.125)
+					(xy -0.7 0.125)
+				)
+				(width 0)
+				(fill yes)
+			)
+		)
+	)
+	(pad "4" smd custom
+		(at 0.5 0.75)
+		(size 0.25 0.25)
+		(layers "F.Cu" "F.Paste" "F.Mask")
+		(options
+			(clearance outline)
+			(anchor rect)
+		)
+		(primitives
+			(gr_poly
+				(pts
+					(xy 0.7 -0.125)
+					(xy -0.175 -0.125)
+					(xy -0.175 0.125)
+					(xy -0.125 0.125)
+					(xy -0.125 0.525)
+					(xy 0.125 0.525)
+					(xy 0.125 0.125)
+					(xy 0.7 0.125)
+				)
+				(width 0)
+				(fill yes)
+			)
+		)
+	)
+	(fp_rect
+		(start -1 -1.1)
+		(end 1 1.1)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.Fab")
+	)
+	(fp_circle
+		(center -0.7 -0.25)
+		(end -0.6 -0.25)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(fill yes)
+		(layer "F.Fab")
+	)
+	(fp_circle
+		(center -1.5 -0.25)
+		(end -1.4 -0.25)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(fill yes)
+		(layer "F.SilkS")
+	)
+	(fp_rect
+		(start -1.45 -1.53)
+		(end 1.45 1.53)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.CrtYd")
+	)
+	(fp_text user "${REFERENCE}"
+		(at 0 0 0)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.4 0.4)
+				(thickness 0.06)
+			)
+		)
+	)
+	(embedded_fonts no)
+)
