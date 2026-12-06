@@ -141,10 +141,26 @@ Research and alternates: `2026-12-05-mcu-crystal-research.md`. Datasheets: `data
   no further bitrate decision is needed.
 - **Sourcing:** the HSE is not on LCSC (DigiKey stocks it). It ships with the MCU through PCBWay.
 
-## 6. Open
+## 6. Power input **[user, 2026-12-05]**
 
-- VIN input range (reverse-polarity protection is agreed).
-- VIN detail: the footprint is symmetric about the rail, so the module also plugs in turned 180°,
-  which swaps VIN and GND. **Reverse-polarity protection on VIN** is silently omittable, so per the doctrine
-  it goes on the module.
-- ~~Spec amendments~~ approved by the owner 2026-12-05 and made in `spec/README.md` (Part 1 §3, Part 2 §1).
+- **VIN = 5 V nominal**, from the shared breadboard rail or a carrier. It has reverse-polarity protection and is
+  diode-ORed with USB-C VBUS into **one on-module 3.3 V regulator**, which also feeds the 3V3 header pin.
+- **Why not 3.3 V straight to the MCU:**
+  - The USB-C port needs a 5 V → 3.3 V regulator anyway.
+  - MB-102 breadboard power modules have a 3.3 V / 5 V jumper per rail. One wrong jumper would put 5 V on an MCU
+    rated 3.6 V max.
+  - With 5 V input, the same mistake in reverse (3.3 V on the rail) only browns the board out.
+- **Reverse polarity:** the footprint is symmetric about the rail, so a module plugged in turned 180° swaps VIN
+  and GND. That makes the protection silently omittable, so it goes on the module.
+- **To settle in the schematic:**
+  - At 125 °C ambient the MCU's thermal budget is about zero (selection doc §4.2), and a linear 5 → 3.3 V
+    regulator would add ~0.25 W beside it. So use a switching regulator, or place a linear one well away from
+    the MCU.
+  - Pick the ORing and reverse-polarity parts (AEC-Q100/Q200, −40…+125 °C).
+
+## 7. Open
+
+- Pin assignment: which signal goes on which hole. Outer rows get CAN, UART, SPI and SWD. Keep the ROM
+  bootloader pins reachable (crystal research doc, "Bootloader pins").
+- Power-path parts: the 3.3 V regulator, the VIN/VBUS ORing, and reverse-polarity protection (§6).
+- ~~Spec amendments~~ approved by the owner 2026-12-05 and made in `spec/README.md` (Part 1 §3, Part 2 §1, §5).
