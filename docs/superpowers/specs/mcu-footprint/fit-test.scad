@@ -27,12 +27,21 @@ hole_diameter    = 1.4;
 // Power-rail pins (male, down into the shared rail).
 // The rail's two rows sit at x = ±0.05" (±1.27 mm).
 rail_pins_per_net = 3;            // VIN row and GND row; must fit inside one 5-hole rail group
-// Some boards (Fritzing's MB-102 model) line the rail holes up with the
-// terminal columns; others (the owner's board) shift them half a pitch along
-// the rail. One groove per net covers both positions, so one print tests
-// either kind; the header's plastic spacer keeps the pins at pitch.
-rail_slot_travel  = pitch / 2;
-rail_pins_first_y = -board_length / 2 + 2 * pitch;  // near the end opposite the USB-C
+// Breadboards differ in where the rail holes sit along the rail. Some
+// (Fritzing's MB-102 model) line them up with the terminal columns; others
+// (the owner's board) shift them half a pitch. So the module has a rail
+// group at BOTH ends, one of each kind, wired together. Only the end that
+// matches the breadboard gets pins: pins on the other end would land on
+// plastic 1.27 mm from a hole and stop the module seating.
+//   -y end: in line with the signal rows (same y as signal rows 1-3)
+//   +y end: half a pitch off the signal rows (the USB-C end)
+function in_line_rail_y(index)    = signal_y(index);
+function half_pitch_rail_y(index) = signal_y(pins_per_row - 1) - pitch / 2 - index * pitch;
+
+// The USB-C moves off center, clear of the +y rail group. Its centre sits
+// over the covered near terminal strip (0.35"-0.75" from the rail centre),
+// which the module blocks anyway, so nothing usable is lost.
+usb_c_center_x   = 5.5 * pitch;   // 13.97 mm
 
 // Top-side outlines, raised so the layout can be seen and felt.
 outline_height   = 0.4;
@@ -48,13 +57,6 @@ function signal_y(index) = (index - (pins_per_row - 1) / 2) * pitch;
 
 module hole_at(x, y) {
     translate([x, y, -1]) cylinder(d = hole_diameter, h = board_thickness + 2);
-}
-
-module rail_groove_at(x, first_y) {
-    hull() {
-        hole_at(x, first_y);
-        hole_at(x, first_y + (rail_pins_per_net - 1) * pitch + rail_slot_travel);
-    }
 }
 
 module outline_rectangle(width, height) {
@@ -74,8 +76,10 @@ module plate() {
             hole_at(side * inner_row_x, signal_y(index));
         }
 
-        for (side = [-1, 1])
-            rail_groove_at(side * pitch / 2, rail_pins_first_y);
+        for (index = [0 : rail_pins_per_net - 1], side = [-1, 1]) {
+            hole_at(side * pitch / 2, in_line_rail_y(index));
+            hole_at(side * pitch / 2, half_pitch_rail_y(index));
+        }
     }
 }
 
@@ -85,19 +89,23 @@ module top_markings() {
         // Pin 1 dot for the MCU, top-left corner inside the outline.
         translate([-mcu_size / 2 + 2.5, mcu_size / 2 - 2.5]) circle(d = 1.5);
 
-        // USB-C receptacle at the +y end, flush with the board edge.
-        translate([0, board_length / 2 - usb_c_depth / 2])
+        // USB-C receptacle at the +y end, flush with the board edge, off center.
+        translate([usb_c_center_x, board_length / 2 - usb_c_depth / 2])
             outline_rectangle(usb_c_width, usb_c_depth);
 
-        // RESET and BOOT0 buttons beside the USB-C.
-        for (side = [-1, 1])
-            translate([side * 12, board_length / 2 - 6]) outline_rectangle(button_size, button_size);
+        // RESET and BOOT0 buttons on the other side, between the MCU and the rail group.
+        for (x = [-8.5, -16.5])
+            translate([x, 20]) outline_rectangle(button_size, button_size);
 
-        // VIN / GND labels next to the rail pins.
-        translate([-6.5, rail_pins_first_y + pitch])
-            text("VIN", size = 2, halign = "center", valign = "center");
-        translate([6.5, rail_pins_first_y + pitch])
-            text("GND", size = 2, halign = "center", valign = "center");
+        // VIN / GND labels beside each rail group, and which breadboard style each end suits.
+        for (label_y = [in_line_rail_y(1), half_pitch_rail_y(1)]) {
+            translate([-5.5, label_y]) text("VIN", size = 2, halign = "center", valign = "center");
+            translate([ 5.5, label_y]) text("GND", size = 2, halign = "center", valign = "center");
+        }
+        translate([0, in_line_rail_y(2) + 3.5])
+            text("in line", size = 1.8, halign = "center", valign = "center");
+        translate([0, half_pitch_rail_y(2) - 3.5])
+            text("half pitch", size = 1.8, halign = "center", valign = "center");
 
         translate([0, -16])
             text("GDH H725 fit test", size = 2.2, halign = "center", valign = "center");

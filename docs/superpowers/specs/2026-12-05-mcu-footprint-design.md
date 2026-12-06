@@ -42,18 +42,23 @@ Measured from the center of the shared rail, which is the module center:
 | VIN / GND pins | ±0.05" (1.27 mm) | the rail's two rows |
 | Inner rows (female, up) | ±0.95" (24.13 mm) | over the channel: no hole, by design |
 | Outer rows (male, down) | ±1.05" (26.67 mm) | the first column past the channel: E on one board, F on the other. Leaves 4 free holes per position. **[user]** prefers this to landing in the near strip with 1 free hole |
-| Board edge **[proposed]** | ±1.10" (27.94 mm): 2.2" (55.88 mm) wide | 55 mm would clip the outer pads (edge 27.50 mm, pad edge 27.52 mm) |
+| Board edge **[user]** | ±1.10" (27.94 mm): 2.2" (55.88 mm) wide | 55 mm would clip the outer pads (edge 27.50 mm, pad edge 27.52 mm) |
 
 **Rail-hole phase along the length varies between boards.** Fritzing's model puts the rail holes in line with
-the terminal columns. The owner's board shifts them half a pitch (1.27 mm). The footprint must commit to one;
-the fit test (§4) tests both.
+the terminal columns. The owner's board shifts them half a pitch (1.27 mm). **The module therefore has a VIN/GND
+rail group at both ends [user]:**
+- **"in line" end** (opposite the USB-C): rail holes at the same positions along the length as signal rows 1–3.
+- **"half pitch" end** (the USB-C end): rail holes shifted half a pitch from the signal rows.
+
+The two groups are wired together. **Only the end that matches the breadboard gets pins.** Pins on the other
+end would land on plastic 1.27 mm from a hole and stop the module seating. A carrier can solder to either end,
+or both. The silkscreen must name each end ("in line" / "half pitch") so the builder knows which to populate.
 
 **Assumes exactly one rail strip between the two terminal areas.** If both boards keep their rail strips, the
 four rail rows put one side's outer row in the near strip and its inner row over live holes.
 
-**Not yet verified:** the second breadboard. With one rail strip shared between two boards, the second board's
-column F must also sit 0.75" from the rail center. That depends on how the detachable rail strip mates with a
-board that has had its own strip removed. The fit test checks it.
+**Verified by the first print (2026-12-05) [user]:** "Everything lines up exactly as I expected", on two
+breadboards sharing one rail strip.
 
 ## 3. Pin-out rules **[user]**
 
@@ -67,7 +72,7 @@ board that has had its own strip removed. The fit test checks it.
 - **Outer rows carry the signals people use most:** CAN, UART, SPI and SWD. The breadboard reaches the outer
   rows directly; inner-row pins need a jumper.
 
-### Count **[proposed]**
+### Count: 28 per row **[user]**
 
 | | Count |
 |---|---|
@@ -89,15 +94,18 @@ pins, the VCAPs, VDDLDO, and the USB supply pins.
 At 28 per row (112 holes), 12 holes remain for GND, about one every 9 pins. At 26 per row, only 4 remain.
 VIN and GND from the rail are separate holes, outside these rows.
 
-**Placement constraint.** The rail pins sit at the module's center line, which is also where the 22 mm LQFP144
-wants to sit. So the rail pins go at one end, clear of the MCU: 3 VIN + 3 GND, inside one 5-hole rail group.
-The USB-C and the buttons go at the other end.
+**Placement [user].** The rail pins sit on the module's center line, which is also where the 22 mm LQFP144
+wants to sit. So the rail groups go at the two ends, clear of the MCU: 3 VIN + 3 GND each, inside one 5-hole rail
+group. The **USB-C is off center** at the half-pitch end, centered 0.55" (13.97 mm) from the center line. That
+puts it over the near terminal strip, which the module covers anyway, and clear of the rail group. The RESET and
+BOOT0 buttons sit on the other side of the center line, between the MCU and that end's rail group.
 
 ## 4. Fit test
 
 `mcu-footprint/fit-test.scad` (parametric OpenSCAD) → `mcu-footprint/fit-test.stl`. It is a 1.6 mm plate with
-every hole at its §2 position, 28 per row. The VIN/GND grooves accept the rail in either phase. Raised
-outlines show the MCU, the USB-C and the buttons.
+every hole at its §2 position, 28 per row, plus both rail groups. Raised outlines show the MCU, the USB-C and
+the buttons. Print 1 used one rail group with grooves that took either phase. It confirmed the rows and the
+width. Print 2 has exact rail holes at both ends.
 
 Print it flat, raised outlines up. If the pins will not go in, raise `hole_diameter` (default 1.4 mm); if they
 fall out, lower it.
@@ -109,15 +117,13 @@ How to test:
 3. Plug it into two breadboards sharing one rail strip, then check:
 
 - The outer pins enter the first column past the channel on **both** boards.
-- Which way the rail pins sit in the grooves: in line with the terminal columns, or shifted half a pitch.
-- Whether 3 rail pins per net fit inside one rail group.
+- Pins in the matching rail group (only that one) seat in the rail; 3 per net fit inside one rail group.
 - Whether the edge margins look right.
 
 ## 5. Open
 
-- Confirm the 2.2" width and 28 pins per row (the fit test).
 - Confirm the LSE crystal stays on the module.
-- Commit to one rail-pin phase after the fit test.
+- Reprint (print 2) to check both rail ends and the USB-C position.
 - The VIN input range. The footprint is symmetric about the rail, so the module also plugs in turned 180°,
   which swaps VIN and GND. **Reverse-polarity protection on VIN** is silently omittable, so per the doctrine
   it goes on the module.
