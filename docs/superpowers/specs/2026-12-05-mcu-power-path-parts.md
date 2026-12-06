@@ -1,0 +1,749 @@
+# mcu-stm32h725 — power path parts (Task 2, revised after review, 2026-12-05)
+
+Companion to:
+- `2026-12-05-mcu-footprint-design.md` (§3 GND holes and SWD, §6 power input);
+- `2026-12-05-mcu-circuit-blocks.md` (B16, §5 budget);
+- `2026-12-05-mcu-usb-c-parts.md` (§5 VBUS);
+- the plan `docs/superpowers/plans/2026-12-05-mcu-component-selection.md` (Task 2).
+
+**Nothing here is chosen.** Every pick is **[proposed]** until the owner agrees.
+
+Provenance tags:
+- **[datasheet]** = read from a maker PDF (page counts PDF pages; table named where there is one).
+- **[listing]** = a distributor or LCSC page.
+- **[snippet]** = a web-search summary I did not open.
+- **[analysis]** = my own arithmetic or reasoning.
+- **[bench]** = cannot be shown from datasheets, needs a test.
+- **[review]** = found by the Task 2 reviewer and checked by me.
+
+Proposed parts' datasheets are in `modules/mcu-stm32h725/v0.0.1/datasheets/`. The others and their text extracts
+are in the session scratchpad (`power/`, `review2/dl/`).
+
+## 0. What needs an owner decision
+
+**Lead item: at Ta 125 °C, worst-case MCU silicon cannot always hold Tj ≤ 140 °C, at any clock (§3.7).**
+- **The floor.** DS13311's worst-case SMPS current at Tj 140 °C has a floor that no clock setting removes:
+  - **67 mA** running at VOS3, 25–60 MHz, all peripherals off (Table 24, p. 128). At VDD 3.3–3.4 V that is
+    **0.22–0.23 W**, which raises Tj by 9.9–10.2 °C at θJA 44.8 °C/W (Table 139, p. 275).
+  - **50 mA** in Stop with every domain in DStop, SVOS5 (Table 30, p. 132): **0.17 W**, +7.4–7.6 °C.
+  - Only the DStandby modes are lower (9.8 mA or less, Table 30). In those modes the CPU domain is off, so they are
+    not running modes.
+- **The consequence.** The MCU has 15 °C of headroom (140 − 125). So a board raised by more than about **5 °C** by
+  the power path leaves worst-case silicon above Tj 140 °C even at 25 MHz. For VOS3 at 170 MHz with all
+  peripherals on (93 mA, 0.31 W), the limit is about **1.3 °C**. The power path's own board rise is:
+  - **1.4–5.6 °C** at the 0.77 A policy point (3V3 hole at 500 mA);
+  - **2.9–11.4 °C** at 1.2 A.
+  The range runs from the h = 20 W/m²K two-sided case to the h = 10 W/m²K one-sided case.
+- **How big the shortfall is.** With worst-case silicon at the 25 MHz floor and the pessimistic coupling, the
+  highest ambient that holds Tj 140 °C is:
+  - **124.3 °C** at 0.77 A;
+  - 118.5 °C at 1.2 A;
+  - 120.6 °C at 0.77 A for 170 MHz with all peripherals on.
+  The shortfall is a few degrees of ambient, not a broken design. The SMPS maxima are extrapolated (Table 24
+  note 3), and typical silicon draws far less.
+- **Levers, with numbers (§3.7):**
+  1. **Derate the 3V3 hole at high ambient.** Under the pessimistic coupling at Ta 125 °C, the hole may carry at
+     most:
+     - 0.44 A for the 25 MHz floor;
+     - 0.355 A for VOS3 170 MHz with peripherals off.
+  2. **Thermal design.** Using θJB 24.4 °C/W (Table 139), the board-to-air resistance of a uniform board must be
+     ≤ (15 − P_MCU × 24.4) / (P_MCU + P_path). At the floor that is **≤ 21 °C/W at 0.77 A** and **≤ 14 °C/W at
+     1.2 A**. The estimate for this board alone is 6.3–25.2 °C/W. Heat leaving through the plated holes into the
+     carrier or breadboard is what closes the gap. The oven soak measures it.
+  3. **Regulator efficiency and placement.** Typical rather than maximum RDS(on) saves about 0.024 W at 0.77 A. Even
+     a 95 % path would only cut the pessimistic rise from 5.6 to about 3.4 °C. Placement (§3.7 constraints 1–3)
+     keeps the local rise at the MCU below the board average, by an amount not yet quantified.
+  4. **Accept a lower guaranteed ambient for worst-case silicon:** 124 °C at 0.77 A, or 120 °C with 170 MHz and
+     all peripherals on.
+- **[proposed]:**
+  - Specify the 3V3 hole as **500 mA up to Ta 120 °C, falling linearly to 350 mA at Ta 125 °C**. This assumes
+    worst-case silicon at VOS3 170 MHz, VDD 3.3 V and the pessimistic coupling. At 120 °C it covers all
+    peripherals on (0.31 W); at 125 °C it covers peripherals off (0.244 W). I/O drive power (Table 139 note,
+    P_I/O) comes on top.
+  - Make lever 2's ≤ 21 °C/W a pass criterion of the oven soak (bench item 4).
+  - Keep the closed-loop DTS policy for typical silicon.
+- **Correction to flag for the selection doc** (§4.2; not edited here): its "~170 MHz at best" assumed no other
+  heat source on the board. With the 3V3 hole loaded, that holds only with the derating above.
+
+1. **Module turned 180° (Focus 3): FAIL as currently drawn (§2.5).**
+   - The module's ICs survive −5.5 V on VIN only when the module is the only ground connection.
+   - Any second ground path shorts the rail supply through the module's ground copper. Examples: a USB host, a
+     breadboard supply powered from the same PC, an ST-Link on SWD, or a jumper from any of the 12 signal-row GND
+     holes.
+   - Options, each with trade-offs (§2.5):
+     - (a) rely on the rail supply's current limit;
+     - (b) **[proposed]** two parallel low-side reverse-blocking MOSFETs in the rail-GND leg (DMN3404LQ-7). They
+       add ≤ 37 mV of ground offset at 1.2 A out.
+       - **Cost (USB-only power):** while nothing drives the + rail row, the FETs are off. The rail GND row is then
+         **not a return path at all**.
+       - A peripheral fed from the 3V3 hole and grounded on that row floats up until its return current finds
+         a path through I/O protection diodes into MCU pins, which DS13311 limits to −5/+0 mA per pin and ±25 mA in
+         total (Table 11, p. 115).
+       - The row works as a return again once the + row carries about 3 V or more, for example with the 3V3 hole
+         jumpered to it.
+       - No gate drive or purpose-built part was found that removes this cost safely (§2.5). So the owner chooses
+         between two paths:
+         - accept it and document it on the silkscreen and in the README ("USB-only: ground peripherals at the
+           GND holes, not the rail");
+         - or take option (a);
+     - (c) a footprint key. The symmetric geometry allows none on a breadboard.
+2. **Regulator: TI TPS62903-Q1 [proposed], with TPS62902-Q1 as a drop-in on the same footprint.**
+   - Both are leadless (VQFN-HR 2.2 × 2.0 mm, wettable flanks).
+   - **Why leadless (corrected): Focus 4, not heat** (§3.3).
+     - The leaded Grade 1 parts found either turn their low-side FET on above the set point, so they sink from a
+       supply driving the 3V3 hole (AP64350Q at +5 %, AP63203Q at +10 %);
+     - or they need ≥ 4.5 V in (TPS54340-Q1);
+     - or they guarantee specifications only to Tj 125–135 °C.
+   - **Trade for the owner.**
+     - **AP64350Q** (SO-8EP, leaded, 40 V input) holds about 1.4 A at Ta 125 °C on its own curve. It would also
+       survive a 24 V VBUS fault without an OVP switch. It fails Focus 4 unless the 3V3 hole is declared "never
+       back-drive".
+     - **TPS62903-Q1** passes Focus 4 cleanly but is leadless and rated 19.5 V.
+   - **Sourcing as seen 2026-12-05:**
+     - TPS62902: 0 at LCSC, 0 at DigiKey (restock 08-Jul-2027).
+     - TPS62903: 2,808 at LCSC at $12.25 each in ones (about 5.5× DigiKey's $2.24); 0 at DigiKey (restock
+       07-Jan-2027).
+3. **ORing: keep both TI LM74700-Q1 ideal-diode controllers [proposed]**, each with an N-MOSFET.
+   - Task 3's TPS25940A-Q1 cannot replace the VBUS-side one. It lets about 0.9–3 A flow backwards before its
+     −55…−77 mV reverse trip (§2.6).
+   - The VBUS stack is in series: **connector → TPS25940A-Q1 (OVP) → VBUS TVS → LM74700-Q1 + MOSFET → ORed node.**
+4. **MOSFET [proposed]: Diodes DMN3404LQ-7** (AEC-Q101, LCSC C461021, 2,735 in stock) for all four positions: two
+   in the ORing and **two in parallel on the low side**. With one low-side FET and the original 10 k gate resistor,
+   the stacked corner reaches ≈ 151 °C, over its 150 °C rating (§2.4).
+   - Vishay SQ2318CES-T1_GE3 is the alternate. It is rated 175 °C, but it is not on LCSC, and at the low side's
+     ≈ 4.3 V gate drive its RDS(on) comes only from a typical curve (§2.4).
+5. **VIN TVS: ST SM6T6V8CAY (bidirectional), across the VIN and rail-GND pins [proposed].**
+   - LCSC C1854502 showed **0 in stock**.
+   - The stand-off is an owner question (§4).
+6. **Thermal layout constraints.** At 1.2 A the power path makes ≈ 0.45 W (USB-powered, the worse case). That can
+   lift the board 2.9–11.4 °C and cut the MCU's allowance from 0.33 W to about 0.08–0.27 W (§3.7). Below the
+   0.22 W floor, worst-case silicon cannot hold Tj 140 °C at any clock: see the lead item.
+7. **USB-only power cannot be limited to 500 mA by anything here** (§6, item 5).
+8. **Bench items** (§7).
+9. **Corrections for Task 3** (§2.6):
+   - Its §5.4 sentence "Task 2 may use that [TPS25940 reverse blocking], or its own ORing" must become "keep the
+     ideal diode".
+   - Under the junction-temperature rule (§1.1), TPS25940A-Q1 is *conditional*: its EC tables stop at Tj 125 °C, and
+     it runs at about 127–128 °C [review].
+
+## 1. Requirements used
+
+| Item | Value | Source |
+|---|---|---|
+| Regulator output | **≥ 1.2 A continuous, rated at Ta 125 °C** (worst totals ≈ 0.88–0.92 A plus margin) | Controller update after the Task 1 review (supersedes the blocks doc's 1.5 A) |
+| Output window | 3.0–3.6 V at all loads | blocks doc B16; DS13311 Table 13 |
+| Inputs | VIN 5 V nominal from the rail; USB-C VBUS 5 V; diode-ORed into one regulator | footprint doc §6 [user] |
+| Reverse polarity | Module turned 180° (VIN and rail GND swapped) survives indefinitely, **including when the module has other ground connections** | footprint doc §6 [user]; Review Focus 3 |
+| Reverse current | none from VIN into VBUS (laptop) or from VBUS into the rail | Review Focus 2 |
+| Output driven | another supply holds the 3V3 hole at up to 3.6 V | Review Focus 4 |
+| Tolerance Task 3 requires of Task 2's input parts | must tolerate **≥ 6.5 V DC and ≥ 11.1 V transient** (125 °C figures) behind the OVP switch; with a TVS only, 15.2 V at 275 A 8/20 µs at 125 °C [analysis: 14.4 V × (1 + 5.7×10⁻⁴ × 100), SM6TY Table 2, p. 3] | USB-C doc §5.3–5.4 |
+| Temperature | Ta −40…+125 °C; AEC-Q100 Grade 1/0 on the orderable code; junction rule in §1.1 | global constraints |
+
+### 1.1 Junction-temperature rule (applied to every part)
+
+At Ta 125 °C, plus the local board rise (§3.7), compute Tj from the part's own dissipation. Then classify:
+
+- **Pass:** Tj stays inside the range over which the datasheet's **electrical characteristics are guaranteed**.
+- **Conditional:** Tj is above that range but inside the recommended or absolute operating junction limit. The part
+  works, but its specifications are not guaranteed and its lifetime is derated where the datasheet says so.
+- **Fail:** Tj is above the recommended operating limit, or above the absolute maximum.
+
+For discretes (MOSFET, TVS), which give 25 °C specifications plus curves, the limit is the rated Tj maximum, with
+margin.
+
+| Part | EC range / recommended Tj | Tj at Ta 125 °C | Class |
+|---|---|---|---|
+| TPS62903-Q1 / TPS62902-Q1 | EC to 165 °C (p. 6, p. 20) / 165 °C (p. 5) | 146–153 °C at 1.2 A (§3.3), + board rise | **Pass** |
+| LM74700-Q1 | EC to 125 °C (p. 6) / 150 °C, lifetime derated above 125 °C (p. 5) | 125.1 °C self-heating (0.7 mW × 189.8 °C/W); ≈ 128–137 °C with the local board rise | **Conditional.** It carries no load current; the parameters that matter (reverse threshold, POR) are guaranteed only to 125 °C |
+| DMN3404LQ-7 | Tj max 150 °C (p. 2) | Stacked corner: VIN 4.4 V, 1.2 A out, top board rise 11.4–11.8 °C, minimum pad. ORing ≈ 145 °C; low side, two in parallel, ≈ 140 °C (§2.4) | **Pass.** Margin ≈ 5 °C (ORing) and ≈ 10 °C (low side), using the board-average rise; the power group runs above average. A drain pour on the ORed node takes the ORing FET to ≈ 141 °C. Check in the oven soak. *A single low-side FET with the 10 k gate resistor reached ≈ 151 °C, a fail [review]* |
+| SM6T6V8CAY | Tj op 150 °C (p. 2) | leakage only | **Pass** |
+| TPS25940A-Q1 (Task 3) | EC to 125 °C (p. 6–7) | ≈ 127–128 °C [review] | **Conditional** (for Task 3) |
+| LMR33620-Q1 | EC to 125 °C (p. 6) | > 140 °C | Conditional; 0 A guaranteed |
+| LM74202-Q1 | recommended Tj ≤ 125 °C (p. 4) | ≈ 135 °C | **Fail** |
+| A6986 | EC to 135 °C (p. 13), operation to 150 °C | > 140 °C at 1.2 A | Conditional |
+| AP64350Q | EC Tj −40…+150 °C (p. 6) | within, by its derating curve (p. 13) | Pass thermally; fails Focus 4 |
+
+## 2. ORing and reverse polarity
+
+### 2.1 Candidates, ranked
+
+| Rank | Part | What it is | Input / absolute maximum | Reverse polarity | Qualification and temperature | Package | Verdict |
+|---|---|---|---|---|---|---|---|
+| **1** | **TI LM74700-Q1 ×2** (LM74700QDBVRQ1) **+ N-MOSFET ×2** | Ideal-diode controller, purpose-built for ORing (§10.2, p. 22) | ANODE 3.2–65 V (3.9 V start-up, p. 1); operating min **4 V** in the table (p. 6); ANODE abs. max ±65 V; CATHODE−ANODE −5…+75 V (p. 5) | **−65 V** (p. 1, p. 5) | **AEC-Q100 Grade 1, −40…+125 °C ambient** (p. 1); EC to Tj 125 °C (p. 6); recommended Tj to 150 °C (p. 5) | SOT-23-6, leaded | **[proposed].** Conditional under §1.1. LCSC **C2941042, 1,836 in stock**, seen 2026-12-05 |
+| 2 | TI LM74700D-Q1 | Same controller | same (p. 1) | −65 V | Grade 1 (p. 1) | **SOIC-8**, easiest to rework | Same silicon in a larger leaded package. Stock not checked |
+| 3 | TI LM74703-Q1 / LM74704-Q1 | Same core, adds a FETGOOD output | 3.2–65 V (p. 1) | −65 V (p. 1) | Grade 1 (p. 1) | SOT-23-8 | Not needed: nothing reads FETGOOD. Not examined further |
+| 4 | TI LM74202-Q1 ×2 | Integrated ideal diode: back-to-back FETs, OVP, current limit | **4.2–40 V operating** (p. 5), POR 3.89–4.14 V (p. 5); abs. max ±42 V (p. 4) | −40 V (p. 1) | Grade 1 (p. 1), **recommended Tj max 125 °C** (p. 4) | HTSSOP-16, leaded | **Fails §1.1.** RON up to 265 mΩ at 125 °C (p. 6) gives 0.25 W at 0.97 A, +9.6 °C at 38.6 °C/W (p. 4) [analysis]. The 4.2 V minimum is also tight against a sagging VBUS |
+| — | TI LM74701-Q1 | Same family, integrated VDS clamp | 3.2–65 V | −33 V | Grade 1 (p. 1) | SOT-23-8 | Its extra feature (no input TVS for ISO7637) does not apply here. Not examined |
+
+Near-misses and rejects:
+
+| Part | Why not |
+|---|---|
+| TI **TPS2116** (old design) | No automotive version: `ti.com/lit/ds/symlink/tps2116-q1.pdf` returned an HTML 404 page. **TA −40…+105 °C** (p. 4). VIN abs. max **6 V** (p. 4), below the TVS breakdown of 6.45 V min. No negative-input rating (−0.3 V, p. 4). |
+| TI **LM66100-Q1** | Grade 1 (p. 1), −6 V reverse standoff, purpose-built for ORing. **VIN abs. max 6 V** (p. 4), below the 6.45 V minimum breakdown of either SM6T6V8 TVS. Fails on both inputs. In comparator mode, reverse current can reach 0.5–1 A before it blocks (IRCB, p. 5). |
+| TI TPS2121 / TPS2117 / LM66200 | No -Q1 datasheet: each `…-q1.pdf` URL returned a 404. |
+| TI LM73100 | Catalog grade only (2.7–23 V, −15 V) [snippet]; `lm73100-q1.pdf` returned a 404. |
+| TI TPS25940A-Q1 as the VBUS ORing element | Reverse trip −55…−77 mV with RON 26–64 mΩ: a DC back-feed of up to about 0.9–3 A (§2.6). |
+| Two Schottky diodes | Not purpose-built. About 0.4–0.5 W in the conducting diode at 1 A. mA-range leakage at 125 °C [general knowledge] is a reverse current into the other source. |
+| P-MOSFET reverse polarity + a 5.5 V mux | Discrete construction; the mux candidates all have a 6 V maximum. |
+
+### 2.2 How the proposed ORing works
+
+- Each input has its own LM74700-Q1 and N-MOSFET.
+- The MOSFET's source is on the input (ANODE) and its drain on the shared node (CATHODE), so its body diode points
+  toward the node.
+- The controller drives the gate from its charge pump to hold the drop near 20 mV (V(AK REG) 13–29 mV, p. 6).
+- When the node rises above an input, the controller pulls the gate down within 0.45 µs typical, 0.75 µs maximum
+  (p. 7). The reverse-biased body diode then blocks.
+- The higher input feeds the node. EN is tied to ANODE.
+
+Series stacks:
+- **VIN pins → SM6T6V8CAY (across VIN and rail GND) → LM74700-Q1 + MOSFET → ORed node.** The rail-GND pins reach
+  module ground through the low-side MOSFET (§2.5, option b).
+- **USB-C VBUS → TPS25940A-Q1 (Task 3 OVP) → SM6T6V8AY (Task 3) → LM74700-Q1 + MOSFET → ORed node.**
+- **ORed node → TPS62903-Q1 → 3.3 V rail.**
+
+### 2.3 Verification of the top pick (LM74700-Q1 + DMN3404LQ-7)
+
+Load current in each ORing MOSFET: 0.97 A at 1.2 A out (1.2 A × 3.3 V / 93 % / 4.4 V) [analysis].
+
+| Check | Result | Citation |
+|---|---|---|
+| AEC-Q100 / Q101 on the exact code | **Pass.** LM74700QDBVRQ1 is a -Q1 orderable, Grade 1 −40…+125 °C ambient. DMN3404LQ-7 is listed as "Automotive" in the ordering table, and the datasheet states AEC-Q101 for that code | LM74700-Q1 p. 1; DMN3404L p. 1 |
+| Dissipation and Tj at Ta 125 °C | Controller: 130 µA × 5 V ≈ 0.7 mW (IQ max, p. 6), +0.12 °C. MOSFET: 0.97² A² × 28 mΩ (max at VGS 10 V, 25 °C, p. 3) × 1.75 (Fig. 5 normalised RDS(on) at 150 °C, p. 4) = **0.046 W**, +8 °C at 173 °C/W (minimum pad, p. 2), Tj ≈ 133 °C before board rise, **≈ 145 °C** at the top board rise (11.4–11.8 °C). It is ≈ 141 °C at 90 °C/W with a 1 in² drain pour on the ORed node (p. 2 note 7) | [analysis]; §1.1 |
+| Reverse polarity, module the only ground (Focus 3, part 1) | **ICs pass.** Details below this table | LM74700-Q1 p. 5, 7, 14 |
+| Reverse polarity, any second ground path (Focus 3, part 2) | **FAIL as drawn**; options in §2.5 | §2.5 |
+| No reverse current either way (Focus 2) | **Pass.** Details below this table | as cited |
+| Output driven to 3.6 V (Focus 4) | A driven 3V3 that back-feeds the node through the regulator (§3.4) is blocked here: the node is above both ANODEs, so both controllers are in reverse-blocking mode | [analysis] |
+| VBUS node limits | **Pass** with margin: 65 V controller, 30 V MOSFET (DMN3404LQ, p. 1) or 40 V (SQ2318CES), against 11.1 V (OVP case) or 15.2 V (TVS-only). The ORing alone also survives a sustained 24 V; the regulator does not (§3.5) | p. 5 |
+| Start-up and low input | Details below this table | LM74700-Q1 p. 6, 13 |
+
+**Focus 3 details (module the only ground).**
+- LM74700-Q1:
+  - ANODE abs. max −65 V, recommended −60 V (p. 5).
+  - With USB at +5 V, CATHODE−ANODE = 10.5 V. That is inside −5…+75 V (abs., p. 5) and ANODE−CATHODE ≥ −70 V
+    (recommended, p. 5).
+  - EN tied to ANODE meets the rule "EN to GND, V(ANODE) ≤ 0 V: V(ANODE) … 65 + V(ANODE)" (p. 5).
+  - GATE is held at ANODE in reverse-protection mode (Figure 9-2, p. 14) [review].
+  - CATHODE sink current ≤ 2.06 µA (p. 7).
+- MOSFET:
+  - VDS = 10.5 V against its 30 V rating; the body diode is reverse-biased.
+  - IDSS ≤ 1 µA at 30 V, 25 °C (DMN3404L p. 3). **No hot IDSS is given.** SQ2318CES gives ≤ 50 µA at 40 V, 125 °C
+    (p. 2).
+
+**Focus 2 details (reverse current).**
+- The gate is pulled off when V(AK) < −11 mV (−17…−2 mV, p. 6), within 0.75 µs (p. 7).
+- The datasheet states "zero DC reverse current flow" (p. 1).
+- What remains flowing back into the blocked source:
+  - MOSFET leakage (above). **DMN3404LQ-7 gives IDSS only at 25 °C (≤ 1 µA, p. 3), so its hot leakage is
+    unbounded by its datasheet.** SQ2318CES's ≤ 50 µA at 125 °C (p. 2) is indicative only, since it is a
+    different die. Hot leakage into the blocked input is a bench measurement (bench item 3);
+  - CATHODE current ≤ 2.2 µA (p. 7).
+- Each controller draws its 80–130 µA quiescent current from its own input (p. 6). That is a load, not a back-feed.
+
+**Start-up and low input.**
+- Operation is guaranteed from ANODE = 4 V (p. 6). Start-up needs ANODE ≥ 3.9 V max (POR rising, p. 6). Running
+  continues down to the falling POR, 2.2–3.1 V (p. 6).
+- The gate also waits for the charge-pump UVLO (p. 13). Until then, load current flows in the body diode: about
+  0.75 V × 0.97 A = 0.73 W, +126 °C at 173 °C/W (DMN3404L VSD p. 3) [analysis]. That cannot be sustained.
+- **Mitigation:** the regulator's EN divider (§3.2) keeps the load off until the node is about 4 V. Bench item 3
+  checks the remaining window.
+
+### 2.4 MOSFET requirements and the [proposed] part
+
+**Requirements:**
+- N-channel, AEC-Q101.
+- VDS ≥ 20 V: it sees ≥ 10.5 V in reversal, plus surge margin.
+- **VGS rating ≥ 15 V.** In the ORing the gate rises up to about 14 V above the source. LM74700-Q1 recommends an
+  "external MOSFET max VGS rating ≥ 15 V" (p. 5); its charge pump turns off at 11.6–13.9 V (p. 7). In the low-side
+  position the gate sees the VIN TVS clamp, up to about 15 V.
+- RDS(on) ≤ 30 mΩ at VGS 10 V and ≤ 45 mΩ at VGS 4.5 V, at 25 °C. The 4.5 V figure matters for the low side,
+  which is driven from VIN.
+- Tj max ≥ 150 °C.
+- Leaded.
+
+| | **Diodes DMN3404LQ-7 [proposed]** | Vishay SQ2318CES-T1_GE3 (alternate) |
+|---|---|---|
+| Qualification | AEC-Q101, "Automotive" code (p. 1) | AEC-Q101 (p. 1) |
+| VDS / VGS | 30 V / ±20 V (p. 1–2) | 40 V / ±20 V (p. 1) |
+| RDS(on) max, 25 °C | 28 mΩ at 10 V; 42 mΩ at 4.5 V (p. 3) | 31 mΩ at 10 V; 36 mΩ at 4.5 V; 63 mΩ at 10 V and 175 °C (p. 1–2) |
+| Hot RDS(on) | ×1.75 at 150 °C (normalised, Fig. 5, p. 4) | 63 mΩ max at 175 °C (p. 2) |
+| Tj max / θJA | 150 °C / 173 °C/W minimum pad, 90 °C/W with 1 in² copper (p. 2) | 175 °C / 166 °C/W **on a 1" square FR4 board** (p. 1, note b); no minimum-pad figure; junction-to-foot (drain) 50 °C/W |
+| VGS(th) | 1.0–2.0 V (p. 3) | 1.5–2.5 V (p. 2); RDS(on) specified only at VGS ≥ 4.5 V |
+| IDSS | ≤ 1 µA at 30 V, **25 °C only** (p. 3) | ≤ 50 µA at 40 V, 125 °C (p. 2) |
+| Body diode VSD | 0.75 V typ, 1.0 V max at 1 A (p. 3) | — |
+| Stock 2026-12-05 | **LCSC C461021: 2,735** (as seen) | LCSC not found; DigiKey 232 |
+
+DMN3404LQ-7 is proposed because it is stocked at LCSC.
+- Its weaker points are the 150 °C Tj limit and the missing hot leakage figure.
+- The SQ2318CES footprint is the same SOT-23 pinout family. Confirm G/S/D order in the schematic.
+- The SQ2318CES datasheet PDF has a damaged cross-reference table. A second download was byte-identical, so the
+  defect is in Vishay's file.
+
+**Low-side position (option b): corrected after re-review [analysis].**
+- **The gate voltage.** The first network (10 k from VIN, 100 k gate–source) gave VGS = 0.909 × VIN, which is
+  ≈ 4.0 V at VIN 4.4 V. The corrected network is **1 kΩ series and 100 kΩ gate–source**. It gives
+  VGS = 0.99 × (VIN − offset) ≈ **4.3 V** at VIN 4.4 V. The 1 k still limits gate current during a VIN surge,
+  since the TVS clamps VIN to ≤ 15.2 V, against VGS ±20 V.
+- **RDS(on) at 4.3 V, hot, maximum.**
+  - Fig. 6 (p. 4) gives typical values at 150 °C: about 69 mΩ at VGS 4 V and about 54 mΩ at 4.5 V.
+  - Interpolating linearly at 4.3 V gives ≈ 60 mΩ typical.
+  - Scaling to a maximum by 42/33 (the maximum and typical at 4.5 V, 25 °C, p. 3) gives **≈ 77 mΩ**.
+  - The linear interpolation and the typical-to-maximum scaling are both estimates.
+- **Stacked corner** (VIN 4.4 V; 0.97 A in at 1.2 A out; Ta 125 °C; top board rise 11.8 °C, conservative, since the revised path totals give 10.8–11.4 °C; minimum pad; script
+  `thermal2.py`):
+
+| Construction | Offset | Loss per FET | Tj | Class |
+|---|---|---|---|---|
+| 1 × DMN3404LQ-7, 10 k / 100 k (as reviewed) | ≈ 85 mV | 0.082 W | ≈ 151 °C | **Fail** (over 150 °C) |
+| 1 × DMN3404LQ-7, 1 k / 100 k | ≈ 75 mV | 0.072 W | ≈ 149 °C | No margin |
+| 1 × DMN3404LQ-7, 1 k / 100 k, 1 in² drain copper (90 °C/W) | ≈ 75 mV | 0.072 W | ≈ 143 °C | Pass. **The drain is the rail-GND island, not the ground plane**, and SOT-23 heat leaves through the drain lead. So the 1 in² (645 mm², about 16 % of this board) must be rail-GND copper with vias |
+| 1 × SQ2318CES, 1 k / 100 k | ≈ 74 mV | 0.072 W | ≈ 149 °C, against 175 °C | Pass, but its 166 °C/W already assumes a 1" square board. The ×1.05 for 4.3 V against 4.5 V is from the typical "On-Resistance vs. Gate-to-Source Voltage" curve (p. 4), and ×2.03 is the 175 °C/25 °C ratio at 10 V (p. 2). Not on LCSC |
+| **2 × DMN3404LQ-7 in parallel, 1 k / 100 k [proposed]** | **≈ 37 mV** | **0.018 W** | **≈ 140 °C** | **Pass, ≈ 10 °C margin**, minimum pad, on LCSC. RDS(on) rises with temperature, so the hotter FET sheds current and the pair shares it [standard MOSFET behaviour] |
+
+- At the hot operating points, the offset of the pair is about 24 mV at 0.77 A out and 27 mV at 0.87 A out.
+
+### 2.5 Module turned 180°: shared-ground analysis and options (Focus 3) [analysis]
+
+**What happens.** Turned 180°, the module's rail-GND holes sit in the +5 V rail row and its VIN holes in the 0 V
+row. Two cases:
+
+1. **The module is the only ground connection.** Module ground follows the +5 V row, so VIN = −5 V relative to the
+   module. Every part is inside its ratings (§2.3) and nothing conducts. **Pass.**
+2. **Anything else ties module ground to the rail supply's 0 V.** Examples:
+   - the USB-C cable to a host that shares ground with the rail supply (an MB-102 fed from the same PC);
+   - an ST-Link on the outer-row SWD pins;
+   - a jumper from any of the **12 signal-row GND holes** (footprint doc §3) to the breadboard's other rail.
+
+   Then the +5 V rail flows through the rail-GND holes, the module ground plane and that other path to the supply's
+   0 V. **No module part sees a damaging voltage; the rail supply is shorted through module copper.** USB is not
+   needed for this. Survival then depends on:
+   - **The current:** only the supply's current limit. A PC USB port allows about 1–3 A. A bench supply is set by
+     the user. An ATX-type 5 V supply delivers tens of amps.
+   - **The parts in series that carry it:** 3 breadboard rail contacts, the module ground copper, and the other
+     path. A USB cable ground or a jumper may survive; a debugger's ground wire may not.
+
+   **Verdict as currently drawn: FAIL.**
+
+**Options for the owner:**
+
+| Option | What | Result for Focus 3 | Cost |
+|---|---|---|---|
+| (a) Rely on the supply's current limit; rate the copper | Size module ground copper (rail-GND to signal-GND and to USB-C GND) for ≥ 3 A continuous, for a PC-port limit. Declare supplies without a current limit out of scope | Passes only for current-limited supplies; the external path (cable, debugger ground) is outside the module's control | No parts. Leaves a known way to burn a debugger ground lead or a breadboard contact. Does not meet "indefinitely" for an ATX-class rail |
+| **(b) Block the rail-GND leg [proposed]** | **Two N-MOSFETs in parallel** between the rail-GND pins and module ground. **Drains on the rail-GND pins, sources on module ground**, so the body diodes conduct normal return current (module GND → rail GND) and block +5 V on the rail-GND pins. **Gates from the VIN pins** through 1 kΩ, with 100 kΩ gate-to-source [values proposed; §2.4] | **Pass in every grounding case.** Reversed: the rail-GND pins are at +5 V and the VIN pins at the system 0 V, so VGS ≤ 0 and the FETs are off. The body diodes are reverse-biased by 5 V against VDS 30 V. The VIN-side LM74700-Q1 also sees ANODE ≈ 0 V and stays off. The module runs from USB if USB is present. With no second ground, module ground floats and nothing conducts | Two DMN3404LQ-7 + 2 resistors. **Ground offset** ≤ 37 mV (details below the table). Heat 0.036 W at 1.2 A. **USB-only cost:** with the + rail row undriven the gates sit at 0 V and the body diodes conduct only module GND → rail GND, so the **rail GND row is not a return path at all** for loads fed from the 3V3 hole (details below). The 12 signal-row GND holes stay solid |
+| (c) Footprint key | Make a reversed module impossible to seat | **Not possible on a breadboard.** The module straddles one symmetric rail strip. A 180° turn swaps the rail rows and the two ends, and rail-hole phase is uniform along the strip, so the populated end's pins still land in rail holes. The outer rows land in the mirror-image columns on the other board. Only a carrier with an asymmetric connector can key it. A silkscreen orientation mark helps people, not physics | No parts; does not solve the breadboard case |
+| (d) Polarity-agnostic input (note only) | An ideal-diode bridge on the rail pins, so either orientation powers the module | Would pass and also run reversed | Four elements in the power path, more loss. Not researched (no AEC-Q100 bridge controller checked) |
+
+**Option (b) ground offset.** The rail input current is 0.97 A at 1.2 A out with VIN 4.4 V (0.85 A at 5 V). Each FET carries half. At VGS ≈ 4.3 V and Tj 150 °C, each FET's RDS(on) is about 77 mΩ maximum (§2.4), so the pair is about 38.5 mΩ. That gives **≤ 37 mV** at 1.2 A out, about 24 mV at 0.77 A and about 27 mV at 0.87 A (`thermal2.py`). At 25 °C the typical figure is about 16 mV (33 mΩ typical per FET).
+
+**Option (b) with USB-only power: the rail GND row stops being a ground [review N1, analysis].**
+- **What happens.** USB powers the module and nothing drives the + rail row. The gates then sit at 0 V and both
+  FETs are off. Their body diodes conduct only from module GND to the rail-GND pins. A peripheral fed from the 3V3
+  hole and grounded on the rail GND row needs current to flow the other way, from the rail GND row into module
+  GND, and that direction is blocked.
+- **Result.** The peripheral's ground floats up until its return current finds another path, usually through
+  protection diodes between its ground and its signal pins into MCU pins. DS13311 limits injected current to
+  **−5/+0 mA per FT pin and ±25 mA in total** (Table 11, p. 115).
+- **Why it matters.** The module straddles the rail shared by both breadboards (footprint doc). Peripherals on both
+  boards would naturally use that GND row, and USB-only bench use is common.
+- **Exception: the + row carries ≥ ≈ 3 V.** Example: the 3V3 hole jumpered to the + row, a common way to power the
+  breadboard from the module.
+  - The gates then get 3.3 V × 100/101 ≈ 3.3 V, above VGS(th) ≤ 2.0 V (p. 3).
+  - The FETs are on: ≤ 82 mΩ at VGS 3 V and 25 °C (p. 3), about 144 mΩ hot (×1.75), or about 72 mΩ for the pair.
+  - The rail GND row is then a return in both directions.
+  - The VIN-side LM74700-Q1 sees ANODE 3.3 V below its CATHODE, so it stays in reverse blocking.
+  - Hazard: adding a 5 V supply to that + row later would drive the 3V3 hole to 5 V. That is a wiring error
+    whatever this option does.
+
+**Is there a gate drive that turns the FETs on whenever polarity is right, even without VIN?** The test case is
+one sequence:
+1. USB powers the module first.
+2. A reversed rail arrives: the module is pressed in while USB is live, or the rail supply is switched on later.
+3. The supply is current-limited (say 1 A) and shares ground with the USB host.
+
+| Scheme | Result in that sequence |
+|---|---|
+| Gate from the ORed node (or the 3V3 rail) unconditionally | **Fails.** It turns the FETs on with the rail reversed and shorts the rail again [review] |
+| Gate from the ORed node, plus a pull-down transistor that senses drain–source (or the voltage between the two rail rows) with a VBE or VGS(th) threshold (0.4–2.5 V) | **Fails.** The FETs are already on when the reversal arrives, so drain–source collapses to I × RDS(on) ≈ 11–40 mV at 1 A (the pair, cold typical to hot maximum). That is far below any VBE or VGS(th) threshold. The fault also has the same sign as a legitimate peripheral return (rail GND → module GND). The FETs stay on, and this degrades to option (a) |
+| A precision current trip across the FETs (comparator, reference, latch) | **Cannot discriminate.** RDS(on) spans about 0.68–1.75× across −40…+150 °C (Fig. 5, p. 4). A legitimate 0.5 A hole return reads up to 0.5 A × 38.5 mΩ ≈ 19 mV hot. A 1 A-limited fault reads about 11–15 mV cold (the pair at about 11–15 mΩ typical, Fig. 5–6). The ranges overlap, so no threshold separates them |
+| Decide before connecting: FETs off by default, turn on only if the open drain reads near 0 V | **Fails.** An unconnected or floating peripheral GND row and a reversed + row both read as "not yet driven" until current flows. A reversal that arrives after the decision (step 2) is never seen |
+| MCU firmware pulses the gate and reads the drain | Not proposed. Protection would then depend on firmware (GDH boundary: protection is hardware) |
+
+- **Purpose-built parts.** None found that conducts in both directions and blocks a reversed + row.
+  - TI's AEC-Q100 reverse-polarity controllers (LM74500/01/02-Q1, LM74610-Q1, LM74700/D/03-Q1) are high-side
+    ideal diodes, each deciding from its own input polarity [snippet; LM74700-Q1 datasheet read].
+  - The back-to-back LM74502-Q1 blocks both directions, but it still needs a supply on its input, which here is VIN.
+  - A protected low-side switch (current limit plus thermal shutdown) would thermal-cycle indefinitely in the
+    reversed case. That does not meet "survive indefinitely" cleanly. Not researched further.
+- **Polyfuse (PPTC) in parallel (near-miss, not researched).** To hold the 0.5 A hole return at 125 °C, it needs a
+  part whose room-temperature trip is about 2–3 A. A 1–3 A PC-port fault might then never trip it
+  [analysis, no datasheet read].
+
+**Result: no scheme found; the cost is part of the owner decision.**
+- **(b) as drawn, cost documented [proposed].** Put on the silkscreen and in the README: "USB-only: ground
+  peripherals at the GND holes; the rail GND row is a return only while the + row is ≥ 3 V."
+- **Or (a).** The rail GND row is always a ground, at the cost of the shared-ground short.
+
+**[proposed] (b).** It meets the owner's "survive indefinitely" rule (footprint doc §6) in every grounding case,
+for two SOT-23s and two resistors, at two costs:
+- a ≤ 37 mV offset on the rail-GND pins;
+- the USB-only rail-GND limitation above.
+
+### 2.6 Why the TPS25940A-Q1 cannot replace the VBUS-side ideal diode [review, checked]
+
+- TPS25940A-Q1 blocks reverse current only when V(IN) − V(OUT) < V(REVTH) = **−77…−55 mV**. Its RON is 26–58 mΩ at
+  Tj ≤ 85 °C, and up to 64 mΩ at Tj ≤ 125 °C (Table 7.5, p. 7; Task 3's `TPS25940-Q1.pdf`).
+- Without the LM74700-Q1, VIN could hold the ORed node up to 55 mV above VBUS without a trip. That is a steady
+  **≈ 0.9 A (55 mV / 64 mΩ) to ≈ 3 A (77 mV / 26 mΩ)** from the rail into the laptop's VBUS, a Focus 2 failure.
+- The LM74700-Q1 turns off at −11 mV (−17…−2 mV, p. 6).
+- **Keep both LM74700-Q1.** The TPS25940's reverse blocking is a fault backstop, not an ORing element.
+
+## 3. 3.3 V regulator
+
+### 3.1 Candidates, ranked against 1.2 A at Ta 125 °C and Focus 4
+
+The continuous rating at Ta 125 °C is my bound from §3.3's method unless the datasheet gives a curve.
+
+| Rank | Part | Input (operating / abs. max) | Qualification and temperature | Package | Continuous at Ta 125 °C | Focus 4 | Verdict |
+|---|---|---|---|---|---|---|---|
+| **1** | **TI TPS62903-Q1** (TPS62903QRYTRQ1) | 3–18 V / 19.5 V (p. 5) | **Grade 1 TA** (p. 1); EC and recommended Tj to **165 °C** (p. 5–6, p. 20) | VQFN-HR 9-pin 2.2 × 2.0 mm, 0.5 mm pitch, **wettable flanks**, no thermal pad (p. 1, p. 43) | **≈ 1.5 A** at θJA 97.2 °C/W (JEDEC), **≈ 1.8 A** at 73.5 °C/W (TI EVM) (p. 5) | **Pass by inference** with automatic PFM (§3.4) | **[proposed]**. LCSC C20345985, 2,808. Current limit 4–5.5 A (p. 6) needs a larger inductor |
+| 2 | TI TPS62902-Q1 | same | same | same footprint | same (same RDS(on), p. 6) | same | **Drop-in**, lower current limit 2.7–3.9 A (p. 6); better technically; **0 stock at LCSC and DigiKey** |
+| 3 | Diodes **AP64350Q** (AP64350QSP-13) [review] | 3.8–40 V / 42 V (p. 5) | **Grade 1 TA** (p. 1); EC Tj −40…+150 °C (p. 6) | **SO-8EP, leaded**, θJA 45 °C/W (p. 5) | **≈ 1.4 A** at 125 °C, VOUT 3.3 V, VIN 12 V, 500 kHz (Fig. 24, p. 13); 5 V in has less switching loss | **Fails:** "the low-side power MOSFET turns on when the output voltage exceeds its target by 5 %" (p. 12). 3.6 V on a 3.3 V set point is +9 % and trips it, so it sinks from the other supply | **Best leaded option.** Owner trade in §0 item 2. Would survive 24 V on VBUS unaided. Stock not checked |
+| 4 | TI LMR36015-Q1 / LM61460-Q1 [review] | 4.2–60 V (LMR36015, p. 1); LM61460 36 V class | Grade 1; **EC to Tj 150 °C** (LMR36015 p. 7; LM61460 p. 1–2, p. 5) | VQFN-HR, leadless | not computed | not checked | Leadless alternatives with a high input rating; LMR36015's 4.2 V minimum is tight. Not assessed further |
+| 5 | TI LMR33620-Q1 | 3.8–36 V / 38 V (p. 5) | Grade 1 TA (p. 1); **EC only to Tj 125 °C** (p. 6); "above 125 °C … degrades the lifetime" (p. 5, note 3) | VQFN-HR 3 × 2 mm | **0 A guaranteed** (§1.1); < 1.8 A to Tj 150 °C [analysis: conduction only, 75/50 mΩ typ (p. 1) × 1.5 = 0.148 W at 1.2 A against 25 °C / 72.5 °C/W = 0.345 W (p. 6)] | not checked | Conditional |
+| 6 | ST A6986 | 4–38 V / 40 V (p. 6) | "AECQ100 qualification" (p. 1), **grade not stated**; EC only to **Tj 135 °C** (p. 13) | **HTSSOP-16, leaded**, RthJA 40 °C/W (p. 7) | < 1.0 A to stay ≤ 135 °C [analysis: 180/150 mΩ typ (p. 8) × 1.5 = 0.37 W conduction at 1.2 A, before switching loss] | not checked | Conditional |
+| 7 | Diodes AP63203Q (AP63203QWU-7) | 3.8–32 V / 35 V (p. 5) | Grade 1 TA (p. 1); Tj 150 °C (p. 5) | TSOT-26, leaded, θJA 89 °C/W (p. 5) | ≈ 0.55 A at VIN 12 V (Fig. 76, p. 24) | **Fails:** low side turns on above 110 % (p. 23) | Fails both |
+
+Near-misses and rejects:
+
+| Part | Why not |
+|---|---|
+| TI **TLV62569** (old design) | No automotive version (`tlv62569-q1.pdf` returned a 404). Recommended Tj −40…+125 °C (p. 4). VIN abs. max 6 V (p. 3), below the TVS breakdown. |
+| TI **TPS54340-Q1 / TPS54360B-Q1** [review] | Leaded HSOP-8, Grade 1 (p. 1), 42 °C/W (p. 4). **VIN minimum 4.5 V** (p. 4–5), above a loaded VBUS of about 4.4 V. Asynchronous, so it needs a Schottky. |
+| TI LMR14020-Q1, TPS560430-Q1 [review] | Recommended Tj to 125 °C; TPS560430 is a 0.6 A part. |
+| TI TPS62130A-Q1 / TPS6216x-Q1 | "Device temperature grade: −40 °C to 125 °C **operating junction** temperature range" (p. 1 of each). |
+| TI TPS629210-Q1 | 1 A maximum (p. 1); junction-only rating −40…+150 °C (p. 1). |
+| ST A6983 | AEC-Q100 with no grade stated; Tj −40…+150 °C (p. 1, p. 7); RDS(on) 0.26/0.18 Ω max (p. 8). |
+| Any linear regulator | (5 − 3.3) V × 1.2 A = 2.04 W. Footprint doc §6. |
+| Any part with a 6–7 V abs. max (TPS6281x-Q1, TPS62850x-Q1 class) | Below the 6.45 V minimum TVS breakdown. Not downloaded. |
+| ADI/Maxim MAX20xxx, MPS MPQ, Richtek RTQ, ST L6981 | **Not checked.** |
+
+### 3.2 Configuration [proposed]
+
+- **MODE/S-CONF = 16.9 kΩ** (Table 8-1 row 7, p. 14). This gives external feedback, **1 MHz**, **output discharge
+  off** and **automatic PFM/PWM**. All four settings are required:
+  - Discharge off and PFM: required by Focus 4 (§3.4).
+  - 1 MHz: required by the heat budget. At 2.5 MHz the 25 °C efficiency is about 92 % against 95 % (Fig. 9-52
+    against 9-58, p. 37–38). The same bound as §3.3 then gives about 165 °C (JEDEC) or 156 °C (EVM) at 1.2 A
+    (`thermal.py`, 2.5 MHz case).
+  - Alternative: row 15, **95.3 kΩ** (VSET, 1 MHz, discharge off, PFM). With VSET at "249 kΩ or larger / open" it
+    gives 3.3 V (Table 8-2, p. 15). It saves two resistors but cannot be retrimmed.
+- **Feedback divider: 113 kΩ / 24.9 kΩ → 3.322 V** (TI's table, p. 24; VFB 0.6 V). With ±1.5 % accuracy (p. 1) and
+  1 % resistors, the worst case is about 3.22–3.42 V [analysis].
+- **EN divider from the ORed node: 300 kΩ / 100 kΩ [proposed, analysis].**
+  - EN thresholds: 0.97–1.03 V rising, 0.82–0.88 V falling (p. 6). The regulator starts at 3.88–4.12 V and stops at
+    3.28–3.52 V.
+  - The start point sits near the LM74700-Q1 POR (≤ 3.9 V). The charge-pump UVLO (p. 13) can still leave a short
+    body-diode window at start-up (bench item 3).
+  - A higher ratio would conflict with a loaded VBUS of about 4.4 V. Task 3's TPS25940 dVdT soft start can shorten
+    the window.
+  - EN leakage ≤ 310 nA (p. 6) is negligible at these resistor values.
+- **SS/TR capacitor:** Task 4 sizes it.
+
+### 3.3 Heat at Ta 125 °C (method and result) [analysis]
+
+The efficiency curves are at 25 °C and VIN ≥ 6 V, so I bound the IC loss as the sum of two parts:
+- Conduction at the **maximum** RDS(on), 111 mΩ high side and 41 mΩ low side (p. 6). These are under the EC header
+  Tj −40…+165 °C, so they apply hot. They are taken at the real post-ORing input (4.4 V and 5 V, which means a
+  higher duty cycle than the curves).
+- **Plus** the remaining loss from the 1 MHz curve (Vin 6 V: about 95 % at 1–1.2 A, 94.5 % at 1.5 A, 94 % at 2 A;
+  Fig. 9-58/9-59, p. 38), minus that curve's own typical conduction loss, scaled with current.
+  - That remainder includes the EVM inductor's loss, so the bound is conservative.
+  - The graph reading is good to about ±0.5 %, which is about ±2 °C.
+- Script: `scratchpad/scripts/thermal.py`.
+
+| Output | IC loss, VIN 4.4 V | Tj, JEDEC θJA 97.2 | Tj, EVM θJA 73.5 | Path total: rail / USB* |
+|---|---|---|---|---|
+| 0.27 A (no load on the 3V3 hole) | ≤ 0.042 W | 129 °C | 128 °C | ≈ 0.049 / 0.050 W |
+| 0.77 A (thermal policy obeyed, hole at 500 mA) | ≤ 0.156 W | 140 °C | 136 °C | ≈ 0.213 / **0.223 W** |
+| 0.87 A (firmware fault) | ≤ 0.184 W | 143 °C | 139 °C | ≈ 0.257 / 0.270 W |
+| **1.2 A (requirement)** | **≤ 0.291 W** | **153 °C** | **146 °C** | **≈ 0.430 / 0.454 W** |
+| 1.5 A | ≤ 0.405 W | 164 °C | 155 °C | — |
+| 2.0 A | ≤ 0.633 W | 187 °C (over) | 172 °C (over) | — |
+
+\* The path total is the IC, plus the inductor (40 mΩ assumed), plus one ORing MOSFET, plus the input-side element.
+For the rail-powered path that is the option (b) low-side pair (2 × 77 mΩ in parallel, §2.4). For the USB-powered
+path it is the TPS25940A-Q1 (RON ≤ 64 mΩ). The USB-powered path is the worse of the two, and §3.7 uses it. Script:
+`scratchpad/scripts/thermal2.py` (fix round 2; it supersedes the path totals in `thermal.py`).
+
+**Limits.**
+- Recommended Tj is 165 °C (p. 5). Thermal shutdown is at 168 °C minimum (p. 6). TI states "compliant electrical
+  specifications up to TJ = 165 °C" (§8.3.10, p. 19–20).
+- A few rows are specified only to Tj 150 °C: shutdown current, UVLO rising, SW and PG leakage (p. 6).
+- Tj reaches 165 °C at **1.52 A (JEDEC) or 1.82 A (EVM)**.
+- Against Tj 150 °C, 1.2 A passes only on EVM-class copper: 0.290 W against an allowance of 0.340 W (EVM) or
+  0.257 W (JEDEC).
+- Most of the heat comes from the user's 500 mA on the 3V3 hole, not from the MCU.
+
+**Why leadless (corrected).** A leaded Grade 1 buck that holds 1.2 A at Ta 125 °C does exist: AP64350Q (≈ 1.4 A,
+Fig. 24, p. 13) [review]. The leadless pick rests on the other leaded candidates failing:
+- **Focus 4:** AP64350Q turns its low-side FET on at +5 % (p. 12), and AP63203Q at +10 % (p. 23). Either would sink
+  current from a supply holding the 3V3 hole at 3.6 V.
+- **Input range:** TPS54340-Q1 needs VIN ≥ 4.5 V (p. 4).
+- **Junction rule (§1.1):** A6986, LMR33620-Q1, LMR14020-Q1 and TPS560430-Q1 are guaranteed only to Tj 125–135 °C.
+
+The TPS6290x-Q1 passes Focus 4 with no output-OVP low-side turn-on: a grep of the whole datasheet finds none
+[review]. Its flanks are wettable, so the joint is visible and it can be reworked with hot air. If the owner accepts
+"the 3V3 hole must never be back-driven" as a documented rule, AP64350Q becomes the leaded alternative.
+
+### 3.4 Verification of the top pick (TPS62903-Q1; TPS62902-Q1 identical except its current limit)
+
+| Check | Result | Citation |
+|---|---|---|
+| AEC-Q100 on the exact code | **Pass.** TPS62903QRYTRQ1 is Active with op temp "−40 to 165" (p. 47); Grade 1, −40…+125 °C TA | p. 1 |
+| Ta −40…+125 at the required current | **Pass** (§1.1): Tj ≤ 153 °C (JEDEC) / 146 °C (EVM) at 1.2 A, plus the board rise of §3.7, against 165 °C | §3.3 |
+| Input against the VBUS/VIN TVS | **Pass:** 18 V operating, 19.5 V abs. max (p. 5), against 6.5 V DC and 11.1 V transient (OVP case) or 15.2 V (TVS-only). **Fails a sustained 20–24 V** without Task 3's OVP switch (§3.5) | p. 5 |
+| −5.5 V on VIN (Focus 3) | **Pass by construction:** the ORed node never goes below 0 V | §2.3, §2.5 |
+| Output driven to 3.6 V, input present (Focus 4) | **Pass by inference [analysis, bench item 2].** Details below this table | p. 5, 6, 16, 21 |
+| Output driven to 3.6 V, no input (Focus 4) | **[analysis, bench]**. Details below this table | p. 5, 6, 14, 18 |
+| Output driven *below* the set point | With ±1.5 % accuracy, a "3.3 V" supply is below the 3.322 V set point about half the time. The regulator then sources up to its current limit (TPS62903: 4–5.5 A; TPS62902: 2.7–3.9 A; p. 6) into that supply, drawing about 3 A from the input; the TPS25940 limit may act first on USB. This favours TPS62902. **Silkscreen [proposed]: "3V3 OUT — do not connect another supply"** | p. 6 |
+
+**Output driven to 3.6 V, input present.**
+- In power-save mode the device runs in PFM while the inductor current is discontinuous (p. 21).
+- The SS/TR paragraph says "in PFM mode, the device does not sink current from the output" (p. 16). That is a
+  statement about tracking, so the pass is an inference.
+- The datasheet has no output-OVP low-side turn-on.
+- With the output held above the set point the device stops switching. The other supply feeds the divider:
+  3.6 V / 137.9 kΩ ≈ 26 µA. VOS and FB are rated to 6 V (p. 5).
+- **Forced PWM must not be used.** It sinks up to the low-side sink limit, 1.3–2.5 A (p. 6), and pumps that charge
+  into the ORed node, which the ideal diodes isolate.
+
+**Output driven to 3.6 V, no input.**
+- Current flows from the 3V3 hole through the inductor and the high-side body diode into the input node. The SW
+  rating "−0.3 to VIN + 0.3 V" (p. 5) is noted "while switching", so this case is not covered.
+- The node settles at about 2.9–3.1 V.
+- **The EN divider keeps the regulator off:** EN ≈ 0.73–0.78 V, below the 0.82 V minimum falling threshold (p. 6).
+- The ILKG;SW ≤ 7 µA row (EN = 0 V, VSW = VOS = 5.5 V, Tj ≤ 150 °C, p. 6) supports the "EN low" case, but it does not
+  state VIN.
+- Steady draw ≈ shutdown ≤ 3.5 µA (p. 6) + divider ≈ 7.5 µA + 2 × ≤ 2.2 µA CATHODE current (LM74700-Q1 p. 7)
+  ≈ 15 µA.
+- Discharge is off (row 7). The discharge resistor is active in UVLO above about 2 V (p. 18), so with it off it
+  never loads the other supply.
+- Both LM74700-Q1 block.
+
+### 3.5 Absolute-maximum chain for matching with Task 3 (explicit)
+
+| Element | Operating max | Absolute max | Sustained 20–24 V on the ORed node |
+|---|---|---|---|
+| VBUS-side LM74700-Q1 | 60 V (p. 5) | ±65 V (p. 5) | survives |
+| DMN3404LQ-7 / SQ2318CES | — | VDS 30 V / 40 V, VGS ±20 V | survives |
+| TPS6290x-Q1 VIN | 18 V (p. 5) | **19.5 V** (p. 5) | **destroyed** |
+| TPS25940A-Q1 (Task 3, upstream) | 18 V | 20 V, 22 V for 10 ms (Task 3 §5.2) | binding element above 18 V |
+
+- **Requirement on Task 3:** the ORed node must stay **≤ 18 V operating and ≤ 19.5 V absolute**. Any 5 V OVP switch
+  meets this.
+- A TVS-only VBUS meets it for transients (15.2 V) but not for a sustained faulty charger.
+- A chain that survives 24 V unaided needs a ≥ 24 V regulator:
+  - AP64350Q: leaded, 40 V, EC to 150 °C, but **fails Focus 4**;
+  - LMR36015-Q1 or LM61460-Q1: leadless, EC to 150 °C, not assessed further;
+  - LMR33620-Q1 or A6986: conditional under §1.1.
+
+### 3.6 Regulator surroundings, for Task 4 (requirements, not part choices)
+
+| Part | Requirement | Source |
+|---|---|---|
+| Inductor | Details below this table | TPS62903-Q1 p. 5, 6, 19, 25–26 |
+| Output capacitor | Details below this table | p. 5, 26, 39 |
+| Input capacitor | **≥ 3 µF effective**, 10 µF nominal (p. 5, 26), at up to 6.5 V DC and 125 °C. **Rated ≥ 25 V.** X7R, X7S or X8R; AEC-Q200. TI lists TDK CGA6P1X8R1E106K250AE (Table 9-5, p. 26) | p. 5, 26 |
+| MODE/S-CONF resistor | 16.9 kΩ, E96 1 %, TC ≤ ±200 ppm/°C (Table 8-1 note 1, p. 14); AEC-Q200 | p. 14 |
+| Feedback divider | 113 kΩ / 24.9 kΩ, 1 %, AEC-Q200 | p. 24 |
+| EN divider | 300 kΩ / 100 kΩ, 1 %, AEC-Q200 [proposed] | §3.2 |
+| Low-side MOSFETs (option b) | **Two DMN3404LQ-7 in parallel**, gates tied. Gate network: **1 kΩ** series from VIN, 100 kΩ gate–source, AEC-Q200 [proposed]. Minimum pad is enough (§2.4) | §2.4, §2.5 |
+| SS/TR capacitor | by Task 4 | — |
+| LM74700-Q1 ×2 | **VCAP ≥ 0.1 µF**, **CATHODE ≥ 0.1 µF**, **ANODE ≥ 22 nF** (p. 5). VCAP rated ≥ 25 V (13.9 V above ANODE, p. 7). The VIN-side ANODE capacitor sees −5.5 V when reversed, which a ceramic capacitor tolerates | LM74700-Q1 p. 5, 7 |
+| PG pin | Open-drain; leave open or pull up if the pin map uses it | — |
+
+**Inductor requirements.**
+- **2.2 µH** ±20 %.
+- ΔIL = 3.3 × (1 − 3.3/6.5) / (1.76 µH × 1 MHz) = 0.92 A, so IL,max = 1.66 A. Adding 20 % gives
+  **Isat ≥ 2.0 A at 125 °C** (p. 25–26).
+- **To survive a short on the 3V3 hole:** Isat (30 % drop, 125 °C) ≥ **5.6 A with TPS62903** or **4.0 A with
+  TPS62902** (p. 6, p. 19).
+- **DCR ≤ 40 mΩ at 125 °C.**
+- Shielded, AEC-Q200.
+- TI lists Coilcraft XGL4020-222ME, 6.2 A (Table 9-4, p. 26). Its AEC-Q200 status was not checked.
+
+**Output capacitor requirements.**
+- **10–100 µF effective** directly at the output, 22 µF nominal (p. 5, 26), X7R or X8R.
+- Counted at 3.3 V bias and 125 °C.
+- MCU decoupling spread along the net counts as distributed load, provided there is ≥ 10 mΩ of trace (§9.4.2,
+  p. 39).
+- Large bulk capacitance at the 3V3 hole is not proven [bench].
+
+### 3.7 Thermal layout constraints and the MCU budget [analysis]
+
+**Board coupling.**
+- Board: 55.9 × 71.1 mm. On a breadboard its flat bottom largely blocks one face.
+- With h ≈ 10–20 W/m²K (convection plus radiation), board-to-air is 12.6–25.2 °C/W one-sided and 6.3–12.6 °C/W
+  two-sided.
+- The power path's heat lifts the board average. The figures use the worse USB-powered path totals from §3.3
+  (`thermal2.py`).
+
+| Output (3V3 hole) | Path loss | Board rise | MCU allowance (15 − ΔT) / 44.8 | Highest Ta for Tj 140 °C, floor 0.225 W / 170 MHz all on 0.307 W | Board-to-air needed at the floor (θJB 24.4) |
+|---|---|---|---|---|---|
+| 0.27 A (0 A) | 0.050 W | +0.3…1.3 °C | 0.31–0.33 W | 128.7 / 125.0 °C | ≤ 34.6 °C/W |
+| 0.52 A (0.25 A) | 0.124 W | +0.8…3.1 °C | 0.27–0.32 W | 126.8 / 123.1 °C | ≤ 27.3 °C/W |
+| **0.77 A (0.5 A, policy point)** | **0.223 W** | **+1.4…5.6 °C** | **0.21–0.30 W** | **124.3 / 120.6 °C** | **≤ 21.2 °C/W** |
+| 0.87 A (firmware fault) | 0.270 W | +1.7…6.8 °C | 0.18–0.30 W | 123.1 / 119.5 °C | ≤ 19.2 °C/W |
+| 1.2 A (requirement) | 0.454 W | +2.9…11.4 °C | 0.08–0.27 W | 118.5 / 114.8 °C | ≤ 14.0 °C/W |
+
+The "highest Ta" column uses the pessimistic coupling (h = 10 W/m²K, one face).
+
+- **MCU floor against the allowance [review N2].**
+  - DS13311's worst-case SMPS current at Tj 140 °C is at least 67 mA while running, at any clock (Table 24, p. 128:
+    VOS3, 25–60 MHz, peripherals off). That is 0.22–0.23 W at VDD 3.3–3.4 V and 0.24 W at 3.6 V.
+  - In Stop with all domains in DStop it is 50 mA, 0.17 W (Table 30, p. 132).
+  - Wherever the allowance falls below that floor, **worst-case silicon exceeds Tj 140 °C at Ta 125 °C whatever the
+    clock**. Closed-loop DTS throttling (selection doc §4.3) cannot fix this.
+  - That happens above about 4.9 °C of board rise (about 1.3 °C for 170 MHz with all peripherals on). So it occurs
+    in the pessimistic half of the 0.77 A row, and for most of the 1.2 A row.
+  - The maxima are extrapolated (Table 24 note 3). Typical silicon is far lower, so this is a worst-case risk, not
+    a predicted failure.
+  - The owner levers and the [proposed] derating are in the §0 lead item. Under the pessimistic coupling at
+    Ta 125 °C, the 3V3 hole may carry at most 0.44 A at the floor, and 0.355 A for VOS3 170 MHz with peripherals
+    off.
+- **Board-to-air column.**
+  - It treats the board as one uniform temperature and gives the board-to-air resistance needed to hold the floor.
+    The formula is (15 − P_MCU × θJB) / (P_MCU + P_path), with θJB 24.4 °C/W (Table 139).
+  - For comparison, the JEDEC figures imply about 44.8 − 24.4 ≈ 20 °C/W for the JEDEC test board. That board is
+    larger than this module (JESD51-7 high-conductivity board, about 114 × 76 mm [recall, standard not opened]).
+  - So at 0.77 A this 55.9 × 71.1 mm board must shed heat at least as well as the JEDEC board. The plated holes into
+    the carrier or breadboard have to make up the area. The oven soak measures it.
+
+**Constraints [proposed]:**
+1. Group the regulator, inductor, input and output capacitors, both ORing stages, the low-side MOSFET pair and Task 3's
+   TPS25940 at the **half-pitch (USB-C) end**, past the rail group, as far from the MCU as the board allows.
+2. **The TPS6290x has no thermal pad.** "The package uses the pins for power dissipation. Thermal vias on the VIN
+   and GND pins help to spread the heat" (p. 43). Give VIN and GND wide top-layer copper with vias into the inner
+   ground near the pins. Keep the SW node small (EMI). The EVM θJA (73.5 °C/W) is the design basis.
+3. **No wide top-layer pour joining the power area to the MCU area.** The ground plane stays electrically
+   continuous, but the low-resistance heat path should run into the board edge and the carrier/breadboard pins, not
+   toward the MCU.
+4. **Board temperature next to the regulator.** From ΨJB 24.7–28 °C/W (p. 6) at 0.29 W, Tj ≤ 165 °C needs
+   T_board ≤ 157 °C, and Tj ≤ 150 °C needs ≤ 142 °C. The oven soak measures it.
+5. The oven soak (bench item 4) logs the MCU DTS with the 3V3 hole loaded, plus the board temperature at both ends.
+6. **ORing MOSFET drain pour.** Give the ORed node (both ORing drains) about 1 in² (645 mm²) of copper with vias. It takes the ORing FETs from
+   ≈ 145 °C to ≈ 141 °C at the stacked corner (§2.3). The low-side pair needs no extra copper (§2.4).
+
+## 4. VIN TVS
+
+| Rank | Part | Placement | Key numbers (DS6905 Rev 10) | Verdict |
+|---|---|---|---|---|
+| **1** | **ST SM6T6V8CAY** (bidirectional), LCSC **C1854502** | **Across the VIN pins and the rail-GND pins**, ahead of the LM74700-Q1 and the low-side MOSFET, where the two rail groups join | AEC-Q101 (p. 1); VRM 5.8 V; VBR 6.45–7.14 V; VCL 10.5 V at 57 A (10/1000 µs) and 14.4 V at 275 A (8/20 µs); IRM 20 µA at 25 °C, 50 µA at 85 °C (Table 2, p. 3); Tj −55…+150 °C (p. 2) | **[proposed].** Bidirectional, so a reversed module only leaks through it. **0 at LCSC** as seen; a snippet reported 2,290 at JLCPCB [snippet] |
+| 2 | ST SM6T6V8AY (unidirectional), LCSC C2970030, 2,225 | On the ORed node, after both ideal diodes | same row | In-stock fallback. With Task 3's OUT-side 6V8A this makes a third, redundant TVS. VIN surges then reach the ORing parts unclamped (65 V controller, 30 V MOSFET) |
+| ✗ | Any unidirectional TVS across the VIN port | — | — | **Rejected:** it conducts forward indefinitely in reversal |
+
+**Stand-off: an owner question, framed by the real threats.**
+- On a breadboard rail the realistic threats are ESD and hot-plug ringing (up to about 2 × VIN). Load dump belongs
+  on a carrier (doctrine).
+- A 5.8 V stand-off turns a survivable 9–12 V mistake into a TVS that fails short. The 65 V controller, the 30 V
+  MOSFET and the 19.5 V regulator would all survive 12 V.
+- A higher stand-off with a smaller surge rating is a legitimate choice. SM6T12CAY: VRM 10.2 V, VCL 16.7 V at
+  36 A (Table 2, p. 3). Its 8/20 µs clamp at full surge, 21.7 V at 184 A, exceeds the regulator's 19.5 V; that
+  surge level is not a breadboard threat.
+- At 125 °C the 6V8's VBR minimum rises to about 6.82 V (note 1, p. 3).
+
+## 5. Power path in one paragraph [proposed]
+
+VIN (3 holes at each rail end, wired together) meets a bidirectional SM6T6V8CAY across VIN and rail GND, then an
+LM74700-Q1 with a DMN3404LQ-7 (source on VIN, drain on the ORed node). The rail-GND holes reach module ground through
+two parallel DMN3404LQ-7 whose gates are driven from VIN through 1 kΩ. They conduct when polarity is right, adding ≤ 37 mV, and block
+when the module is turned 180°. With USB-only power and the + row undriven, they are off. The rail GND row is then
+not a return path, so peripherals must be grounded at the GND holes (owner decision, §0 item 1).
+
+USB-C VBUS passes Task 3's TPS25940A-Q1 and SM6T6V8AY, then its own LM74700-Q1 + DMN3404LQ-7 into the same node.
+The higher input feeds the node through a MOSFET dropping tens of millivolts. The other input is blocked within
+0.75 µs, with only µA of leakage back into it.
+
+A module turned 180° is safe whether or not anything else grounds it. The rail-GND leg blocks, the VIN leg sees
+about 0 V, and the module runs from USB if USB is present.
+
+The node feeds a TPS62903-Q1 buck: 1 MHz, automatic PFM, no output discharge, EN divider to about 4 V, a 2.2 µH
+inductor, and 3.3 V set by 113 k/24.9 k. A supply driving the 3V3 hole to 3.6 V stops the buck switching (inferred,
+bench item 2). With no input, the EN divider keeps the buck off and the back-fed node draws about 15 µA. All power
+parts sit at the USB-C end, away from the MCU.
+
+## 6. Notes and concerns
+
+1. **TPS62903 against TPS62902.**
+   - They share the footprint, die resistances and heat.
+   - The 62902's lower current limit suits the inductor and a supply wrongly tied to the 3V3 hole.
+   - The 62903 is in stock. Design the inductor for the 62903 (≥ 5.6 A) and either part fits.
+2. **LCSC price for TPS62903QRYTRQ1** is $12.25 in ones against DigiKey's $2.24. Confirm it at order time.
+3. **Floating VIN.** With nothing on VIN and USB powering the node, MOSFET leakage can lift the open VIN pins to a
+   volt or two. That is high-impedance and harmless [analysis].
+4. **The LM74700-Q1 datasheet is a 2020 revision** (SNOSD17G).
+5. **USB-only current.**
+   - Nothing here limits the VBUS draw: about 0.97 A at 1.2 A out.
+   - That is more than a default USB 2.0 port (500 mA) or Type-C default current (500/900 mA) allows.
+   - Options: document it; let firmware read CC with the ADC and limit load; or use the TPS25940's current limit.
+6. **Stock is as seen on 2026-12-05 only.** LCSC search is blocked from this machine. LCSC codes came from web
+   searches and were checked on LCSC's product API.
+
+## 7. Bench items
+
+1. **3.6 V on the 3V3 hole with no input.**
+   - Measure the input-node voltage and the current drawn (≈ 15 µA expected).
+   - Confirm the EN divider holds the buck off.
+2. **3.6 V on the 3V3 hole with VIN present.** Confirm no sinking (PFM).
+3. **VBUS sagging toward 4 V at 1 A.** Measure the start and stop points, any body-diode window at start-up, and the
+   MOSFET temperature. Also, at 125 °C, measure the leakage back into each blocked input (VIN blocked with USB
+   live, and the reverse). DMN3404LQ-7 gives no hot IDSS (§2.3).
+4. **125 °C oven soak at 1.2 A out, 3V3 hole loaded.**
+   - Log the regulator board temperature (§3.7, limit 157/142 °C), the board temperature at both ends, and the MCU
+     DTS.
+   - Repeat at the 0.77 A policy point with the MCU at VOS3 25 MHz.
+   - Derive the board-to-air resistance from the board rise and the total dissipation. **Pass if it is ≤ 21 °C/W at
+     0.77 A** (§3.7). This decides whether the [proposed] 3V3-hole derating (§0 lead item) can be relaxed.
+5. **Module turned 180°, with a shared ground on purpose.**
+   - Use a current-limited rail supply at 1 A, then 3 A.
+   - Tie a second ground in turn through a USB host on the same PC, an ST-Link, and a jumper from a signal-row GND
+     hole.
+   - With option (b) fitted, confirm no current flows in the rail-GND leg, and that the module runs from USB when it
+     is present.
+   - Without option (b), measure the fault current and the temperature rise of the ground path and the USB-C GND
+     contacts, to document option (a).
+   - **USB-only, normal orientation, with option (b)** [review N1]:
+     - Power the module from USB with the + rail row undriven. Feed a load (for example 100 mA) from the 3V3 hole
+       and return it to the rail GND row. Confirm that the row floats. Measure how far, and any current injected
+       into a connected MCU pin.
+     - Then jumper the 3V3 hole to the + row. Confirm the row becomes a return, and measure the drain–source drop
+       of the pair.
+
+## 8. Citations (datasheets read)
+
+| Part | Document | Saved as |
+|---|---|---|
+| LM74700-Q1 | TI SNOSD17G, Dec 2020 | `datasheets/LM74700QDBVRQ1_C2941042.pdf` |
+| TPS62903-Q1 | TI SLVSG65A, Mar 2023 | `datasheets/TPS62903QRYTRQ1_C20345985.pdf` |
+| TPS62902-Q1 | TI SLVSG70, Apr 2023 | `datasheets/TPS62902QRYTRQ1_C22445520.pdf` |
+| DMN3404L / DMN3404LQ | Diodes DS31787 Rev 9-2, Jul 2021 | `datasheets/DMN3404LQ-7_C461021.pdf` |
+| SM6T6V8CAY / SM6T6V8AY | ST DS6905 Rev 10, May 2019 | `datasheets/SM6T6V8CAY_C1854502.pdf` |
+| SQ2318CES (alternate) | Vishay S22-1013 Rev A, 12-Dec-2022 | `datasheets/SQ2318CES-T1_GE3_DigiKey.pdf` |
+| TPS25940A-Q1 (Task 3) | TI, Table 7.5 p. 7 | Task 3's `scratchpad/usb/TPS25940-Q1.pdf` |
+| Others (scratchpad only) | TPS2116 SLVSFG1A; TLV62569 SLVSDG1C; LM66100-Q1 SLVSGD6A; LM74202-Q1 SLVSFD0; LM74703-Q1; LM74701-Q1; LM74700D-Q1; LM76202-Q1; TPS62130A-Q1; TPS6216x-Q1; TPS629210-Q1; LMR33620-Q1 SNVSB27C; LMR33630-Q1; ST A6986 DocID026211 Rev 8; A6983 DS14234 Rev 3; Diodes AP63200Q/01Q/03Q/05Q DS43698 Rev 1-2; Diodes AP64350Q DS42745 Rev 1-2; TPS54340-Q1; LMR36015-Q1; LM61460-Q1; TPS2121; TPS2117; LM66200 | `scratchpad/power/` |
+
+**Stock as seen 2026-12-05** (LCSC product API, DigiKey page):
+
+| Part | LCSC | DigiKey |
+|---|---|---|
+| LM74700QDBVRQ1 | C2941042, **1,836** | not checked |
+| TPS62903QRYTRQ1 | C20345985, **2,808** | 0 |
+| TPS62902QRYTRQ1 | C22445520, **0** | 0 |
+| DMN3404LQ-7 | C461021, **2,735** | not checked |
+| SM6T6V8CAY | C1854502, **0** | not checked |
+| SM6T6V8AY | C2970030, **2,225** | not checked |
+| SQ2318AES | C145326, **0** (discontinued) | not checked |
+| SQ2318CES-T1_GE3 | not found | **232** |
+
+Not checked: AP64350Q, LM74700D-Q1, A6986, AP63203Q, LMR33620-Q1.
