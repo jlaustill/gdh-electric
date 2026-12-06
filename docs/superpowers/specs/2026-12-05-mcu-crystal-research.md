@@ -83,3 +83,30 @@ At 40 MHz every common rate divides straight off the crystal; at 25 MHz the FD r
 
 Full agent reports, datasheets and the gm/stock scripts were in the session scratchpad
 (`/tmp/claude-1000/s/501901591547/scratchpad/{hse,lse,st,scripts}`), which is not durable.
+
+## LSE above +125 °C: search result (2026-12-06)
+
+Follow-up to owner decision D5 (footprint doc §5, §9). **Result: none found.** No 32.768 kHz crystal or oscillator
+has both an AEC qualification and a ≥ +150 °C rating. **ABS07AIG stays.**
+
+- **AEC-qualified parts top out at +125 °C:**
+  - crystals: Abracon ABS07AIG, Micro Crystal CM7V/CC7V-T1A, Epson FC-13A/FC2012AA, SII SC-32A, ECS, CTS, Jauch,
+    TXC, KDS;
+  - oscillators: Kyocera MC3225K, Microchip DSA6000;
+  - SiTime SiT1881 (MEMS) is AEC-Q100 Grade 2, +105 °C.
+  No AEC-Q100 Grade 0 32 kHz oscillator was found in any catalog searched.
+- **Parts rated ≥ +150 °C are downhole or MIL parts, with no AEC qualification:**
+  - Statek CXOXULPHT (oscillator, 55 µA typ): stability specified only from +25 °C;
+  - Statek CX4VHT/CX9VHT crystals: ESR typical only;
+  - FMI FMOCHTSW: no orderable code.
+  None is on DigiKey.
+- **ABS07AIG margin when hot:** gm_crit is 0.957 µA/V at its guaranteed 80 kΩ. Oscillation stops only above
+  142 kΩ at LSEDRV = 10, or above 226 kΩ at LSEDRV = 11. Statek's typical data shows ESR rising 1.25–1.43× from
+  25 to 150 °C. Extrapolated, that puts ABS07AIG at about 92 kΩ at 150 °C (1.11 µA/V) [inferred]. The unknown is
+  ageing above the rating, not start-up.
+- **Firmware notes:**
+  - The LSE clock security system detects a dead LSE in Run, Stop and Standby, but not in VBAT mode (RM0468 §8.5.3).
+  - **Open check:** does LSEDRV = 11 stay within ABS07AIG's 0.5 µW drive-level maximum? Verify before the firmware
+    uses drive level 11 when hot.
+- **Fallback, not recommended:** clock the RTC from the HSE (ECS crystal, −40…+150 °C, AEC-Q200) at 40 MHz / 50
+  = 800 kHz through RTCPRE. It loses timekeeping in VBAT, Stop and Standby.
