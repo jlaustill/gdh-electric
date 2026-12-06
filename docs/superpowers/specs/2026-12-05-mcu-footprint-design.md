@@ -122,9 +122,25 @@ How to test:
 - Pins in the matching rail group (only that one) seat in the rail; 3 per net fit inside one rail group.
 - Whether the edge margins look right.
 
-## 5. Open
+## 5. Crystals **[user, 2026-12-05]**
 
-- Select the HSE and LSE crystals (AEC-Q200, −40…125 °C or wider).
+Research and alternates: `2026-12-05-mcu-crystal-research.md`. Datasheets: `datasheets/`.
+
+| Ref | Part | What | Key numbers |
+|---|---|---|---|
+| HSE | **ECS ECS-400-8-33B2Q-JVY-TR3** | 40 MHz, 3.2 × 2.5 mm, AEC-Q200, −40…+150 °C | CL 8 pF, ESR 35 Ω, C0 2 pF → gm_crit 0.884 mA/V (limit 1.5); ±20 ppm at 25 °C, ±150 ppm over temperature |
+| LSE | **Abracon ABS07AIG-32.768kHz-7-T** (LCSC C6277873) | 32.768 kHz, 3.2 × 1.5 mm, AEC-Q200, −40…+125 °C | CL 7 pF, ESR 80 kΩ **guaranteed over −40…+125**, C0 <1.4 pF → gm_crit 0.957 µA/V at LSEDRV = 10 (limit 1.7) |
+
+- **Why 40 MHz:** FDCAN runs straight off hse_ck (RM0468 §8.7.19, the reset default), and 40 MHz divides every
+  common CAN/CAN FD rate up to 5 Mbit/s. The USB DFU bootloader uses HSI48 + CRS (AN2606 Table 143), so the HSE
+  frequency cannot break USB recovery.
+- **Firmware:** set LSEDRV = 10 (medium-high). Load capacitors are CL1 = CL2 = 2·(CL − Cs). Size them once the
+  layout gives the stray capacitance Cs, then tune on the bench (AN2867 §3.3, §4.2).
+- **Sourcing:** the HSE is not on LCSC (DigiKey stocks it). It ships with the MCU through PCBWay.
+
+## 6. Open
+
+- The CAN FD data-phase bitrates in use (40 MHz HSE covers up to 5 Mbit/s directly).
 - Reprint (print 2) to check both rail ends and the USB-C position.
 - The VIN input range. The footprint is symmetric about the rail, so the module also plugs in turned 180°,
   which swaps VIN and GND. **Reverse-polarity protection on VIN** is silently omittable, so per the doctrine

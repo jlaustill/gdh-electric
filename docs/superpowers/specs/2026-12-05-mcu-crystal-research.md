@@ -1,7 +1,7 @@
 # mcu-stm32h725: crystal research (2026-12-05)
 
-Research only. **Nothing here is chosen** until the owner picks; picks go into
-`2026-12-05-mcu-footprint-design.md`. Stock figures were read 2026-12-05 (DigiKey and the LCSC/JLCPCB API;
+Research record. **Chosen 2026-12-05 by the owner:** HSE = ECS ECS-400-8-33B2Q-JVY-TR3 (40 MHz),
+LSE = Abracon ABS07AIG-32.768kHz-7-T; see `2026-12-05-mcu-footprint-design.md` §5. The rest are alternates. Stock figures were read 2026-12-05 (DigiKey and the LCSC/JLCPCB API;
 Mouser blocked automated reads). Each datasheet was downloaded and checked to start with `%PDF`. The values
 are datasheet maximums unless marked typ.
 
