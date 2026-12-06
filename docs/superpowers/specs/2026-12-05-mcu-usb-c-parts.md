@@ -194,7 +194,7 @@ a shorted connector. The ceiling must be one number, used for VBUS and CC alike.
 
 | Part | Input rating | Qualification | OVP behaviour | Verdict |
 |---|---|---|---|---|
-| **TI TPS25940xx-Q1** (TPS25940AQRVCTQ1) | 2.7–18 V operating; **abs. max 20 V, 22 V for 10 ms** (p. 5, Table 7.1) | **AEC-Q100 Grade 1, −40…+125 °C ambient** (p. 1) | OVP threshold set by a divider on a 0.99 V ±2 % reference (V(OVPR), p. 6); disable delay 2 µs (p. 8); reverse current blocking (p. 1); 42 mΩ; WQFN-20 3 × 4 mm leadless | **[proposed] for an ≤ 18 V ceiling only.** Datasheet-proven Grade 1. Recommended input is 18 V (p. 5); 20 V is the absolute maximum and above it nothing is guaranteed. Leadless WQFN-20: accepted because no leaded Grade 1 OVP switch with reverse blocking was found, and it is a rework risk (hot air needed) the owner should weigh. LCSC and DigiKey stock not checked, so the non-LCSC flag cannot yet be given. |
+| **TI TPS25940xx-Q1** (TPS25940AQRVCTQ1) | 2.7–18 V operating; **abs. max 20 V, 22 V for 10 ms** (p. 5, Table 7.1) | **AEC-Q100 Grade 1, −40…+125 °C ambient** (p. 1) | OVP threshold set by a divider on a 0.99 V ±2 % reference (V(OVPR), p. 6); disable delay 2 µs (p. 8); reverse-current comparator trips at −55…−77 mV, so it is not an ideal diode (p. 7); 42 mΩ; WQFN-20 3 × 4 mm leadless | **[proposed] for an ≤ 18 V ceiling only.** Datasheet-proven Grade 1. Recommended input is 18 V (p. 5); 20 V is the absolute maximum and above it nothing is guaranteed. Leadless WQFN-20: accepted because no leaded Grade 1 OVP switch with reverse blocking was found, and it is a rework risk (hot air needed) the owner should weigh. LCSC and DigiKey stock not checked, so the non-LCSC flag cannot yet be given. |
 | TI TPS25200-Q1 (TPS25200QDRVRQ1) | 2.5–6.5 V operating; abs. max IN **20 V** (p. 3, no 18 V-class recommendation, so lower margin than TPS25940) | AEC-Q100 stated, **grade not stated**; junction −40…+125 °C only (p. 4); order table "−40 to 125" (p. 21) | Fixed 5.25–5.55 V output clamp, disconnect above 7.6 V (p. 1, p. 5) | Fallback; grade and ambient not proven, same problem as UCS4002. WSON-6 leadless. |
 | TI LM74502-Q1 | 60 V class | AEC-Q100 [snippet] | OV threshold about 37 V [snippet] | Threshold far above a 5 V rail; not suitable. |
 | ADI LTC4367 | up to 100 V [snippet] | AEC-Q100 [snippet]; grade not seen | adjustable OV/UV [snippet] | **Lead, not verified:** analog.com was unreachable. This is the only candidate that might reach a ceiling above 18 V. A second web search (round 2) for a Grade 1 OVP or eFuse part with a 28–60 V rating from onsemi, Diodes, MPS, Richtek, ADI or Nexperia returned none; TI's 28 V eFuse family has no -Q1 datasheet (TI returns 404 for TPS25947-Q1, TPS2663-Q1, TPS2595-Q1 and similar). |
@@ -202,13 +202,16 @@ a shorted connector. The ceiling must be one number, used for VBUS and CC alike.
 ### 5.3 Proposed VBUS scheme (for the ≤ 18 V ceiling) **[proposed]**
 
 1. Connector VBUS → **OVP switch TPS25940xx-Q1**, trip threshold from a divider on the OVP pin (V(OVPR)
-   0.99 V ±2 %, p. 6). It opens in about 2 µs on an over-voltage (p. 8) and blocks reverse current (p. 1).
+   0.99 V ±2 %, p. 6). It opens in about 2 µs on an over-voltage (p. 8). **It is not the ideal diode**: its reverse-current comparator only trips at V(IN) − V(OUT) = −55…−77 mV (−66 mV typ, V(REVTH), Table 7.5, p. 7), so roughly 0.9–3 A can flow backwards through the 42 mΩ switch before it opens [analysis, from the Task 2 review]. The ideal diode (LM74700-Q1 plus MOSFET, Task 2) goes after it.
    **Trip window [analysis]:** the trip must sit above 5.5 V (vSafe5V maximum) and below the TVS's minimum
    breakdown at the cold end, 6.45 V × (1 + 5.7 × 10⁻⁴ × (−65)) ≈ 6.21 V at −40 °C (SM6T Table 2 note 1, p. 3).
    With ±2 % on the reference plus divider tolerance, a nominal 6.0 V trip can reach about 6.2 V, so the window
    is tight: use ≤ 0.5 % divider resistors and state the tolerance in the Task 2 hand-off.
-2. **TVS ST SM6T6V8AY (LCSC C2970030, 2,225 in stock) on the OUT side of the switch.** It sees only the few
-   microseconds before the switch opens. Datasheet: AEC-Q101 (p. 1), VRM 5.8 V, VBR 6.45–7.14 V, VCL 10.5 V at 57 A
+2. **TVS on the OUT side of the switch, as TI's own §11.1 specifies: "A 18-V TVS across output to GND to absorb
+   positive spikes" (TPS25940-Q1 p. 38).** TI names an **18 V** TVS there. On this 5 V node an 18 V part would clamp
+   far above what the ORing element and regulator downstream can take (§5.4), so the proposed part is a 5.8 V
+   stand-off TVS, ST SM6T6V8AY (LCSC C2970030, 2,225 in stock). If Task 2's downstream parts tolerate it, TI's
+   18 V figure is the alternative. The TVS sees only the few microseconds before the switch opens. Datasheet: AEC-Q101 (p. 1), VRM 5.8 V, VBR 6.45–7.14 V, VCL 10.5 V at 57 A
    (10/1000 µs), 14.4 V at 275 A (8/20 µs), R_D 0.059 Ω (Table 2, p. 3), Tj −55…+150 °C (p. 2). At 125 °C
    (αT 5.7 × 10⁻⁴ per °C, note 1) VBR max is about 7.55 V and VCL about 11.1 V at 57 A [analysis]. A trip above
    5.8 V puts the TVS above its stand-off, where its leakage is not specified.
@@ -235,8 +238,7 @@ a shorted connector. The ceiling must be one number, used for VBUS and CC alike.
 | ≤ 18 V (TPS25940xx-Q1) | held at or below the trip threshold, about 6.0–6.2 V, plus the TVS clamp during the trip delay | **≥ 6.5 V DC and ≥ 11.1 V transient (125 °C figure)** |
 | above 18 V | no part proposed | to be set when a part is found |
 
-- The TPS25940xx-Q1 already blocks reverse current from OUT to IN; Task 2 may use that, or its own ORing,
-  against Review Focus 2.
+- **Stack: connector VBUS → OVP (TPS25940A-Q1) → ideal diode (LM74700-Q1 + MOSFET, Task 2) → ORed node.** The TPS25940xx-Q1 must **not** replace the ideal diode: its reverse-current comparator trips only at V(IN) − V(OUT) = −55…−77 mV (V(REVTH), p. 7), which lets about 0.9–3 A flow backwards first. Review Focus 2 (no back-feed into the host's USB port or the rail) is met by the ideal diode, not by the OVP switch.
 - Trip tolerance: ±2 % reference plus the divider (§5.3 item 1).
 - The 7.1–7.8 V figures given earlier applied to surge transients only; a 5 V source does not flow current through
   the TVS in normal operation.
