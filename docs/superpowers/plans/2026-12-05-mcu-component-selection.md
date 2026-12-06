@@ -13,8 +13,8 @@ that worked for the crystals:
 3. The owner picks.
 4. The pick is committed.
 
-Task 1 fixes the circuit; Tasks 2–6 are independent of one another and can run in parallel; Task 7 needs all of
-them; Task 8 hands off to KiCad.
+Task 1 fixes the circuit; Tasks 2–5 are independent of one another and can run in parallel; Task 6 needs all of
+them; Task 7 hands off to KiCad.
 
 **Tech stack:** DS13311 (STM32H725 datasheet), RM0468, AN5419 (H72x/73x hardware getting started), AN2867,
 the NUCLEO-H723ZG schematic (MB1364), `pdftotext -layout`, LCSC/JLCPCB and DigiKey lookups, KiCad MCP,
@@ -44,6 +44,8 @@ easyeda2kicad.
   stated reason.
 - **Doctrine:** anything silently omittable goes on the module; anything the use case forces goes on a carrier
   (`spec/README.md` Part 1 §5).
+- **Purpose-built ICs [user]:** where a purpose-made IC exists for a job (USB port protection, power muxing,
+  ideal-diode ORing), prefer it over a discrete construction.
 - **Pins:** no CubeMX. Assign pins from DS13311 tables only.
 - **Decisions:** a pick is **[proposed]** until the owner says yes; commit as soon as the owner agrees, not at session end.
 
@@ -70,16 +72,16 @@ easyeda2kicad.
 
 **Interfaces:**
 - Produces: a table, one row per circuit block: function | values | requirement each part must meet | source
-  (doc, page). Tasks 2–6 search against these rows.
+  (doc, page). Tasks 2–5 search against these rows.
 
-- [ ] **Step 1: Ask the owner the open doctrine questions** (Claude's recommendation in brackets):
-  1. **ESD/TVS on the 100 broken-out GPIO?** [No. What to protect against depends on what each pin is wired to,
-     so it is use-case-forced: the carrier's or the connected module's job, as `crd-mcp2562` does for CAN. The
-     module's own external ports, VIN and USB-C, are protected.]
-  2. **Status/power LED?** [None. Doctrine puts LEDs on carriers.]
-  3. **Headers fitted at the factory or supplied loose?** [Loose. A module going onto a carrier must be soldered
-     flat without pins.]
-  4. **3V3 pin current budget for external parts?** [300 mA, which sizes the regulator in Task 2.]
+- [x] **Step 1: Owner decisions [user, 2026-12-05]:**
+  1. **No ESD/TVS on the 100 broken-out GPIO.** What to protect against depends on what each pin is wired to,
+     so it is the carrier's or the connected module's job. The module's own external ports, VIN and USB-C, are
+     protected.
+  2. **No status/power LED.** Doctrine puts LEDs on carriers.
+  3. **Headers are not part of the module.** The end user fits them, so there is no header task.
+  4. **3V3 pin budget: 500 mA for external parts** "if possible", on top of the MCU's own worst case. This
+     sizes the regulator in Task 2.
 - [ ] **Step 2: Extract the reference circuit.**
   - Sources: AN5419 (SMPS-only supply configuration), DS13311 §5–6 power sections, and the NUCLEO-H723ZG
     schematic.
@@ -164,21 +166,7 @@ easyeda2kicad.
   - Expected: all pass.
 - [ ] **Step 3: Owner picks; commit.**
 
-### Task 6: Headers (male down-pins, female up-sockets)
-
-**Interfaces:**
-- Produces: the male 1×28 (×2) and 1×3 (×2, rail) and female 1×28 (×2) parts, listed under "breadboard kit,
-  supplied loose" if Task 1 decision 3 holds.
-
-- [ ] **Step 1: Research** 2.54 mm headers with a housing rated to +125 °C or more (PA9T, LCP or similar, not
-  nylon 6/6), gold-flash contacts, and a female socket whose tails can be trimmed flush.
-- [ ] **Step 2: Verify.** Check each of:
-  - Housing temperature rating and plating, from the datasheet.
-  - Male pin length is right for breadboard depth.
-  - The tails of print 2's female socket trim flush (owner bench check).
-- [ ] **Step 3: Owner picks; commit.**
-
-### Task 7: Pin assignment
+### Task 6: Pin assignment
 
 **Files:**
 - Modify: `docs/superpowers/specs/2026-12-05-mcu-footprint-design.md`: add a "Pin map" section of 112 rows,
@@ -202,13 +190,13 @@ easyeda2kicad.
   - Expected: a script count of signals = 100 and no duplicates.
 - [ ] **Step 3: Owner reviews; commit.**
 
-### Task 8: BOM skeleton and KiCad libraries (handoff)
+### Task 7: BOM skeleton and KiCad libraries (handoff)
 
 **Files:**
 - Create: `modules/mcu-stm32h725/v0.0.1/BOM.csv` (draft, UTF-8, with a `Datasheet` column) and
   `modules/mcu-stm32h725/v0.0.1/datasheets/`.
 
-- [ ] **Step 1: Assemble the BOM** from Tasks 2–6 plus the MCU and crystals.
+- [ ] **Step 1: Assemble the BOM** from Tasks 2–5 plus the MCU and crystals.
 - [ ] **Step 2: Get a symbol and footprint for every part.** Try easyeda2kicad first, then KiCad's bundled
   libraries, then build from the datasheet. Footprints include the 2.2" × 2.8" outline with every hole at its
   footprint-doc §2 position.
