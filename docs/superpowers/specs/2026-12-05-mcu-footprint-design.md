@@ -63,7 +63,9 @@ breadboards sharing one rail strip.
 ## 3. Pin-out rules **[user]**
 
 - **On the module and not broken out:** the HSE crystal (PH0/PH1). CAN bit timing needs it, and a crystal cannot
-  work across a header. The 32.768 kHz LSE crystal (PC14/PC15) is handled the same way **[proposed]**.
+  work across a header. The 32.768 kHz LSE crystal (PC14/PC15) is handled the same way **[user]**: without it the RTC runs on the
+  internal LSI, 29.4–33.6 kHz over −40…125 °C (DS13311 Table 42), up to ~2 h/day of drift. Both crystals are
+  to be the best automotive (AEC-Q200) parts available.
 - **Broken out even though used on the module.** A module sealed inside an enclosure must still expose these to
   whatever it is wired to (right to repair):
   - **PA11/PA12** (USB D−/D+): routed to the USB-C **and** to header pins.
@@ -122,7 +124,7 @@ How to test:
 
 ## 5. Open
 
-- Confirm the LSE crystal stays on the module.
+- Select the HSE and LSE crystals (AEC-Q200, −40…125 °C or wider).
 - Reprint (print 2) to check both rail ends and the USB-C position.
 - The VIN input range. The footprint is symmetric about the rail, so the module also plugs in turned 180°,
   which swaps VIN and GND. **Reverse-polarity protection on VIN** is silently omittable, so per the doctrine
