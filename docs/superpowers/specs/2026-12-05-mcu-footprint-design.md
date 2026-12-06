@@ -160,7 +160,529 @@ Research and alternates: `2026-12-05-mcu-crystal-research.md`. Datasheets: `data
 
 ## 7. Open
 
-- Pin assignment: which signal goes on which hole. Outer rows get CAN, UART, SPI and SWD. Keep the ROM
-  bootloader pins reachable (crystal research doc, "Bootloader pins").
+- ~~Pin assignment: which signal goes on which hole.~~ See §8 **[proposed]**.
 - Power-path parts: the 3.3 V regulator, the VIN/VBUS ORing, and reverse-polarity protection (§6).
 - ~~Spec amendments~~ approved by the owner 2026-12-05 and made in `spec/README.md` (Part 1 §3, Part 2 §1, §5).
+
+## 8. Pin map **[proposed]**
+
+The pins are assigned from DS13311 Rev 5 alone, with no CubeMX:
+- Table 8 for the LQFP144 pin numbers, the I/O structures and the additional functions;
+- Table 9 for the alternate functions and their AF numbers.
+
+The KiCad symbol and footprint pin numbers follow this table.
+
+**Conventions.**
+- Coordinates are those of `mcu-footprint/fit-test.scad`. The origin is the module center. x runs across the
+  breadboards and y runs along the rail.
+- **L** is the −x side and **R** the +x side, seen from the top. Outer rows sit at x = ±26.67 mm and inner rows at
+  ±24.13 mm (§2).
+- Position 1 is at the −y end: the "in line" rail end, opposite the USB-C. y = (position − 14.5) × 2.54 mm.
+- **MCU orientation [proposed]:** pin 1 toward the (−x, +y) corner, as the pin-1 dot in `fit-test.scad`. With
+  that orientation:
+  - the package's left edge (pins 1–36) faces the L rows;
+  - the bottom edge (37–72) faces position 1;
+  - the right edge (73–108) faces the R rows;
+  - the top edge (109–144) faces the USB-C end.
+
+  So PA11/PA12 (pins 100/101) sit at the +y end of the right edge, the corner nearest the USB-C. BOOT0 (135) is
+  on the top edge, near the buttons. VREF+ (35) and most ADC pins sit at the (−x, −y) corner.
+
+### Board view
+
+GND is in bold. **(TT)** marks a pin that takes at most 4.0 V (see "5 V" below). The outer rows are the breadboard
+pins; the inner rows are the sockets above the channel.
+
+| Position | y (mm) | L outer | L inner | R inner | R outer |
+|---|---|---|---|---|---|
+| 1 | −34.29 | PB1 | PE10 | PE15 | PE11 |
+| 2 | −31.75 | PB0 (TT) | PE9 (TT) | PB14 | PE12 |
+| 3 | −29.21 | PC5 (TT) | PE8 (TT) | PB15 | PE13 |
+| 4 | −26.67 | PC4 (TT) | PE7 (TT) | PD8 | PE14 |
+| 5 | −24.13 | **GND** | PF15 | PD9 | PB10 |
+| 6 | −21.59 | PA7 (TT) | PF14 | PD10 | PB11 |
+| 7 | −19.05 | PA6 | PF11 | PD11 | PB12 |
+| 8 | −16.51 | PA5 (TT) | PB2 | PD12 | PB13 |
+| 9 | −13.97 | PA4 (TT) | PF10 | PD13 | **GND** |
+| 10 | −11.43 | PA3 | **GND** | **GND** | PC9 |
+| 11 | −8.89 | PA2 | PF9 | PD14 | PA8 |
+| 12 | −6.35 | PA1 | PF8 | PD15 | PA9 |
+| 13 | −3.81 | PA0 | VBAT | PG6 | PA10 |
+| 14 | −1.27 | **GND** | PE6 | PG7 | PA11 |
+| 15 | 1.27 | VREF+ | PE5 | PG8 | PA12 |
+| 16 | 3.81 | PC3_C (TT) | PE4 | PC6 | **GND** |
+| 17 | 6.35 | PC2_C (TT) | PE3 | PC7 | 3V3 |
+| 18 | 8.89 | PC1 | PE2 | PC8 | PA13 |
+| 19 | 11.43 | PC0 | **GND** | **GND** | PA14 |
+| 20 | 13.97 | **GND** | PE1 | PD2 | NRST |
+| 21 | 16.51 | PF7 | PE0 | PD3 | PB3 |
+| 22 | 19.05 | PF6 | PB5 | PD4 | PA15 |
+| 23 | 21.59 | PC13 | PB4 | PD5 | PC10 |
+| 24 | 24.13 | PB9 | PG14 | PD6 | PC11 |
+| 25 | 26.67 | PB8 | PG13 | PD7 | PC12 |
+| 26 | 29.21 | BOOT0 | PG12 | PG9 | **GND** |
+| 27 | 31.75 | PB7 | PG11 | PG10 | PD0 |
+| 28 | 34.29 | PB6 | **GND** | **GND** | PD1 |
+
+### Pin map table
+
+One row per hole. The Functions column lists only the functions this map intends the pin for; every pin has
+more.
+
+| Side | Row | Position | x (mm) | y (mm) | Signal | LQFP144 pin | I/O structure | Functions (AFn: DS13311 Table 9; no AF: Table 8 additional function) | Note |
+|---|---|---|---|---|---|---|---|---|---|
+| L | outer | 1 | −26.67 | −34.29 | PB1 | 50 | FT_ha | ADC12_INP5, TIM3_CH4 (AF2), TIM1_CH3N (AF1) |  |
+| L | outer | 2 | −26.67 | −31.75 | PB0 | 49 | TT_ha | ADC12_INP9, TIM3_CH3 (AF2), OPAMP1_VINP |  |
+| L | outer | 3 | −26.67 | −29.21 | PC5 | 48 | TT_ha | ADC12_INP8, ADC12_INN4 |  |
+| L | outer | 4 | −26.67 | −26.67 | PC4 | 47 | TT_ha | ADC12_INP4 |  |
+| L | outer | 5 | −26.67 | −24.13 | GND | — | — | — | analog group ground |
+| L | outer | 6 | −26.67 | −21.59 | PA7 | 46 | TT_ha | SPI1_MOSI (AF5), ADC12_INP7, TIM3_CH2 (AF2) | bootloader SPI1 |
+| L | outer | 7 | −26.67 | −19.05 | PA6 | 45 | FT_ha | SPI1_MISO (AF5), ADC12_INP3, TIM3_CH1 (AF2) | bootloader SPI1 |
+| L | outer | 8 | −26.67 | −16.51 | PA5 | 44 | TT_ha | SPI1_SCK (AF5), DAC1_OUT2, ADC12_INP19 | bootloader SPI1 |
+| L | outer | 9 | −26.67 | −13.97 | PA4 | 43 | TT_ha | SPI1_NSS (AF5), DAC1_OUT1, ADC12_INP18 | bootloader SPI1 |
+| L | outer | 10 | −26.67 | −11.43 | PA3 | 40 | FT_ha | USART2_RX (AF7), ADC12_INP15, TIM2_CH4 (AF1) | bootloader USART2 |
+| L | outer | 11 | −26.67 | −8.89 | PA2 | 39 | FT_ha | USART2_TX (AF7), ADC12_INP14, TIM2_CH3 (AF1) | bootloader USART2 |
+| L | outer | 12 | −26.67 | −6.35 | PA1 | 38 | FT_ha | ADC1_INP17, TIM2_CH2 (AF1), UART4_RX (AF8) |  |
+| L | outer | 13 | −26.67 | −3.81 | PA0 | 37 | FT_ha | ADC1_INP16, WKUP1, TIM2_CH1 (AF1), UART4_TX (AF8) |  |
+| L | outer | 14 | −26.67 | −1.27 | GND | — | — | — | beside VREF+ |
+| L | outer | 15 | −26.67 | 1.27 | VREF+ | 35 | — | — | ADC/DAC reference, 4.0 V max; 47 Ω from VDDA fitted (B8): remove it before driving an external reference, do not load |
+| L | outer | 16 | −26.67 | 3.81 | PC3_C | 31 | TT_a | ADC3_INP1 | ADC3 direct input; digital functions of PC3 only through the analog switch, ≤ 1 mA |
+| L | outer | 17 | −26.67 | 6.35 | PC2_C | 30 | TT_a | ADC3_INP0, ADC3_INN1 | ADC3 direct input; digital functions of PC2 only through the analog switch, ≤ 1 mA |
+| L | outer | 18 | −26.67 | 8.89 | PC1 | 29 | FT_ha | ADC123_INP11, ADC123_INN10 |  |
+| L | outer | 19 | −26.67 | 11.43 | PC0 | 28 | FT_ha | ADC123_INP10 |  |
+| L | outer | 20 | −26.67 | 13.97 | GND | — | — | — | between the ADC holes and CAN 3 |
+| L | outer | 21 | −26.67 | 16.51 | PF7 | 21 | FT_ha | FDCAN3_TX (AF2), UART7_TX (AF7), ADC3_INP3, SPI5_SCK (AF5) | CAN 3 |
+| L | outer | 22 | −26.67 | 19.05 | PF6 | 20 | FT_ha | FDCAN3_RX (AF2), UART7_RX (AF7), ADC3_INP8, SPI5_NSS (AF5) | CAN 3 |
+| L | outer | 23 | −26.67 | 21.59 | PC13 | 9 | FT | WKUP4, RTC_TS | low drive (±3 mA): suits a button input |
+| L | outer | 24 | −26.67 | 24.13 | PB9 | 137 | FT_fh | I2C1_SDA (AF4), TIM4_CH4 (AF2) | bootloader I2C1 SDA |
+| L | outer | 25 | −26.67 | 26.67 | PB8 | 136 | FT_fh | I2C1_SCL (AF4), TIM4_CH3 (AF2) |  |
+| L | outer | 26 | −26.67 | 29.21 | BOOT0 | 135 | B | — | also the BOOT0 button; high at reset starts the ROM bootloader (B13); 0–9 V |
+| L | outer | 27 | −26.67 | 31.75 | PB7 | 134 | FT_fa | I2C1_SDA (AF4), TIM4_CH2 (AF2) |  |
+| L | outer | 28 | −26.67 | 34.29 | PB6 | 133 | FT_fh | I2C1_SCL (AF4), TIM4_CH1 (AF2) | bootloader I2C1 SCL |
+| L | inner | 1 | −24.13 | −34.29 | PE10 | 60 | FT_ha | TIM1_CH2N (AF1), UART7_CTS (AF7) |  |
+| L | inner | 2 | −24.13 | −31.75 | PE9 | 59 | TT_ha | TIM1_CH1 (AF1) |  |
+| L | inner | 3 | −24.13 | −29.21 | PE8 | 58 | TT_ha | UART7_TX (AF7), TIM1_CH1N (AF1) |  |
+| L | inner | 4 | −24.13 | −26.67 | PE7 | 57 | TT_ha | UART7_RX (AF7), TIM1_ETR (AF1) |  |
+| L | inner | 5 | −24.13 | −24.13 | PF15 | 54 | FT_fh | I2C4_SDA (AF4) |  |
+| L | inner | 6 | −24.13 | −21.59 | PF14 | 53 | FT_fha | I2C4_SCL (AF4), ADC2_INP6 |  |
+| L | inner | 7 | −24.13 | −19.05 | PF11 | 52 | FT_ha | ADC1_INP2, SPI5_MOSI (AF5) |  |
+| L | inner | 8 | −24.13 | −16.51 | PB2 | 51 | FT_ha | RTC_OUT (AF0), SPI3_MOSI (AF7) |  |
+| L | inner | 9 | −24.13 | −13.97 | PF10 | 24 | FT_ha | ADC3_INP6 |  |
+| L | inner | 10 | −24.13 | −11.43 | GND | — | — | — |  |
+| L | inner | 11 | −24.13 | −8.89 | PF9 | 23 | FT_ha | ADC3_INP2, SPI5_MOSI (AF5), TIM14_CH1 (AF9) |  |
+| L | inner | 12 | −24.13 | −6.35 | PF8 | 22 | FT_ha | ADC3_INP7, SPI5_MISO (AF5), TIM13_CH1 (AF9) |  |
+| L | inner | 13 | −24.13 | −3.81 | VBAT | 8 | — | — | backup supply, 4.0 V max; diode + resistor from VDD by default (B9) |
+| L | inner | 14 | −24.13 | −1.27 | PE6 | 5 | FT_h | SPI4_MOSI (AF5), TIM15_CH2 (AF4) |  |
+| L | inner | 15 | −24.13 | 1.27 | PE5 | 4 | FT_h | SPI4_MISO (AF5), TIM15_CH1 (AF4) |  |
+| L | inner | 16 | −24.13 | 3.81 | PE4 | 3 | FT_h | SPI4_NSS (AF5), TIM15_CH1N (AF4) |  |
+| L | inner | 17 | −24.13 | 6.35 | PE3 | 2 | FT_h | USART10_TX (AF11) |  |
+| L | inner | 18 | −24.13 | 8.89 | PE2 | 1 | FT_h | SPI4_SCK (AF5), USART10_RX (AF4) |  |
+| L | inner | 19 | −24.13 | 11.43 | GND | — | — | — |  |
+| L | inner | 20 | −24.13 | 13.97 | PE1 | 139 | FT_h | UART8_TX (AF8) |  |
+| L | inner | 21 | −24.13 | 16.51 | PE0 | 138 | FT_h | UART8_RX (AF8) |  |
+| L | inner | 22 | −24.13 | 19.05 | PB5 | 132 | FT_h | SPI3_MOSI (AF7), TIM3_CH2 (AF2) |  |
+| L | inner | 23 | −24.13 | 21.59 | PB4 | 131 | FT_h | SPI3_MISO (AF6), TIM3_CH1 (AF2) | NJTRST after reset |
+| L | inner | 24 | −24.13 | 24.13 | PG14 | 127 | FT_h | USART6_TX, SPI6_MOSI (AF5) |  |
+| L | inner | 25 | −24.13 | 26.67 | PG13 | 126 | FT_h | SPI6_SCK (AF5), LPTIM1_OUT (AF1) |  |
+| L | inner | 26 | −24.13 | 29.21 | PG12 | 125 | FT_h | SPI6_MISO (AF5), USART10_TX (AF4) |  |
+| L | inner | 27 | −24.13 | 31.75 | PG11 | 124 | FT_h | USART10_RX (AF4), SPI1_SCK (AF5) |  |
+| L | inner | 28 | −24.13 | 34.29 | GND | — | — | — |  |
+| R | inner | 1 | 24.13 | −34.29 | PE15 | 65 | FT_h | TIM1_BKIN (AF1) |  |
+| R | inner | 2 | 24.13 | −31.75 | PB14 | 74 | FT_h | SPI2_MISO (AF5), TIM12_CH1 (AF2) |  |
+| R | inner | 3 | 24.13 | −29.21 | PB15 | 75 | FT_h | SPI2_MOSI (AF5), TIM12_CH2 (AF2) |  |
+| R | inner | 4 | 24.13 | −26.67 | PD8 | 76 | FT_h | USART3_TX (AF7) | bootloader USART3, second option |
+| R | inner | 5 | 24.13 | −24.13 | PD9 | 77 | FT_h | USART3_RX (AF7) | bootloader USART3, second option |
+| R | inner | 6 | 24.13 | −21.59 | PD10 | 78 | FT_h | USART3_CK (AF7) |  |
+| R | inner | 7 | 24.13 | −19.05 | PD11 | 81 | FT_h | I2C4_SMBA (AF4), LPTIM2_IN2 (AF3) |  |
+| R | inner | 8 | 24.13 | −16.51 | PD12 | 82 | FT_fh | TIM4_CH1 (AF2), I2C4_SCL (AF4) |  |
+| R | inner | 9 | 24.13 | −13.97 | PD13 | 83 | FT_fh | TIM4_CH2 (AF2), I2C4_SDA (AF4) |  |
+| R | inner | 10 | 24.13 | −11.43 | GND | — | — | — |  |
+| R | inner | 11 | 24.13 | −8.89 | PD14 | 84 | FT_h | TIM4_CH3 (AF2), UART9_RX (AF11) |  |
+| R | inner | 12 | 24.13 | −6.35 | PD15 | 85 | FT_h | TIM4_CH4 (AF2), UART9_TX (AF11) |  |
+| R | inner | 13 | 24.13 | −3.81 | PG6 | 86 | FT_h | TIM17_BKIN (AF1) |  |
+| R | inner | 14 | 24.13 | −1.27 | PG7 | 87 | FT_h | USART6_CK (AF7) |  |
+| R | inner | 15 | 24.13 | 1.27 | PG8 | 88 | FT_h | SPI6_NSS (AF5), USART6_RTS (AF7) |  |
+| R | inner | 16 | 24.13 | 3.81 | PC6 | 93 | FT_h | USART6_TX (AF7), TIM3_CH1 (AF2), TIM8_CH1 (AF3) |  |
+| R | inner | 17 | 24.13 | 6.35 | PC7 | 94 | FT_h | USART6_RX (AF7), TIM3_CH2 (AF2), TIM8_CH2 (AF3) |  |
+| R | inner | 18 | 24.13 | 8.89 | PC8 | 95 | FT_h | TIM3_CH3 (AF2), TIM8_CH3 (AF3), SDMMC1_D0 (AF12) |  |
+| R | inner | 19 | 24.13 | 11.43 | GND | — | — | — |  |
+| R | inner | 20 | 24.13 | 13.97 | PD2 | 114 | FT_h | UART5_RX (AF8), SDMMC1_CMD (AF12) |  |
+| R | inner | 21 | 24.13 | 16.51 | PD3 | 115 | FT_h | USART2_CTS (AF7), SPI2_SCK (AF5) |  |
+| R | inner | 22 | 24.13 | 19.05 | PD4 | 116 | FT_h | USART2_RTS (AF7) |  |
+| R | inner | 23 | 24.13 | 21.59 | PD5 | 117 | FT_h | USART2_TX (AF7) |  |
+| R | inner | 24 | 24.13 | 24.13 | PD6 | 120 | FT_h | USART2_RX (AF7), SPI3_MOSI (AF5) |  |
+| R | inner | 25 | 24.13 | 26.67 | PD7 | 121 | FT_h | SPI1_MOSI (AF5), USART2_CK (AF7) |  |
+| R | inner | 26 | 24.13 | 29.21 | PG9 | 122 | FT_h | FDCAN3_TX (AF2), SPI1_MISO (AF5), USART6_RX (AF7) |  |
+| R | inner | 27 | 24.13 | 31.75 | PG10 | 123 | FT_h | FDCAN3_RX (AF2), SPI1_NSS (AF5) |  |
+| R | inner | 28 | 24.13 | 34.29 | GND | — | — | — |  |
+| R | outer | 1 | 26.67 | −34.29 | PE11 | 61 | FT_ha | SPI4_NSS (AF5), TIM1_CH2 (AF1) | bootloader SPI4 |
+| R | outer | 2 | 26.67 | −31.75 | PE12 | 62 | FT_h | SPI4_SCK (AF5), TIM1_CH3N (AF1) | bootloader SPI4 |
+| R | outer | 3 | 26.67 | −29.21 | PE13 | 63 | FT_h | SPI4_MISO (AF5), TIM1_CH3 (AF1) | bootloader SPI4 |
+| R | outer | 4 | 26.67 | −26.67 | PE14 | 64 | FT_h | SPI4_MOSI (AF5), TIM1_CH4 (AF1) | bootloader SPI4 |
+| R | outer | 5 | 26.67 | −24.13 | PB10 | 66 | FT_fh | USART3_TX (AF7), I2C2_SCL (AF4), TIM2_CH3 (AF1) | bootloader USART3 |
+| R | outer | 6 | 26.67 | −21.59 | PB11 | 67 | FT_f | USART3_RX (AF7), I2C2_SDA (AF4), TIM2_CH4 (AF1) | bootloader USART3 |
+| R | outer | 7 | 26.67 | −19.05 | PB12 | 72 | FT_h | FDCAN2_RX (AF9) | CAN 2 |
+| R | outer | 8 | 26.67 | −16.51 | PB13 | 73 | FT_h | FDCAN2_TX (AF9) | CAN 2 |
+| R | outer | 9 | 26.67 | −13.97 | GND | — | — | — | beside CAN 2 |
+| R | outer | 10 | 26.67 | −11.43 | PC9 | 96 | FT_fh | I2C3_SDA (AF4), MCO2 (AF0), TIM3_CH4 (AF2) | bootloader I2C3 SDA |
+| R | outer | 11 | 26.67 | −8.89 | PA8 | 97 | FT_fh | I2C3_SCL (AF4), MCO1 (AF0), TIM1_CH1 (AF1) | bootloader I2C3 SCL |
+| R | outer | 12 | 26.67 | −6.35 | PA9 | 98 | FT_u | USART1_TX (AF7) | bootloader USART1 |
+| R | outer | 13 | 26.67 | −3.81 | PA10 | 99 | FT_u | USART1_RX (AF7) | bootloader USART1 |
+| R | outer | 14 | 26.67 | −1.27 | PA11 | 100 | FT_u | OTG_HS_DM | USB D−, full speed (12 Mbit/s); also wired to the USB-C: keep its breadboard strip empty when using USB |
+| R | outer | 15 | 26.67 | 1.27 | PA12 | 101 | FT_u | OTG_HS_DP | USB D+, full speed (12 Mbit/s); also wired to the USB-C: keep its breadboard strip empty when using USB |
+| R | outer | 16 | 26.67 | 3.81 | GND | — | — | — | debug cluster; beside USB |
+| R | outer | 17 | 26.67 | 6.35 | 3V3 | — | — | — | debug cluster (probe VTref); regulator output, 500 mA for external parts |
+| R | outer | 18 | 26.67 | 8.89 | PA13 | 102 | FT | SWDIO (AF0) | debug cluster |
+| R | outer | 19 | 26.67 | 11.43 | PA14 | 107 | FT | SWCLK (AF0) | debug cluster |
+| R | outer | 20 | 26.67 | 13.97 | NRST | 27 | RST | — | debug cluster; also the RESET button; drive open-drain only (B12); 4.0 V max |
+| R | outer | 21 | 26.67 | 16.51 | PB3 | 130 | FT_h | TRACESWO (AF0) | debug cluster (SWO) |
+| R | outer | 22 | 26.67 | 19.05 | PA15 | 108 | FT | SPI3_NSS (AF6), TIM2_CH1 (AF1) | bootloader SPI3 |
+| R | outer | 23 | 26.67 | 21.59 | PC10 | 109 | FT_fh | SPI3_SCK (AF6), UART4_TX (AF8) | bootloader SPI3 |
+| R | outer | 24 | 26.67 | 24.13 | PC11 | 110 | FT_fh | SPI3_MISO (AF6), UART4_RX (AF8) | bootloader SPI3 |
+| R | outer | 25 | 26.67 | 26.67 | PC12 | 111 | FT_h | SPI3_MOSI (AF6), UART5_TX (AF8) | bootloader SPI3 |
+| R | outer | 26 | 26.67 | 29.21 | GND | — | — | — | beside the CAN pins |
+| R | outer | 27 | 26.67 | 31.75 | PD0 | 112 | FT_h | FDCAN1_RX (AF9) | CAN 1, ROM bootloader CAN |
+| R | outer | 28 | 26.67 | 34.29 | PD1 | 113 | FT_h | FDCAN1_TX (AF9) | CAN 1, ROM bootloader CAN |
+
+### Rationale
+
+**Outer rows.** The outer rows hold 56 holes: 50 signals and 6 GND. They carry:
+- all three FDCAN peripherals;
+- the debug set and BOOT0;
+- USB D−/D+;
+- every ROM-bootloader interface, on the pins DS13311 Table 8 marks "(boot)" (pp. 68–91; AN2606 Table 143
+  agrees): USART1, USART2, USART3 (PB10/PB11), FDCAN1, USB, I2C1 (PB6/PB9), I2C3 (PA8/PC9), SPI1, SPI3 and SPI4.
+  USART3's second option (PD8/PD9) is on an inner row; the bootloader needs one. The script derives the
+  "(boot)" pins from Table 8 itself and fails if any interface has no option wholly on the outer rows;
+- the analog group.
+
+The outer-row SPI and I2C are the bootloader's own: SPI1 on PA4–PA7, I2C1 on PB6/PB9 and I2C3 on PA8/PC9. PB7
+and PB8 sit beside I2C1, so I2C1 also works on PB6/PB7 or PB8/PB9.
+
+**The 13 outer-row interfaces share no pin.** They are FDCAN1–3, USART1–3, SWD+SWO, SPI1, SPI3, SPI4, I2C1, I2C3
+and USB, and the script checks this. SWO takes PB3, so SPI3 uses PC10 for SCK, not its other SCK pin PB3.
+UART7 is not one of them: FDCAN3 now uses its outer pair PF7/PF6 (cost table below). UART7 still reaches outer
+holes on PF7/PF6 (AF7) when FDCAN3 is unused, or on PA15/PA8 (AF11) when SPI3_NSS and I2C3_SCL are unused, and
+inner holes on PE8/PE7 (L inner 3/4, AF7).
+
+**Debug cluster (R outer 16–21).** The holes read GND, 3V3, SWDIO, SWCLK, NRST, SWO. A probe needs six adjacent
+holes, including VTref (3V3) and the reset line for connect-under-reset. NRST comes before SWO because their
+routes under the package arrive in that order (placement sketch). NRST is a slow net with 100 nF at its pin, so
+its long route from pin 27 costs nothing electrically. BOOT0 stays on L outer 26, near its pin and the BOOT0
+button. A UART-flashing adapter that drives both reset and boot select therefore reaches both sides.
+
+The debug set (ruling R14) and the rule that every ROM-bootloader interface sits on an outer row with no
+cross-board trace (ruling R15) together need two R outer holes that the round-0 map gave to I2C3 or FDCAN3. The
+options and what they cost:
+
+| Option | What moves | Cost |
+|---|---|---|
+| **Chosen** | FDCAN3 moves from PG9/PG10 to PF7/PF6 (AF2, Table 9), whose holes already sit on the L outer row level with their pins (now L outer 21–22, after the GND moved to 20, below). PG9/PG10 drop to R inner 26–27, after PD7. I2C3 (PA8/PC9) stays on R outer 10–11, beside its pins. PE9/PE10, the R inner pins nearest the package center, cross to L inner 1–2 (round 1) | No row loses package order, the change adds no cross-board trace (NRST and PB3 still cross, as in round 1), and every ROM-bootloader interface has its pins on an outer row, with **no R15 exception**. USART3's second option (PD8/PD9) stays on R inner; the bootloader needs one USART3 option. Costs: UART7 loses its own outer pair (it shares PF7/PF6 with FDCAN3; alternatives above). FDCAN3 leaves the CAN cluster, so a carrier using all three CAN wires both sides. CAN 3 sits beside the analog group: GND at L outer 20 now separates FDCAN3_TX (21) from PC0 (ADC, 19), but both CAN lines toggle with all bus traffic and couple into nearby ADC wiring, as SPI1_SCK does (see "Analog group"). ADC3_INP3/INP8 on those pins are unusable while FDCAN3 runs. Moving that GND from L outer 23 to 20 (round 3) adds 3 crossings on L and leaves I2C1 SDA (PB9, 24) four holes from its nearest GND |
+| Round-1 map | I2C3 on R inner 20–21; FDCAN3 on PG9/PG10 (R outer 27–28); UART7 on PF7/PF6 | Keeps the five-hole FDCAN1+FDCAN3 cluster and a fourth outer UART, but puts I2C3, a ROM-bootloader interface (AN2606 Table 143; Table 8 marks `I2C3_SCL(boot)` and `I2C3_SDA(boot)`, p. 82), on an inner row. Ruled out by R15 |
+| R14's anticipated option | I2C3 crosses to the L outer PF7/PF6 holes; UART7 goes back to L inner | Two traces from the right edge cross the whole board on an inner layer. R15 accepts that only as a listed exception |
+
+**CAN.** Each pair sits side by side in one row, in package order.
+- **FDCAN1** stays on PD0/PD1, the ROM bootloader's CAN pins (AF9). R outer 27–28, with GND at 26.
+- **FDCAN2** is on PB12/PB13 (AF9). R outer 7–8, with GND at 9. The other LQFP144 option is PB5/PB6. PB6 is the
+  bootloader's I2C1 SCL and PB5 is a SPI1/SPI3 MOSI pin, so PB5/PB6 would take pins from other outer-row
+  interfaces. PB12/PB13 take nothing another outer-row interface needs.
+- **FDCAN3** is on PF7/PF6 (AF2). L outer 21–22, in package order: TX (PF7), then RX (PF6), with GND directly
+  below at L outer 20. Every GPIO is broken out, so no option takes a pin away; what an option costs is a shared
+  function or an outer-row slot:
+
+  | FDCAN3 pins | Cost |
+  |---|---|
+  | **PF7/PF6 (chosen)** | Shares the pins with UART7 (AF7), SPI5_SCK/NSS (AF5) and ADC3_INP3/INP8; sits beside the analog group |
+  | PG9/PG10 | Needs two R outer holes. R outer holds only bootloader, CAN and debug holes, so I2C3 would leave the outer row (R15) |
+  | PD12/PD13 | The same R outer squeeze (R15), plus I2C4 on those pins and TIM4_CH1/CH2, the only TIM4 encoder pair not shared with I2C1 |
+
+- A carrier with transceivers reaches each CAN pair and a ground in three holes on R (FDCAN1, FDCAN2), and in
+  three on L (GND, FDCAN3_TX, FDCAN3_RX at L outer 20–22).
+
+**Analog group (L outer 1–19).** These holes are ADC-capable pins in package order around VREF+ at L outer 15:
+PB1, PB0, PC5, PC4, PA7–PA0, VREF+, PC3_C, PC2_C, PC1, PC0. GND sits at 14, beside VREF+, at 5, and at 20, between PC0 and CAN 3. PF7/PF6 at
+21–22 are ADC3 inputs too, but the proposed use gives them to FDCAN3. The other ADC3 pins (PF8–PF10) sit on the
+L inner row with GND at L inner 10.
+
+USART2 (PA2/PA3) and SPI1 (PA4–PA7) sit inside the group, because the ADC-capable pins are also those
+interfaces' pins. SPI1_SCK (L outer 8) toggling seven holes from VREF+, and FDCAN3 (L outer 21–22) two holes from
+PC0 (ADC123_INP10, 19) with GND at 20 between them, will couple into nearby ADC wiring on a breadboard. A user doing precise analog work should keep SPI1
+and FDCAN3 quiet, or use SPI3/SPI4 and FDCAN1/FDCAN2.
+
+**USB (R outer 14–15).** PA11/PA12 sit beside GND at 16. The pair is the on-chip **full-speed** PHY,
+12 Mbit/s; high speed would need an external ULPI PHY (DS13311 §3, p. 53: "Internal FS OTG PHY support"). The
+holes are a stub on the pair, which also runs to the USB-C (footprint doc §3; route in the placement sketch).
+The stub is about 17 mm in a straight line, from the leads at (11, 4.75/5.25) to the holes at
+(26.67, −1.27/+1.27). That is short for full-speed edges. The larger hazard is the breadboard strip under each
+hole, so keep both strips empty when using the USB-C.
+
+**Sides.** Each side has 50 signals. The left package edge carries only 17 of them and the right edge 26, so
+the splits of the bottom and top edges sit off center. The bottom edge splits between pins 60 and 61, and the
+top edge between 123 and 124. So L takes PE7–PE10 and PG11–PG13 from the +x half. The two exceptions are NRST
+(left edge, on R) and PB3 (top edge, on R); both run under the package body on L4 (placement sketch).
+
+**GND.** Three per row: outer at 5/14/20 (L) and 9/16/26 (R), inner at 10/19/28 on both sides. They are mostly
+offset between outer and inner rows, though L outer 20 sits beside L inner 19 and R outer 9 beside R inner 10.
+No row has more than 9 signal holes between grounds or ends.
+
+### 5 V
+
+Each hole's I/O structure (Table 8) is in the table. DS13311 Table 10 (p. 114) sets the input limits:
+- **FT pins** take up to Min(VDD, VDDA, VDD33USB, VBAT) + 4.0 V, applied to the supplies of that pin's I/O
+  structure (note 3). So they take 5 V **only while the module is powered**; unpowered, the limit is 4.0 V.
+  To sustain more than 4 V, the pin's internal pull-up/pull-down must be off (note 4).
+- **TT pins** take 4.0 V maximum, powered or not.
+- **NRST** (RST) and the supply pins **VREF+** and **VBAT** take 4.0 V maximum. **BOOT0** (B) takes 0–9 V.
+- FT pins drive only 3.3 V levels.
+
+The 11 TT holes:
+- L outer: PB0 (position 2), PC5 (3), PC4 (4), PA7 (6), PA5 (8), PA4 (9), PC3_C (16), PC2_C (17);
+- L inner: PE9 (position 2), PE8 (3), PE7 (4).
+
+**Three of the four bootloader SPI1 pins (PA4, PA5, PA7) are TT.** For a 5 V SPI part, use SPI3 (R outer 22–25)
+or SPI4 (R outer 1–4); all their pins are FT.
+
+Every UART and CAN pin on the outer rows is FT: USART1–3 and FDCAN1–3. That covers 5 V logic and 5 V CAN
+transceivers whose logic side is not set by a VIO pin. So no swap was needed for 5 V.
+
+### Placement sketch [proposed]
+
+This is a sketch, not a layout. It checks that the map can be routed, so that the hole numbers can lock before
+the layout starts.
+
+**Stack-up assumption: 4 layers.**
+- L1 holds the parts and the outer-row traces.
+- L2 is solid GND.
+- L3 is the 3V3 pour. No signal crosses it (see "3V3 pour"); NRST's RESET-button branch and the 3V3-hole bus
+  run on L3 outside it.
+- **Fab note: 1 oz copper on all four layers, inner layers included.** The 3V3-hole bus width below assumes it;
+  at 0.5 oz inner copper that bus must be about twice as wide.
+- L4 is the bottom: inner-row traces plus three routes under the package body (NRST, SWO, and the USB pair to
+  the USB-C), no parts (flat bottom). L4 copper stays under soldermask, and a carrier should keep exposed copper
+  out from under the module.
+- In a common 4-layer build (thin L1–L2 and L3–L4 prepreg, thick core), L4's nearest plane is L3, not L2. Under
+  the pour, L4 return current flows in the pour and through the decoupling capacitors; outside it, in L2 across
+  the core. That is adequate for these GPIO and for full-speed USB, and is why nothing faster runs on L4.
+
+Task 2 already assumes inner ground copper ("vias into the inner ground", power path doc §3.7, constraint 2).
+
+**Why two signal layers are enough for the hole nets.** This argument covers the package-to-hole nets only. The
+nets outside it are listed at the end.
+- Each row is in package order. The script counts **0 inversions within any row**, leaving out NRST and PB3.
+- So no two traces to the same row cross. Every crossing is between an outer-row trace and an inner-row trace.
+  The script counts 111 such crossings on L and 86 on R. The longest set of mutually crossing traces is 2 on
+  each side.
+- Outer-row traces therefore run on L1 and inner-row traces on L4, each layer crossing-free. Each inner-row
+  trace takes one via, placed in a staggered ring outside the package pads.
+- The L1 traces pass the inner row through the gaps between its pads, one trace per gap. With 1.7 mm pads on
+  the 2.54 mm pitch, each gap is 0.84 mm. 25 outer signals per side need at most 25 of the 27 gaps.
+- Cheap swap taken (round 1): BOOT0 is back in package order, which removes 3 inversions on L.
+
+**Routes under the package body (L4).** L4 has no trace inside the via ring. Three routes use that space: each
+drops through a via inside the pad ring and leaves between two ring vias where no L4 trace leaves. Their order
+around the package keeps them from crossing each other.
+- **NRST** (the R-side exception): pin 27 on the left edge, out under the right edge between pins 96 and 99,
+  then through the R inner row between positions 19 (GND, no trace) and 20, to R outer 20. Pins 96–113 all go to
+  R outer on L1, so no L4 trace leaves that stretch of the right edge.
+- **SWO (PB3)** (the other exception): pin 130 on the top edge, out under the right edge just above NRST, through
+  the same inner-row gap, then up between the two rows past R outer 20 to R outer 21. Two traces at 0.15/0.15 mm
+  use 0.75 mm of the 0.84 mm gap. Relief if the fab rules are tighter: on L4, gap 18/19 (between PC8's trace into
+  R inner 18 and the GND hole 19) is also free, so NRST can take it alone and SWO keep gap 19/20. NRST leaves below SWO, so it takes the lower hole; that sets the cluster's
+  NRST-then-SWO order. Routing PB3 here removes the 6 crossings it would make on L1 (with PA15, PC10–PC12, PD0 and PD1).
+- **USB D−/D+ to the USB-C.** The stub from pins 100/101 to R outer 14/15 runs on L1. The run to the USB-C (x
+  9.5–18.5, y 28.2–35.6) cannot:
+  - on L1, the fan-out of pins 102–113 to R outer 18–28 (8 traces) lies between the pins and the connector,
+    and the connector sits at the board edge, so the pair cannot go around;
+  - on L4, the fan-out of pins 114–123 to R inner 20–27 does the same.
+
+  So the pair drops through two vias inside the pad ring at pins 100/101, crosses under the body on L4 and
+  leaves under the top edge at the 123/124 side split. There the R-side L4 fan-out turns toward +x and the L-side
+  toward −x; the ring vias of pins 123 and 124 sit apart to open the channel. The pair runs up between the two
+  fan-outs, turns toward +x below the rail group, and returns to L1 through two vias at the connector. The L4
+  traces to R inner 25–27 pass below the connector contacts before rising to their holes, so they do not cross
+  the pair. The run is about 37 mm, over the 3V3 pour and then L2: fine for 12 Mbit/s.
+- **Nets outside the two-layer argument:** the buttons (BOOT0 runs about 10 mm on L1; NRST's RESET branch runs
+  on L3, below) and the power nets (VDD and VCAP decoupling at each pin on L1, the 3V3 pour and the 3V3-hole
+  bus on L3, and VIN, VBUS and the power path at the +y end on L1).
+
+**3V3 pour (L3).**
+- **Extent:** the package and its decoupling capacitors, out to about ±13 mm, just past the via ring. Signal
+  vias pass through it as clearance holes; no trace slots it.
+- **Feed:** the regulator reaches the pour through one neck on L3, not a sheet. The neck enters the pour's top
+  edge anywhere to the right of the RESET branch. It carries **only MCU current**: about 0.27 A worst case
+  (power path doc §3.7 table, row with 0 A at the hole). About 1 mm wide is ample (under 1 °C rise, IPC-2221
+  internal-layer formula); there is no minimum length (see "Capacitance").
+- **3V3 hole (R outer 17): tapped on the regulator side of the neck [analysis].** A short or another supply on
+  the hole makes the TPS62903 source its current limit, 4–5.5 A (power path doc §3.4; datasheet p. 6). It has no
+  hiccup mode, so only thermal shutdown ends that. So the hole has its own path, sized for **5.5 A continuous**:
+  - a bus on L3 from the regulator's output capacitor down the R side, between the pour's right edge (x ≈ 13)
+    and the R inner row (x ≈ 23), clear of the USB pair's connector vias. It runs against the inner-row side
+    (x ≈ 17.5–22.5), about 4 mm from the pour, and is not joined to the pour on L3. It is **≥ 5 mm wide**: the IPC-2221
+    internal-layer formula gives about 20 °C rise at 5.5 A for 5 mm of 1 oz copper (8 mm for 10 °C). L3 carries
+    no signal there, and the strip is about 10 mm wide;
+  - into the hole through the R inner row on L3, by both gaps beside R inner 17 (16/17 and 17/18) in parallel.
+    Assumptions: the 1.4 mm holes of `fit-test.scad`, non-functional L3 pads removed, 0.25 mm from copper to an
+    unconnected hole. Each gap then gives 2.54 − 1.4 − 2 × 0.25 ≈ 0.64 mm of copper over about 2 mm of length
+    (about 0.54 mm if the pads stay, at 1.7 mm with 0.15 mm clearance). The two in parallel are about 0.8 mΩ at
+    20 °C and 1.1 mΩ at 125 °C, so about 33 mW at 5.5 A, in a passage cooled by the wide bus on one side and the
+    plated hole on the other.
+
+  Hole load steps and shorts therefore stay off VDD, VDDA and VREF+.
+- **Heat (constraint 3):** two L3 coppers now leave the power area. The neck is the only one joined to the MCU
+  area. The 3V3-hole bus is wide, but it runs about 4 mm outside the pour's right edge down to y ≈ 6 and ends at
+  the hole and its breadboard or carrier pin. Heat in it reaches the MCU area only across that 4 mm through the
+  board, which is weaker than a joined pour but not zero.
+- **Capacitance (§3.6):** with the pour, the MCU's 3V3 capacitors join the regulator output: about 27 µF nominal
+  (B1 6 µF, B3 14.7 µF, B10 5.8 µF) plus the 22 µF output capacitor, 49 µF nominal. That is below §3.6's
+  100 µF effective limit even if every MCU capacitor counts as output capacitance, so the neck does not need
+  §3.6's ≥ 10 mΩ of trace. (Round 2 sized the neck at ≥ 20 mm for that. That length gives 10 mΩ only at 20 °C;
+  at −40 °C it is about 7.5 mΩ, and holding 10 mΩ cold would need about 27 mm. The requirement is now dropped.)
+- **NRST's RESET branch:** from NRST's via inside the pad ring, a stub of about 4 mm runs to the pour's left
+  edge. That is a dead-end notch at y ≈ −4, far from the feed at the top edge. The branch then climbs outside
+  the pour at x ≈ −14…−16 to the RESET button at (−16.5, 20), under L2 and clear of the neck.
+
+**Where the parts go (module coordinates, mm; lead tips at x, y = ±11).**
+
+| Part | Pins | Place | Note |
+|---|---|---|---|
+| LSE crystal + 2 caps | 10/11, left edge, y ≈ +4.25/+3.75 | x ≈ −14, y ≈ +5.5, above the SMPS | 32 kHz is the most noise-sensitive node. Keep it on the far side of the SMPS from VLXSMPS, with a GND guard ring and L2 solid under it |
+| SMPS: 2.2 µH, 220 pF, input and output caps | 14–17, left edge, y ≈ +0.75…+2.25 | x ≈ −13…−17, y ≈ 0…+3.5 | The tight loop of circuit blocks B3–B6. Keep the switch node small |
+| HSE crystal + 2 caps | 25/26, left edge, y ≈ −3.25/−3.75 | x ≈ −14, y ≈ −4.5 | GND guard; no L1 trace between the crystal and its pins |
+| VDDA bead, VREF+ 47 Ω, 1 µF + 100 nF | 34–36, left edge, y ≈ −8 | x ≈ −13, y ≈ −9, at the (−x, −y) corner | The VREF+ trace to L outer 15 runs up the L corridor outboard of the SMPS (x ≈ −20) over solid L2, with a GND guard. Its filter caps are at the pin |
+| VBAT diode, resistor, caps | 8, left edge, y ≈ +5.25 | x ≈ −13, y ≈ +8.5, above the LSE | |
+| RESET and BOOT0 buttons | NRST 27; BOOT0 135 at (−4.25, 11) | (−16.5, 20) and (−8.5, 20), as in `fit-test.scad` | BOOT0 runs about 10 mm on L1. NRST's RESET branch runs on L3 outside the 3V3 pour |
+| Regulator and power path, Task 3 OVP | — | at the +y (USB-C, half-pitch) end, beside the rail group, as far from the MCU as possible (power path doc §3.7, constraint 1). The rail group fills y 27.94–33.02 and the board ends at 35.56 (`fit-test.scad`), so constraint 1's "past the rail group" cannot be literal | Keep a corridor on each side for the top-edge fan-out to positions 24–28: x ±19…±23, about 4 mm |
+| VDD 100 nF ×13, VCAP 100 nF ×3 | all edges | at each pin | |
+
+**The left-edge corridor is the tight spot.** The left edge carries both crystals, the SMPS, VDDA/VREF+ and VBAT.
+- Those parts fill x ≈ −11…−17.
+- That leaves x ≈ −17…−23 (6 mm) for the L1 traces climbing to L outer 15–23: VREF+, PC3_C…PC0, PF7, PF6, PC13.
+  At 0.15/0.15 mm that is room for about 20 traces; 8 are needed.
+- How those traces leave the package:
+  - PF7/PF6 (y −1.25/−0.75) leave through the gap between the SMPS parts (y ≥ 0) and the HSE (y ≤ −3);
+  - VREF+ and PC3_C…PC0 (y −8.25…−4.75) leave below the HSE;
+  - all of them turn up outboard of the parts, at x ≈ −18…−22.
+  - PC13 (y +4.75) leaves between the LSE and the VBAT parts.
+- The L-side inner-row traces (PF8–PF10, VBAT, PE2–PE6) run on L4, shielded from the crystals and the SMPS by
+  L2.
+
+**The +y end is the second tight spot: ORed-node copper (power path doc §3.7, constraint 6).**
+- Constraint 6 asks for about 645 mm² of copper with vias on the ORed node.
+- After the x ±19…±23 corridors, the buttons, the USB-C, the rail holes and the power ICs, about 600–800 mm²
+  of L1 remain at the +y end (scoped re-review estimate, not measured).
+- L3 at the +y end carries the 3V3 neck, the RESET branch and the start of the 5 mm 3V3-hole bus. L4 carries the top-edge fan-out and the USB
+  pair, so it adds nothing.
+- **Proposed allocation:** the ORed node on L1 around the ORing FETs, plus a matching area on L3 at the +y end
+  outside the pour and its neck, joined by vias. If the measured area falls short, the owner's lever is the
+  constraint 6 figure itself (145 → 141 °C at 645 mm², §2.3).
+
+**Not evaluated:** rotating the MCU 90°, so the left edge faces the open −y end. That would give the crystals and
+the SMPS more room. It changes every assignment, so it is left for the owner to raise if the layout proves
+tight.
+
+### Notes on single pins
+
+- **PC13** has its output levels specified at only ±3 mA (DS Table 57, p. 163), against ±8 mA for other pins
+  (Table 56, p. 162). It suits a button input (WKUP4), not an LED.
+- **PC2_C and PC3_C** are ADC3 direct inputs. On LQFP144 the digital functions of PC2/PC3 reach these holes only
+  through the analog switch (Table 8 note 2, p. 94; 1 mA output limit, Table 11, p. 115). §3 calls them "analog-only".
+- **PA13, PA14, PA15, PB3 and PB4** come out of reset as debug pins. Table 8 names them JTMS/SWDIO, JTCK/SWCLK,
+  JTDI, JTDO/TRACESWO and NJTRST. Firmware must reassign PA15, PB3 and PB4 before using them as GPIO.
+- **3V3 and GND** have no LQFP144 pin: 3V3 is the regulator output, and GND is the ground plane.
+
+### Verification
+
+`python3 -I mcu-footprint/check_pinmap.py` reads this table and DS13311 itself. By default it uses
+`datasheets/STM32H725ZGT3.pdf` through `pdftotext -layout`, or a `.txt` given as the second argument. It checks:
+- the hole set and the x/y coordinates;
+- the 100 signals, each exactly once, against the list derived from Table 8 (97 GPIO, minus the 4 crystal
+  pins, plus PC2_C/PC3_C and the 5 non-GPIO signals);
+- each LQFP144 pin number and I/O structure against Table 8, and the pin names against the pinout figure for
+  pins 1–36 and 73–108;
+- each function with "(AFn)", which must be in cell AFn of that pin's **own** Table 9 row;
+- each function without an AF number, which must be absent from that pin's Table 9 row and present in its own
+  Table 8 entry. An alternate function listed without its AF number fails;
+- that no Note claims 5 V on a pin that is not FT;
+- the 13 outer-row interfaces, and that no pin is in two of them;
+- that the bootloader list covers exactly the pins Table 8 marks "(boot)", and that each bootloader interface
+  has one option wholly on the outer rows;
+- the six-hole debug cluster, the adjacent pairs and the GND spacing;
+- each signal's side against its package edge;
+- package order within each row and the crossings between rows;
+- that the board view agrees with the table, signal by signal and "(TT)" mark by mark.
+
+Output (2026-12-05, fix round 3):
+
+```text
+PASS  DS13311 Table 8: all 144 LQFP144 pins parsed (144 found)
+PASS  LQFP144 figure (pins 1-36, 73-108) agrees with Table 8 (72 pins compared, disagreements: none)
+PASS  LQFP144 GPIO count from Table 8 = 97 (expected 97)
+PASS  PC2_C and PC3_C present on LQFP144 as analog-only (ANA) pins
+PASS  every LQFP144 GPIO has a Table 9 row (missing: none)
+PASS  pin map has 112 rows (expected 112)
+PASS  every hole (L/R x outer/inner x positions 1-28) appears exactly once
+PASS  x/y match side, row and y = (position - 14.5) x 2.54 mm
+PASS  signal holes = 100 (expected 100), duplicates: none
+PASS  signals equal the 100-signal list (93 GPIO + PC2_C, PC3_C + NRST, BOOT0, VBAT, VREF+, 3V3); missing: none, unexpected: none
+PASS  GND holes = 12 (expected 12)
+PASS  crystal pins PH0/PH1/PC14/PC15 not broken out
+PASS  every LQFP144 pin number matches Table 8
+PASS  every I/O structure matches Table 8
+PASS  every function in the map (187) is in the pin's own Table 9 cell (AF given) or own Table 8 entry (no AF)
+PASS  no Note claims 5 V on a pin that is not FT
+INFO  TT holes (4.0 V max, Table 10): PB0 L outer 2, PC5 L outer 3, PC4 L outer 4, PA7 L outer 6, PA5 L outer 8, PA4 L outer 9, PC3_C L outer 16, PC2_C L outer 17, PE9 L inner 2, PE8 L inner 3, PE7 L inner 4
+PASS  outer row: FDCAN1 (ROM bootloader CAN): PD0=FDCAN1_RX R27, PD1=FDCAN1_TX R28
+PASS  outer row: FDCAN2: PB12=FDCAN2_RX R7, PB13=FDCAN2_TX R8
+PASS  outer row: FDCAN3: PF7=FDCAN3_TX L21, PF6=FDCAN3_RX L22
+PASS  outer row: USART1 (ROM bootloader): PA9=USART1_TX R12, PA10=USART1_RX R13
+PASS  outer row: USART2 (ROM bootloader): PA2=USART2_TX L11, PA3=USART2_RX L10
+PASS  outer row: USART3 (ROM bootloader): PB10=USART3_TX R5, PB11=USART3_RX R6
+PASS  outer row: SWD + SWO: PA13=SWDIO R18, PA14=SWCLK R19, PB3=TRACESWO R21
+PASS  outer row: SPI1 (ROM bootloader): PA4=SPI1_NSS L9, PA5=SPI1_SCK L8, PA6=SPI1_MISO L7, PA7=SPI1_MOSI L6
+PASS  outer row: SPI3 (ROM bootloader): PA15=SPI3_NSS R22, PC10=SPI3_SCK R23, PC11=SPI3_MISO R24, PC12=SPI3_MOSI R25
+PASS  outer row: SPI4 (ROM bootloader): PE11=SPI4_NSS R1, PE12=SPI4_SCK R2, PE13=SPI4_MISO R3, PE14=SPI4_MOSI R4
+PASS  outer row: I2C1 (ROM bootloader): PB6=I2C1_SCL L28, PB9=I2C1_SDA L24
+PASS  outer row: I2C3 (ROM bootloader): PA8=I2C3_SCL R11, PC9=I2C3_SDA R10
+PASS  outer row: USB (ROM bootloader DFU): PA11=OTG_HS_DM R14, PA12=OTG_HS_DP R15
+PASS  the 13 outer-row interfaces share no pin (33 pins, shared: none)
+PASS  outer row: NRST at R20
+PASS  outer row: BOOT0 at L26
+PASS  outer row: 3V3 at R17
+INFO  debug cluster at R outer 16-21: GND, 3V3, PA13, PA14, NRST, PB3
+PASS  GND, 3V3, SWDIO, SWCLK, SWO and NRST are six consecutive holes in one outer row
+PASS  PD0/PD1 side by side in one row
+PASS  PB12/PB13 side by side in one row
+PASS  PF7/PF6 side by side in one row
+PASS  PA9/PA10 side by side in one row
+PASS  PA11/PA12 side by side in one row
+PASS  PC9/PA8 side by side in one row
+PASS  a GND hole sits next to the USB D-/D+ pair
+PASS  a GND hole sits next to VREF+
+PASS  a GND hole sits next to 3V3
+PASS  L outer: GND at [5, 14, 20], longest run of signals without GND = 8 (limit 9)
+PASS  L inner: GND at [10, 19, 28], longest run of signals without GND = 9 (limit 9)
+PASS  R inner: GND at [10, 19, 28], longest run of signals without GND = 9 (limit 9)
+PASS  R outer: GND at [9, 16, 26], longest run of signals without GND = 9 (limit 9)
+PASS  every signal is on the side its package edge faces (bottom and top edges split once); exceptions: NRST, PB3
+PASS  side L: each row in package order (inversions within rows = 0, exceptions excluded)
+PASS  side L: crossings between the two rows = 111; longest mutually crossing set = 2 traces, so two signal layers suffice (outer row on one, inner row on the other)
+PASS  side R: each row in package order (inversions within rows = 0, exceptions excluded)
+PASS  side R: crossings between the two rows = 86; longest mutually crossing set = 2 traces, so two signal layers suffice (outer row on one, inner row on the other)
+PASS  BOOTLOADER_INTERFACES covers exactly the 28 LQFP144 pins Table 8 marks (boot)
+PASS  bootloader USART1: present PA9+PA10; on outer rows: PA9+PA10
+PASS  bootloader USART2: present PA2+PA3; on outer rows: PA2+PA3
+PASS  bootloader USART3: present PB10+PB11/PD8+PD9; on outer rows: PB10+PB11
+PASS  bootloader FDCAN1: present PD0+PD1; on outer rows: PD0+PD1
+PASS  bootloader USB DFU: present PA11+PA12; on outer rows: PA11+PA12
+PASS  bootloader I2C1: present PB6+PB9; on outer rows: PB6+PB9
+PASS  bootloader I2C3: present PA8+PC9; on outer rows: PA8+PC9
+PASS  bootloader SPI1: present PA4+PA5+PA6+PA7; on outer rows: PA4+PA5+PA6+PA7
+PASS  bootloader SPI3: present PC10+PC11+PC12+PA15; on outer rows: PC10+PC11+PC12+PA15
+PASS  bootloader SPI4: present PE11+PE12+PE13+PE14; on outer rows: PE11+PE12+PE13+PE14
+INFO  side L signals by package edge: left 17, bottom 20, right 0, top 13
+INFO  side R signals by package edge: left 1, bottom 8, right 26, top 14
+PASS  board view agrees with the 112-row table
+PASS  board view marks (TT) on exactly the TT holes of the table
+
+ALL CHECKS PASSED
+```

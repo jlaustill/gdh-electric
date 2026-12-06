@@ -16,9 +16,10 @@ are datasheet maximums unless marked typ.
 | AN2606 Rev 71 §62, Table 143 | The H72x/H73x USB DFU bootloader runs on HSI48 + CRS, so **it needs no HSE at any frequency** |
 | RM0468 Rev 3 §8.7.19 | FDCANSEL: 00 = hse_ck (reset default), 01 = pll1_q_ck, 10 = pll2_q_ck, so FDCAN can run straight off the crystal |
 
-Bootloader pins on LQFP144 to keep reachable (AN2606 Table 143): USART1 PA9/PA10; USART2 PA2/PA3;
-USART3 PB10/PB11 or PD8/PD9; FDCAN1 PD0/PD1; USB PA11/PA12; I2C1 PB6/PB9; SPI1 PA4–PA7; SPI3 PC10–PC12 + PA15;
-SPI4 PE11–PE14.
+Bootloader pins on LQFP144 to keep reachable: every pin DS13311 Table 8 marks "(boot)" (pp. 68–91; AN2606
+Table 143 agrees). USART1 PA9/PA10; USART2 PA2/PA3; USART3 PB10/PB11 or PD8/PD9; FDCAN1 PD0/PD1; USB PA11/PA12;
+I2C1 PB6/PB9; I2C3 PA8/PC9; SPI1 PA4–PA7; SPI3 PC10–PC12 + PA15; SPI4 PE11–PE14. Table 8 also marks I2C2 on
+PF0/PF1 (pp. 64–65) and FDCAN1 on PH13/PH14 (p. 84); LQFP144 has neither pair.
 
 ## HSE frequency
 
