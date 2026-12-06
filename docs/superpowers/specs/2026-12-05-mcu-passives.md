@@ -1,7 +1,19 @@
 # mcu-stm32h725: support passives, SMPS inductor, ferrite (2026-12-05)
 
-Research record for plan Task 4, revised in fix rounds 1 and 2. **Nothing is chosen.** Every pick below is
-**[proposed]** until the owner says yes.
+Research record for plan Task 4, revised in fix rounds 1 and 2.
+
+**Status (2026-12-06): the owner approved the picks and decided the open items.** Decided items are tagged **[user, 2026-12-06]**.
+The research and alternatives stay as the record of why. Decisions:
+- **The 150 °C parts approved:** the TDK capacitors, and the SMPS inductor, bead and resistors as picked (the owner's list names the TDK
+  parts; the bead and resistors are covered by the same batch approval).
+- **21 × 100 nF: Murata GCJ188R91H104KA01D chosen** (it was the stocked alternative; it replaces TDK CGA3E3X8R1H104K080AB, 0 LCSC stock).
+  The owner accepts it as a second class II series. Its sheet is now committed (§9).
+- **10 µF consolidation approved** (B1, B3, B10 bulk 4.7 µF to 10 µF).
+- **HSE load capacitors: TDK CGA3E2NP01H080D080AA, 8 pF, 0603, NP0, ±0.5 pF.** B14's tolerance is relaxed from ±0.25 pF to ±0.5 pF.
+  The TDK catalog (`TDK-CGA-automotive-catalog_LCSC.pdf`, pdf p. 11) lists this code at 0.50 pF tolerance.
+- **TI's X8L output capacitor accepted** (TDK CGA6P1X8L1C226M250AC, 22 µF), with a soak check: the board next to the regulator must stay
+  ≤ 150 °C in the oven soak (§6).
+- **Owner to-dos:** TDK per-part PDFs, TDK inductor hot Isat, Molex rating query (§8).
 - **Values and requirements:** `2026-12-05-mcu-circuit-blocks.md` §4 (rows B1–B16).
 - **Crystal load facts:** `2026-12-05-mcu-footprint-design.md` §5.
 - **CC resistor requirement:** `2026-12-05-mcu-usb-c-parts.md` §3.2 and §6.
@@ -26,9 +38,9 @@ Research record for plan Task 4, revised in fix rounds 1 and 2. **Nothing is cho
    - The module is assembled at PCBWay, so a non-LCSC part is allowed but flagged (global constraints).
    - Stock figures are labelled by source. "Not found" on a stock aggregator does not mean zero stock.
    - **A stocked alternative exists for the 21-off 100 nF:** Murata GCJ188R91H104KA01D (X8R, 150 °C, LCSC C437421,
-     47,860). It needs an owner exception to "one series per class" (§2).
+     47,860). **Chosen [user, 2026-12-06]**: the owner granted the exception to "one series per class" (§2).
 2. **One series per class, all rated −55…+150 °C or higher:**
-   - **MLCC class II:** TDK **CGA high-temperature X8R**.
+   - **MLCC class II:** TDK **CGA high-temperature X8R**, and Murata **GCJ X8R** for the 21 × 100 nF [user, 2026-12-06].
    - **MLCC class I:** TDK **CGA high-temperature NP0** (0 ± 30 ppm/°C to 150 °C), all 0603.
    - **Resistors:** ROHM **ESR10 EZPF** (−55…+155 °C).
    - **SMPS inductor:** TDK **TFM252012ALMA2R2MTAA** (−55…+150 °C including self-heating).
@@ -53,8 +65,8 @@ Research record for plan Task 4, revised in fix rounds 1 and 2. **Nothing is cho
    - The filter is bead + 2.0 Ω + (2.2 µF + 100 nF).
    - The resonance near 52–63 kHz has Q 0.53–0.66, so it does not peak.
    - The drop at 10 mA is ≈ 22 mV (blocks doc B7, corrected).
-7. **The HSE load capacitor is an open owner item.** No candidate is rated to 150 °C, meets ±0.25 pF, and was seen
-   in stock (§2.2).
+7. **The HSE load capacitor is decided [user, 2026-12-06]:** TDK 8 pF, ±0.5 pF, with B14 relaxed to match (§2.2). The
+   original finding: no candidate is rated to 150 °C, meets ±0.25 pF, and was seen in stock.
 
 ## 1. Method and its limits
 
@@ -104,22 +116,22 @@ Research record for plan Task 4, revised in fix rounds 1 and 2. **Nothing is cho
 
 **Effective values with −10 % tolerance (R13), at the working voltage, typical curves:**
 
-| Value / rows | Qty | Part [proposed] | Size, dielectric, tol., voltage | Floor (blocks doc) | Bias factor | 125 °C | 143 °C [inferred] | 150 °C | Verdict across the MCU zone | Catalog page | LCSC (seen 2026-12-05) | Other stock seen |
+| Value / rows | Qty | Part [user, 2026-12-06] | Size, dielectric, tol., voltage | Floor (blocks doc) | Bias factor | 125 °C | 143 °C [inferred] | 150 °C | Verdict across the MCU zone | Catalog page | LCSC (seen 2026-12-05) | Other stock seen |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| **100 nF**: B1 ×13, B5 VCAP ×3, B7, B8, B9, B10, B12 NRST | 21 | TDK **CGA3E3X8R1H104K080AB** | 0603, X8R, ±10 %, 50 V | ≥ 80 nF at 3.3 V (B5: at 1.4 V) | 1.021 at 3.3 V; 1.016 at 1.4 V | **93.1 nF** (1.4 V: 92.6) | **82.5 nF** (82.1) | 78.4 nF (78.0) | **Pass** to ≈ 147 °C (3.3 V) and ≈ 146.6 °C (1.4 V). 3 % margin at 143 °C | p. 15 | C2167197, **0** | Newark 223,401 (via findchips) |
-| ↳ stocked alternative | (21) | Murata **GCJ188R91H104KA01D** | 0603, X8R, ±10 %, 50 V, soft termination | same | 0.998 at 3.3 V; 1.007 at 1.4 V | 84.8 nF | **82.0 nF** (82.7), read | 79.9 nF (80.6) | **Pass** to ≈ 149.8 °C (3.3 V), and to 150 °C at 1.4 V | Murata sheet (scratchpad, §9) | C437421, **47,860** | — |
+| **100 nF**: B1 ×13, B5 VCAP ×3, B7, B8, B9, B10, B12 NRST | 21 | TDK **CGA3E3X8R1H104K080AB** (not chosen: replaced by the Murata part in the next row) | 0603, X8R, ±10 %, 50 V | ≥ 80 nF at 3.3 V (B5: at 1.4 V) | 1.021 at 3.3 V; 1.016 at 1.4 V | **93.1 nF** (1.4 V: 92.6) | **82.5 nF** (82.1) | 78.4 nF (78.0) | **Pass** to ≈ 147 °C (3.3 V) and ≈ 146.6 °C (1.4 V). 3 % margin at 143 °C | p. 15 | C2167197, **0** | Newark 223,401 (via findchips) |
+| ↳ **chosen [user, 2026-12-06]** (was the stocked alternative) | 21 | Murata **GCJ188R91H104KA01D** | 0603, X8R, ±10 %, 50 V, soft termination | same | 0.998 at 3.3 V; 1.007 at 1.4 V | 84.8 nF | **82.0 nF** (82.7), read | 79.9 nF (80.6) | **Pass** to ≈ 149.8 °C (3.3 V), and to 150 °C at 1.4 V | Murata sheet, committed (§9) | C437421, **47,860** | — |
 | **2.2 µF** (R13 step-up): B7 VDDA, B9 VBAT, B10 VDD33USB | 3 | TDK **CGA5L3X8R1E225K160AB** | 1206, X8R, ±10 %, 25 V | ≥ 0.80 µF at 3.3 V | 1.017 | **2.03 µF** | **1.80 µF** | 1.71 µF | **Pass** to 150 °C, ≥ 2.1× | p. 15 | AB code not found; C5331033 (AE code) **0** | Newark 1,124 |
 | **1 µF**: B8 VREF+ | 1 | TDK **CGA4J3X8R1C105K125AB** | 0805, X8R, ±10 %, 16 V | Total at VREF+ 0.5–1.5 µF, ESR ≤ 2 Ω | 1.002 at 3.3 V | 0.907 µF | 0.817 µF | 0.783 µF | **Pass**: total 0.86–1.24 µF to 150 °C (§2.1) | p. 15 | C2168274, **0** | Newark 210 |
 | **10 µF**: B3 VDDSMPS ×2, B5 VFBSMPS ×2, B1 bulk, B10 VDD50USB | 6 | TDK **CGA6P3X8R1C106K250AB** | 1210, X8R, ±10 %, 16 V | B3 total ≥ 4.7 µF at 3.3 V; B5 total ≥ 10 µF at 1.4 V; B1/B10 ≥ 3.8 µF | 1.004 at 3.3 V; 1.010 at 1.4 V | **9.08 µF** (1.4 V: 9.14) | **8.13 µF** (8.18) | 7.75 µF (7.80) | **Pass** to 150 °C. B5 pair 15.6 µF and B3 pair 15.5 µF at 150 °C | p. 15 | C2168004, **0** | not found at findchips; RS and Farnell list it (stock not seen) |
 | **220 pF**: B4 VLXSMPS–VSSSMPS | 1 | TDK **CGA3E2NP01H221J080AA** | 0603, NP0, ±5 %, 50 V | C0G, ≥ 25 V, AEC-Q200 | none (class I) | 209–231 pF | same | same, ±0.4 % drift at 150 °C | **Pass** | p. 12 | not found | not found at findchips |
 | **LSE load ×2**: B15 | 2 | TDK **CGA3E2NP01H050C080AA** | 0603, NP0, **±0.25 pF**, 50 V | C0G, AEC-Q200, ±0.25 pF or tighter, ≥ 50 V | none | 4.75–5.25 pF | same | same | **Pass** | p. 11 | not found | not found at findchips |
-| **HSE load ×2**: B14 | 2 | **Open owner item** (§2.2) | — | as B15 | — | — | — | — | **Open** | — | — | — |
+| **HSE load ×2**: B14 | 2 | TDK **CGA3E2NP01H080D080AA** [user, 2026-12-06] | 0603, NP0, **±0.5 pF**, 50 V | C0G, AEC-Q200, ±0.5 pF (B14 relaxed), ≥ 50 V | none (class I) | 7.5–8.5 pF | same | same | **Pass** (§2.2) | p. 11 | not found | not found at findchips |
 
 **The Murata GCJ alternative:**
 - **Its sheet:** "−15 to 15 %, −55 to 150 ℃", "AEC-Q200 Rev.D", "Soft Termination … for Automotive Powertrain/Safety
   Equipment" (Murata reference sheet, Apr. 4 2026, pp. 1–3).
-- **The owner decides:** TDK at every value, with 0 LCSC stock on the 21-off part; or GCJ for the 100 nF as a second
-  class II series.
+- **Decided [user, 2026-12-06]:** GCJ for the 100 nF as a second class II series. The alternative was TDK at every value, with 0 LCSC
+  stock on the 21-off part.
 - A lead, not checked: Murata GCJ offers other X8R values. If they are stocked, an all-GCJ class II series could keep
   one series per class with LCSC stock.
 
@@ -153,18 +165,18 @@ part gives a 0.04 °C rise at 0.25 A rms, 1 MHz.
 
 The formula is CL1 = CL2 = 2·(CL − Cs) (AN2867 §3.3).
 - **Committed values:** the blocks doc uses Cs 3–7 pF and starts at 6 pF (HSE) and 4 pF (LSE), at Cs = 5 pF.
-- **Values here:** the start values below assume Cs ≈ 4–4.5 pF **[proposed]**. They depart from the committed values
-  and need an owner line.
+- **Values here:** the start values below assume Cs ≈ 4–4.5 pF **[user, 2026-12-06]** (approved with the HSE and LSE capacitor picks). They depart from
+  the committed values of the blocks doc; B14 and B15 are updated there.
 - **Provenance fix:** an earlier "Cs 3–5 pF from the brief" was wrong.
 
-| Crystal | CL | Cs = 3 pF | Cs = 4 pF | Cs = 5 pF | Start value [proposed] | Tuning values in the same series (TDK catalog p. 11) |
+| Crystal | CL | Cs = 3 pF | Cs = 4 pF | Cs = 5 pF | Start value [user, 2026-12-06] | Tuning values in the same series (TDK catalog p. 11) |
 |---|---|---|---|---|---|---|
-| HSE ECS-400-8-33B2Q-JVY-TR3 | 8 pF | 10 pF | 8 pF | 6 pF | **8 pF or 8.2 pF**, part open (below) | NP0 0603: 6, 7, 9, 10 pF, all ±0.5 pF |
+| HSE ECS-400-8-33B2Q-JVY-TR3 | 8 pF | 10 pF | 8 pF | 6 pF | **8 pF**, TDK CGA3E2NP01H080D080AA (below) | NP0 0603: 6, 7, 9, 10 pF, all ±0.5 pF |
 | LSE ABS07AIG-32.768kHz-7-T | 7 pF | 8 pF | 6 pF | 4 pF | **5 pF**, CGA3E2NP01H050C080AA (Cs ≈ 4.5 pF) | NP0 0603: 4 pF ±0.25 pF (CGA3E2NP01H040C080AA), 6 pF ±0.5 pF |
 
-**HSE load capacitor: open owner item.**
-- **The need:** 8–8.2 pF, rated ≥ 150 °C (R12), ±0.25 pF or tighter (B14, [proposed]), AEC-Q200.
-- **The result:** no candidate meets all of these and was seen in stock.
+**HSE load capacitor: decided [user, 2026-12-06]: TDK CGA3E2NP01H080D080AA (8 pF, ±0.5 pF), with B14 relaxed to ±0.5 pF.**
+- **The need as first written:** 8–8.2 pF, rated ≥ 150 °C (R12), ±0.25 pF or tighter (B14), AEC-Q200.
+- **The result:** no candidate met all of these and was seen in stock, so the owner relaxed the tolerance. The table is the record.
 
 | Candidate | What it meets | Why it is not picked |
 |---|---|---|
@@ -174,16 +186,16 @@ The formula is CL1 = CL2 = 2·(CL − Cs) (AN2867 §3.3).
 | Murata GCM1885C1H8R2CA16D (0603 C0G) | Tolerance | +125 °C; "Not For New Designs" at DigiKey (round 1) |
 | Yageo AC0603 8.2 pF C0G (first review's lead) | — | Not verified; believed to be a +125 °C C0G, so likely fails R12 |
 
-- **Owner choice:** (b) relax B14 and take the TDK 8 pF; (a) take Murata X8G and accept the lead time and a second
-  series; or wait for stock.
+- **Owner choice, made 2026-12-06:** (b) relax B14 and take the TDK 8 pF. Not taken: (a) Murata X8G with its lead time and a second
+  series, or waiting for stock.
 - **Hot-zone note outside this task:** the LSE crystal itself (ABS07AIG) is rated to +125 °C (footprint doc §5) and
-  sits in the 133–143 °C MCU zone.
+  sits in the 133–143 °C MCU zone. The owner decided to keep it as a documented exception (D5, footprint doc §5 and §9).
 - **LSE choice:** I lean to the smaller start value. Gain margin is the binding number for a 32 kHz crystal
   (footprint doc §5: gm_crit 0.957 µA/V against 1.7 at CL = 7 pF).
 
 ## 3. SMPS inductor (B4)
 
-**[proposed] TDK TFM252012ALMA2R2MTAA**, unchanged from round 1.
+**[user, 2026-12-06] TDK TFM252012ALMA2R2MTAA**, unchanged from round 1. The hot Isat question is an owner to-do (§8 item 5).
 - Thin-film metal, shielded, 2.5 × 2.0 × 1.2 mm (1008).
 - LCSC: **C404804, 11,775**.
 - **R12:** rated **−55…+150 °C including self-heating** (sheet p. 1). It self-heats ≈ 1 °C at 0.43 A, so in the
@@ -194,7 +206,7 @@ The formula is CL1 = CL2 = 2·(CL − Cs) (AN2867 §3.3).
 | 2.2 µH | 2.2 µH ±20 % at 1 MHz (p. 1) | Pass |
 | DCR ≤ 110 mΩ (treated as maximum) | **84 mΩ max**, 75 mΩ typical (p. 1) | **Pass at 25 °C.** ≈ 117 mΩ max at 125 °C **[inferred]**; ST gives no temperature for its limit. The extra loss is ≈ 6 mW |
 | Isat ≥ 1.7 A (30 % drop) at 25 °C | **2.8 A** rated, 3.3 A typical (p. 1) | **Pass**, 1.6×. TDK's five-point L–DC curve (product page) gives 2.09 µH at 1 A and ≈ 1.93 µH at 1.7 A **[interpolated]**, 25 °C |
-| **Isat ≥ 1.7 A at 125 °C, or an owner-accepted figure ≥ 1.0 A** | **Not published.** TDK: "Please contact us for the rated current vs. temperature characteristics (derating) at a product temperature of 85 °C or higher" (p. 1). The product page shows 25 °C curves only | **Open (owner).** Holding 1.7 A needs ≤ 39 % derating; holding the 1.0 A floor needs ≤ 64 %. Closure: TDK's derating curve for this code, or an L-against-DC-current measurement at 125 °C on the bench |
+| **Isat ≥ 1.7 A at 125 °C, or an owner-accepted figure ≥ 1.0 A** | **Not published.** TDK: "Please contact us for the rated current vs. temperature characteristics (derating) at a product temperature of 85 °C or higher" (p. 1). The product page shows 25 °C curves only | **Open (owner to-do, 2026-12-06).** Holding 1.7 A needs ≤ 39 % derating; holding the 1.0 A floor needs ≤ 64 %. Closure: TDK's derating curve for this code, or an L-against-DC-current measurement at 125 °C on the bench |
 | Rated current ≥ 1.4 A (40 °C rise) | **2.6 A** (p. 1) | Pass |
 | Operating range covers zone temperature + self-heating | −55…+150 °C including self-heating | Pass |
 | Shielded, AEC-Q200 | Closed magnetic circuit; "TFM-ALMA series (for automotive)", "AEC-Q200" (p. 1) | Pass |
@@ -204,7 +216,7 @@ The formula is CL1 = CL2 = 2·(CL − Cs) (AN2867 §3.3).
 
 ## 4. VDDA filter (B7): bead + damping resistor
 
-**[proposed] Murata BLM18KN601EH1D** (0603), in series with **ROHM ESR10EZPF2R00** (2.0 Ω, 0805).
+**[user, 2026-12-06] Murata BLM18KN601EH1D** (0603), in series with **ROHM ESR10EZPF2R00** (2.0 Ω, 0805).
 - **Bead:** LCSC **C3717051, 3,755**. **Resistor:** LCSC **C3014169, 9,650**. Both seen 2026-12-05.
 - **Bead datasheet:** `BLM18KN601EH1D_C3717051.pdf`, Murata spec JENF243A_9160C-01, unmodified.
 
@@ -244,19 +256,23 @@ One series for every resistor: **ROHM ESR10 EZPF**, 0805 anti-surge thick film, 
   at 150 °C**.
 - **Power, below 1 kΩ:** 0.5 W at 70 °C (p. 2, Fig. 1): 0.176 W at 125 °C, **0.0294 W at 150 °C**.
 
-| Value / row | Qty | Part [proposed] | Zone | Worst dissipation | Check | LCSC (seen 2026-12-05) |
+| Value / row | Qty | Part [user, 2026-12-06] | Zone | Worst dissipation | Check | LCSC (seen 2026-12-05) |
 |---|---|---|---|---|---|---|
 | **5.1 kΩ**, USB-C CC1/CC2 Rd | 2 | **ESR10EZPF5101** | USB-C end. Task 2 puts its power group there (power-path doc §3.7 item 1) | **113 mW** at a 24 V fault; **64 mW** at 18 V (USB-C doc §5.1, §6) | USB-C doc §6: "rated power after derating at 125 °C ambient must exceed that, with margin". The local temperature at the connector is Ta + board rise, ≈ 126–136 °C **[inferred]**. The TPS25940 itself adds little (≈ 25 mW). **24 V:** margin holds to ≈ 131 °C local, so it fails at the 1.2 A corner. **18 V:** holds to ≈ 141 °C local, so it passes. **The lever is the VBUS fault ceiling** (USB-C doc §7 item 2), not placement. An 18 V ceiling suits the ESR10 here | not found (LCSC search blocked); DigiKey Active 7,899 (round 1) |
 | **10 kΩ**, B12 NRST pull-up | 1 | **ESR10EZPF1002** | MCU | 1.1 mW (button held) | ≤ 23.5 mW at 150 °C. Pressed: 0.33 mA ≥ 0.1 mA (KSC623J minimum) | C510098, 8,600 |
 | **10 kΩ**, B13 BOOT0 pull-down | 1 | **ESR10EZPF1002** | MCU | 0.9 mW | Holds BOOT0 low against ≤ 15 nA | (same) |
 | **1 kΩ**, B13 BOOT0 button series | 1 | **ESR10EZPF1001** | MCU | 0.09 mW | BOOT0 = 3.0 V pressed | C510097, 41,300 |
 | **47 Ω**, B8 VDDA → VREF+ | 1 | **ESR10EZPF47R0** | MCU | 13.6 mW if an external 2.5 V reference is fitted without removing it | ≤ 29.4 mW at 150 °C | **not found** (code valid by ROHM's key) |
-| **100 kΩ**, B9 VBAT series | 1 | **ESR10EZPF1003** | MCU | µW | **Value [proposed]: 100 kΩ** (blocks doc §6.1). VBAT pin current with VDD present is unverified | **not found**, as for 47 Ω |
+| **100 kΩ**, B9 VBAT series | 1 | **ESR10EZPF1003** | MCU | µW | **Value [user, 2026-12-06]: 100 kΩ** (blocks doc §6.1, approved). VBAT pin current with VDD present is unverified | **not found**, as for 47 Ω |
 | **2.0 Ω**, B7 bead damper | 1 | **ESR10EZPF2R00** | MCU | 0.2 mW at 10 mA | ≤ 29.4 mW at 150 °C | **C3014169, 9,650** |
 
-**Not in scope:** the **B9 diode** (no task owns it). PDR_ON (B11) needs no resistor.
+**Not in scope:** the **B9 diode** (no task owns it; the default is approved in the blocks doc §6.1). PDR_ON (B11) needs no resistor.
 
-## 6. Regulator passives: pending Task 2
+## 6. Regulator passives (the TI X8L output capacitor is accepted [user, 2026-12-06])
+
+**Decided [user, 2026-12-06]:** TI's X8L output capacitor, TDK CGA6P1X8L1C226M250AC, is accepted although X8L (+15/−40 %) is outside the
+brief's dielectric list. The condition is the soak check: the oven soak must show the board next to the regulator at ≤ 150 °C
+(see the regulator-zone paragraph below). The original text follows as the record.
 
 Task 2 (TPS62903-Q1) is still in its fix loop. **Two sources set what is needed:**
 - **TI's values:** TPS62903-Q1 datasheet application section (`TPS62903QRYTRQ1_C20345985.pdf`, SLVSG65A).
@@ -267,7 +283,7 @@ They are to be picked next round from this doc's series.
 | Item | Task 2 requirement (power-path §3.6) | TI recommendation | Candidate in this doc's series |
 |---|---|---|---|
 | Inductor | **2.2 µH** ±20 % (1 MHz configuration). Isat ≥ 2.0 A at 125 °C; ≥ 5.6 A at 125 °C to survive a 3V3-hole short (TPS62903). DCR ≤ 40 mΩ at 125 °C. Shielded, AEC-Q200 | 1 µH nominal at 2.5 MHz; 2.2 µH + 22 µF is the standard pairing at 1 MHz (Table 9-3, p. 25). Coilcraft XGL4020-222ME, 2.2 µH, 6.2 A (Table 9-4, p. 26) | A larger TDK TFM-ALMA or similar 150 °C part. The 5.6 A short case is the binding figure. The Coilcraft temperature rating was not checked |
-| Output capacitor | **10–100 µF effective**, 22 µF nominal, X7R or X8R, at 3.3 V and 125 °C | 22 µF recommended (§9.2.2.3.3.1, p. 26). TI's BOM part is CGA6P1X8L1C226M250AC (**X8L**). Effective capacitance may vary +20 %/−50 %. Output ESR ≥ 10 mΩ is needed at 100 µF with 1.5 µH or 2.2 µH, and at 200 µF with 1 µH (Table 9-3 note 3) | X8L is outside the brief's list and needs a ruling. The X8R route is **2 × CGA6P3X8R1C106K250AB** (this doc) |
+| Output capacitor | **10–100 µF effective**, 22 µF nominal, X7R or X8R, at 3.3 V and 125 °C | 22 µF recommended (§9.2.2.3.3.1, p. 26). TI's BOM part is CGA6P1X8L1C226M250AC (**X8L**). Effective capacitance may vary +20 %/−50 %. Output ESR ≥ 10 mΩ is needed at 100 µF with 1.5 µH or 2.2 µH, and at 200 µF with 1 µH (Table 9-3 note 3) | X8L is outside the brief's list and needed a ruling. The X8R route is **2 × CGA6P3X8R1C106K250AB** (this doc) |
 | Input capacitor | **≥ 3 µF effective**, 10 µF nominal, **rated ≥ 25 V**, at up to 6.5 V and 125 °C | CGA6P1X8R1E106K250AE, 10 µF 25 V X8R (Table 9-5, p. 26) | CGA6P1X8R1E106K250AC, same TDK series (TDK catalog p. 15) |
 | Soft-start capacitor | by Task 4 | AEC-Q200, 16 V, X8R (Table 9-1, p. 23) | TDK CGA X8R |
 | Feedback divider; MODE/S-CONF; EN divider | 113 kΩ / 24.9 kΩ; 16.9 kΩ (TC ≤ ±200 ppm/°C); 300 kΩ / 100 kΩ, all 1 %, AEC-Q200 | 113 kΩ / 24.9 kΩ for 3.322 V (Table 9-2, p. 24) | ROHM ESR10 EZPF (±1 %, ±100 ppm/°C) or EZPD (±0.5 %). All values are E96 |
@@ -303,30 +319,33 @@ They are to be picked next round from this doc's series.
 
 ## 8. Concerns and owner items
 
-1. **Owner download: TDK per-part PDFs.**
+1. **Owner to-do: download the TDK per-part PDFs.**
    - For each TDK code (§2 and the HSE option), use the product page's "Save Page as PDF" or the graph panels' PDF
      export at `product.tdk.com/en/search/capacitor/ceramic/mlcc/info?part_no=<code>`.
    - TDK refuses automated requests (403). These manufacturer files carry the curves R13 relies on.
    - Once saved, they replace the catalog citation and Appendix A for that code.
-2. **Sourcing.** No 150 °C MLCC here has LCSC stock, so they go through PCBWay. The stocked exception for the 21-off
-   100 nF is Murata GCJ188R91H104KA01D (C437421, 47,860), which needs a second class II series.
-3. **The X8R 100 nF has 3 % margin at the top of the MCU zone** (143 °C) and reaches the floor at ≈ 147 °C. Do not
-   place it beside the regulator without the regulator-zone figure (§6).
-4. **The HSE load capacitor is open** (§2.2 table):
-   - TDK 8 pF: ±0.5 pF, which needs B14 relaxed;
-   - Murata X8G 8.2 pF: ±0.1 pF, but no stock seen, 0402, and a second series;
+2. **Sourcing (decided).** No 150 °C TDK MLCC here has LCSC stock, so they go through PCBWay. The 21-off 100 nF is the Murata
+   GCJ188R91H104KA01D (C437421, 47,860 at LCSC), chosen [user, 2026-12-06] as a second class II series.
+3. **The TDK X8R 100 nF has 3 % margin at the top of the MCU zone** (143 °C) and reaches the floor at ≈ 147 °C. The chosen Murata
+   GCJ reads 82.0 nF at 143 °C and reaches the floor at ≈ 149.8 °C. Do not place either beside the regulator without the
+   regulator-zone figure (§6).
+4. **The HSE load capacitor is decided [user, 2026-12-06]:** TDK 8 pF, B14 relaxed to ±0.5 pF (§2.2). The options were:
+   - TDK 8 pF: ±0.5 pF, which needs B14 relaxed (taken);
+   - Murata X8G 8.2 pF: ±0.1 pF, but no stock seen, 0402, and a second series (not taken);
    - the 125 °C options fail R12.
    - Crystal start values also depart from the committed Cs = 5 pF.
-5. **SMPS inductor hot Isat is unpublished.** Request TDK's derating for TFM252012ALMA2R2MTAA, or measure on the
+5. **Owner to-do: SMPS inductor hot Isat is unpublished.** Request TDK's derating for TFM252012ALMA2R2MTAA, or measure on the
    bench.
 6. **Regulator zone:** with 150 °C passives there, the board-temperature limit at the regulator tightens from 157 °C
-   to ≤ 150 °C (§6). TI's COUT is X8L, which needs a ruling.
+   to ≤ 150 °C (§6). TI's COUT is X8L: **accepted [user, 2026-12-06], with the soak check** that the board next to the regulator
+   stays ≤ 150 °C.
 7. **CC resistors:** the 24 V fault case fails above ≈ 131 °C local, which the USB-C end can reach at the 1.2 A corner.
-   An 18 V ceiling holds to ≈ 141 °C. Decide the VBUS fault ceiling (USB-C doc §7 item 2).
-8. **The LSE crystal** (ABS07AIG, +125 °C) sits in the 133–143 °C MCU zone. It is outside this task.
-9. **The 10 µF consolidation departs from the committed B1/B3/B10 values.** It needs owner approval.
+   An 18 V ceiling holds to ≈ 141 °C. **The owner chose 18 V [user, 2026-12-06, D3]** (USB-C doc §0).
+8. **The LSE crystal** (ABS07AIG, +125 °C) sits in the 133–143 °C MCU zone. It is outside this task. **Decided [user, 2026-12-06, D5]:** documented exception (footprint doc §5, §9).
+9. **The 10 µF consolidation departs from the committed B1/B3/B10 values.** **Approved [user, 2026-12-06].**
 10. **ESR10 evidence:** the AEC-Q200 wording is on ROHM's page only. 5101, 47R0 and 1003 have no LCSC code seen.
-11. **The B9 VBAT diode has no task.**
+11. **The B9 VBAT diode has no task.** Its default is approved in the blocks doc §6.1 [user, 2026-12-06].
+12. **Owner to-do: the Molex rating query** (+85 or +105 °C for the 201267-0005; USB-C doc §0, §7 item 4). It does not change any passive.
 
 ### 8.1 Blocks-doc edits
 
@@ -334,7 +353,7 @@ They are to be picked next round from this doc's series.
 - **B4:** the hot-saturation criterion.
 - **B7:** the drop figure, the reason for the damper, and the capacitor value, now 2.2 µF throughout the row.
 
-**Still needed when the owner accepts:**
+**Owner accepted 2026-12-06; the blocks doc carries these edits (status in the blocks doc):**
 
 | Row | Edit |
 |---|---|
@@ -343,32 +362,34 @@ They are to be picked next round from this doc's series.
 | B7 | Add the 2.0 Ω damper to the circuit column; bead DC rating "at 125 °C" → "at the zone temperature" |
 | B9 | 1 µF → 2.2 µF |
 | B10 | 4.7 µF → 10 µF; 1 µF → 2.2 µF |
-| B14 | ±0.25 pF → ±0.5 pF, only if the TDK HSE option is chosen; start value per §2.2 |
+| B14 | ±0.25 pF → ±0.5 pF (the TDK HSE option is chosen); start value per §2.2 |
 | B15 | Start value 4 pF → 5 pF |
 | All capacitor rows | Add "rated ≥ 150 °C in the MCU and regulator zones (R12)" |
 
 ## 9. Datasheets
 
-**Task 4 files in `modules/mcu-stm32h725/v0.0.1/datasheets/` (chosen parts only):**
+**Task 4 files in `modules/mcu-stm32h725/v0.0.1/datasheets/` (chosen parts only; the Murata GCJ sheet added 2026-12-06):**
 
 | File | Content | Covers |
 |---|---|---|
 | `TDK-CGA-automotive-catalog_LCSC.pdf` | TDK catalog "Multilayer Ceramic Chip Capacitors, Automotive grade, high temperature application, CGA series", April 2019, 16 pp, as hosted by LCSC (the `pdfUrl` for C2167197, C2168274 and C2168004). Unmodified | All TDK capacitors: CGA3E3X8R1H104K080AB, CGA5L3X8R1E225K160AB, CGA4J3X8R1C105K125AB, CGA6P3X8R1C106K250AB (p. 15); CGA3E2NP01H221J080AA (p. 12); CGA3E2NP01H050C080AA (p. 11) |
+| `GCJ188R91H104KA01D_C437421.pdf` | Murata soft-termination MLCC reference sheet GCJ188R91H104KA01-02B, 30 pp, catalog data as of Apr. 4 2026. It names the base code GCJ188R91H104KA01, without the packaging letter D. Unmodified, from LCSC C437421 | The 21 × 100 nF |
 | `BLM18KN601EH1D_C3717051.pdf` | Murata BLM18KN_EH AEC-Q200 reference spec JENF243A_9160C-01, 11 pp. Unmodified | VDDA bead |
 | `TFM252012ALMA2R2MTAA_C404804.pdf` | TDK TFM-ALMA series sheet (via LCSC) | SMPS inductor |
 | `ESR10EZPF1002_C510098.pdf` | ROHM ESR10 EZP series datasheet, Rev. ESR10-IA-012E | All ESR10 codes |
 
 **Checks:**
-- All four start with `%PDF`.
+- All five start with `%PDF`.
 - `pdftotext -l 2` finds the exact code for the bead and the inductor. The ROHM sheet finds the series name "ESR10
   EZP".
 - In the TDK catalog the codes appear in the range tables (pp. 11, 12, 15), not in the first two pages. All seven
   exact TDK codes from this doc, including the HSE option, are present.
 
+**Now committed:** `GCJ188R91H104KA01D_C437421.pdf`, once an alternative and now a chosen part (2026-12-06). See the table above.
+
 **Not committed (the session scratchpad held them; it is not durable):**
-- **Alternatives:** `GCJ188R91H104KA01D_C437421.pdf` (Murata reference sheet, Apr. 4 2026; LCSC C437421) and
-  `GCM1555G1H8R2BA16D_Murata.pdf` (HSE option). If the owner picks one, download it again unmodified into
-  `datasheets/`.
+- **Alternative:** `GCM1555G1H8R2BA16D_Murata.pdf` (Murata X8G 8.2 pF, the HSE option the owner did not take). Download it again
+  unmodified into `datasheets/` only if the owner reverses that choice.
 - **Agent-assembled composites from round 1:** discarded. They did not conform to spec Part 2 §4 and are
   superseded by Appendix A.
 - **Round 1 125 °C sheets:** superseded by the 150 °C picks (ruling R12).

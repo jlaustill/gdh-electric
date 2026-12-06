@@ -65,6 +65,9 @@ At 40 MHz every common rate divides straight off the crystal; at 25 MHz the FD r
 | SII SC-32A (−55…+125) | 3215 | 12.5 pF stocked | 70 kΩ (25 °C) | 1.0 | 2.163 → 11 | LCSC C5158041 2,910 |
 | Epson FC-13A 9.0 pF (X1A0000910005) | 3215 | 9 pF | 70 kΩ | 0.9 | 1.163 → 10 | LCSC C255869 968 |
 
+- **Decision D5 [user, 2026-12-06]:** the ABS07AIG stays as a documented exception (+125 °C in a ≈ 133–143 °C zone). Firmware enables the LSE clock
+  security fallback and sets LSEDRV = 11 when hot. One search for a 150 °C 32.768 kHz crystal or an AEC-Q100 MEMS 32 kHz oscillator is under way. A swap goes back to the
+  owner (footprint doc §5, §9).
 - **CL 7 pF at LSEDRV = 10 gives about 2× ESR headroom on every part.** That is the rugged default. 6 pF at
   LSEDRV = 01 passes, but with 1–30 % headroom, mostly against 25 °C ESR figures.
 - **ESR maximums are stated under different conditions.** Abracon states its maximum over the full −40…+125;

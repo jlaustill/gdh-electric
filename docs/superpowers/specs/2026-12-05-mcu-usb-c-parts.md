@@ -2,23 +2,42 @@
 
 Companion to `2026-12-05-mcu-footprint-design.md` (§3 placement, §6 power) and the plan
 `docs/superpowers/plans/2026-12-05-mcu-component-selection.md` (Task 3).
-**Nothing here is chosen.** Every pick is **[proposed]** until the owner agrees.
+**Status (2026-12-06):** the owner decided the items in §0. Decided items are tagged **[user, 2026-12-06]**. The research,
+alternatives and options stay as the record of why. A **[proposed]** tag that remains was not decided separately.
 Provenance: **[datasheet]** = read from a maker PDF (page or table cited; page numbers count PDF pages);
 **[listing]** = a distributor or LCSC page, not a datasheet; **[snippet]** = a web-search summary I did not open;
 **[analysis]** = Claude's own arithmetic or reasoning; **[not reached]** = the maker site was unreachable from here.
 Proposed parts' datasheets are in `modules/mcu-stm32h725/v0.0.1/datasheets/`. Naming: `<MfgPart>_<LCSC code>.pdf`
 where LCSC sells the part; otherwise the maker name stands in for the supplier code.
 
-## 0. What needs an owner decision
+## 0. Owner decisions (decided 2026-12-06)
+
+**Decided [user, 2026-12-06]:**
+- **D4, receptacle: Molex 201267-0005.**
+  - The owner asks Molex which operating rating is right, +85 °C or +105 °C (owner to-do). Until Molex answers, the working
+    value stays +85 °C.
+  - Task 7 verifies the flat bottom and the flush-with-edge position from Molex's mechanical drawing (§2.3, open until the
+    drawing is fetched). **Fallback: Molex 217179-0001**, if the 201267-0005 drawing fails either check.
+  - **The USB-C port is documented as a service port.** The header holes PA11/PA12 are the rated path for hot sealed
+    installations, because no receptacle reaching +125 °C was found (§2.2).
+- **D3, VBUS and CC fault ceiling: 18 V**, using the **TI TPS25940A-Q1** OVP switch (§5.1, §5.3).
+  - Residual risk, documented: 20 V is the part's absolute maximum (22 V for 10 ms), so a 20 V (PD) source, about 21 V with
+    ringing, is not covered (§5.1).
+  - The leadless WQFN package is accepted.
+  - Rd on CC is therefore rated for 18 V, 64 mW at the fault ceiling (§6).
+- **ESD array: TI TPD2E2U06-Q1 approved** (§3.2). **The bench IEC 61000-4-2 test (§4) is mandatory**, and the module README
+  lists it.
+
+The numbered items below are the original questions. Their answers are above.
 
 1. **No Type-C receptacle reaching +125 °C was found in any maker datasheet.** Best readings: Molex 201267-0005
    at +105 °C (part sheet) or +85 °C (family datasheet), the two Molex sheets disagree; most others +85 °C.
-   The owner must choose a best-available hot rating (§2.4). The hot end is not relaxed by me.
+   The owner chose Molex 201267-0005 (D4, §2.4). The hot end is not relaxed by me.
 2. **HYP TC020-24LB02R-C3 is −25…+85 °C per its own drawing**; the +165 °C figure is only in the LCSC listing.
-3. **VBUS fault ceiling:** what must the module survive on VBUS and CC: 5.5 V only, up to 18 V, or higher? The
+3. **VBUS fault ceiling (decided: 18 V, D3):** what must the module survive on VBUS and CC: 5.5 V only, up to 18 V, or higher? The
    only Grade 1 OVP part verified (TPS25940xx-Q1) is recommended to **18 V**; 20 V is its absolute maximum
    (22 V for 10 ms). No Grade 1 part with a higher ceiling was found (§5).
-4. **ESD:** the datasheet-checkable criteria pass for the proposed array; MCU survival of a 8 kV strike cannot be
+4. **ESD (array approved, bench test mandatory):** the datasheet-checkable criteria pass for the chosen array; MCU survival of a 8 kV strike cannot be
    shown from datasheets. **A bench IEC 61000-4-2 test is mandatory** (§4).
 5. **Task 2 and Task 4 hand-offs** (§5.4, §6).
 
@@ -101,15 +120,22 @@ The PDF is image-only (no text layer, so the `pdftotext` part-number check canno
   and DigiKey lists "Surface Mount, Right Angle; Through Hole" while the part sheet says "Surface Mount". The flat-bottom
   and flush checks for the Molex parts therefore **remain open** until a drawing is fetched.
 
-### 2.4 Owner decision (open item, not decided here)
+### 2.4 Owner decision [user, 2026-12-06, D4]
 
-Choose the best-available hot rating for the one mechanical part. Options as the evidence stands:
-- **A.** Molex 201267-0005, working value +85 °C, possibly +105 °C if Molex's product specification confirms it.
+**Decided: option A, Molex 201267-0005.** Fallback if Task 7's drawing check fails: option B, Molex 217179-0001.
+- Owner to-do: ask Molex which rating is right, +85 °C or +105 °C (product specification PS-2012670005-000).
+- Task 7: verify the flat bottom (no legs or contacts below the seating plane beyond the board) and the flush mating face from
+  Molex's mechanical drawing. The 201267-0005 checks in §2.3 stay open until then.
+- **Service port.** The USB-C port is documented as a service port. For a hot sealed installation, the rated path is the header
+  holes PA11/PA12 (footprint doc §9).
+
+The options as the evidence stood when the owner decided:
+- **A (chosen).** Molex 201267-0005, working value +85 °C, possibly +105 °C if Molex's product specification confirms it.
   Cold end −40 °C or −30 °C. Standard plug, 20,000 cycles. Legs and flush position unverified.
-- **B.** Molex 217179-0001 (+85 °C, −40 °C, LCSC, flat-bottom unverified).
-- **C.** HYP TC020-24LB02R-C3 (+85 °C, −25 °C), the only one whose drawing I could check (flat bottom passes,
+- **B (fallback).** Molex 217179-0001 (+85 °C, −40 °C, LCSC, flat-bottom unverified).
+- **C (not chosen).** HYP TC020-24LB02R-C3 (+85 °C, −25 °C), the only one whose drawing I could check (flat bottom passes,
   flush computed in §2.3).
-- **D.** Ask JAE and Würth for an automotive-tested receptacle code, then re-run this survey.
+- **D (not taken).** Ask JAE and Würth for an automotive-tested receptacle code, then re-run this survey.
 
 ## 3. D+/D− and port protection
 
@@ -126,13 +152,13 @@ Choose the best-available hot rating for the one mechanical part. Options as the
 Conclusion: **no purpose-built D+/D− port protector is shown to meet the temperature and Grade 1 rules**, so the
 discrete array below is proposed. The owner rule is honoured by surveying first, not by accepting an unproven part.
 
-### 3.2 Discrete ESD array for D+/D− **[proposed]**
+### 3.2 Discrete ESD array for D+/D− **[user, 2026-12-06]**
 
 All are AEC-Q101 (the discrete rule); the exact orderable code is checked.
 
 | Rank | Part | Ch. | Package | Capacitance | Clamp (typical, 25 °C) | Temp. | IEC / ISO rating | Stock (as seen) |
 |---|---|---|---|---|---|---|---|---|
-| **1 [proposed]** | TI **TPD2E2U06QDBZRQ1** | 2 | SOT-23-3, leaded, hand-reworkable | **1.5 pF typ, 1.9 max** (Table 6.7, p. 5) | 9.7 V at 1 A, 12.4 V at 5 A, TLP; R_DYN 0.6 Ω (p. 5; typical, 25 °C, notes 1 and 3) | **TA −40…+125 °C** (Table 6.5, p. 4) | IEC 61000-4-2 **±25 kV contact**, ±30 kV air; ISO 10605 ±20 kV (p. 1, 4) | **LCSC: not found (search blocked). DigiKey 213,185** |
+| **1 [user, 2026-12-06]** | TI **TPD2E2U06QDBZRQ1** | 2 | SOT-23-3, leaded, hand-reworkable | **1.5 pF typ, 1.9 max** (Table 6.7, p. 5) | 9.7 V at 1 A, 12.4 V at 5 A, TLP; R_DYN 0.6 Ω (p. 5; typical, 25 °C, notes 1 and 3) | **TA −40…+125 °C** (Table 6.5, p. 4) | IEC 61000-4-2 **±25 kV contact**, ±30 kV air; ISO 10605 ±20 kV (p. 1, 4) | **LCSC: not found (search blocked). DigiKey 213,185** |
 | 2 | ST **USBLC6-2SC6Y** (LCSC C2969755) | 2 + VBUS clamp | SOT-23-6, leaded | 2.5 pF typ, 3.5 max (Table 2, p. 2) | 12 V max at 1 A, 17 V max at 5 A, 8/20 µs (Table 2, p. 2) | Tj −40…+150 °C (Table 1, p. 2) | ISO 10605 15 kV contact (p. 1) | **LCSC C2969755, 13,435** |
 | 3 | TI TPD4E05U06QDQARQ1 (C81353) | 4 | USON-10, leadless | 0.42–0.5 pF typ (p. 1) | 10 V at 1 A, 14 V at 5 A TLP (p. 5) | TA −40…+125 °C (p. 4) | IEC ±12 kV contact (p. 1) | C81353, 6,804 |
 
@@ -176,7 +202,7 @@ against a 28–44 Ω driver.
 
 ## 5. VBUS: fault ceiling, OVP and TVS
 
-### 5.1 Threat model (owner must choose one ceiling)
+### 5.1 Threat model (owner chose one ceiling: 18 V, D3 [user, 2026-12-06])
 
 The module is a sink with Rd only and no PD controller, so a compliant source supplies only 5 V (vSafe5V) **[general
 knowledge]**. Anything higher on VBUS or CC comes only from a faulty or non-compliant charger, a damaged cable, or
@@ -187,7 +213,7 @@ a shorted connector. The ceiling must be one number, used for VBUS and CC alike.
 | Ceiling | What it buys | VBUS scheme | CC requirement |
 |---|---|---|---|
 | **5.5 V only (faults out of scope)** | Compliant sources; no fault tolerance | TVS at the connector, no OVP | no special Rd rating |
-| **≤ 18 V sustained** | Covered by TPS25940xx-Q1 within its **recommended** 2.7–18 V range (p. 5). Does not cover a PD 20 V source (about 21 V), nor its ringing | OVP switch + TVS (§5.3) | Rd rated for 18 V (64 mW) |
+| **≤ 18 V sustained (chosen, D3)** | Covered by TPS25940xx-Q1 within its **recommended** 2.7–18 V range (p. 5). Does not cover a PD 20 V source (about 21 V), nor its ringing | OVP switch + TVS (§5.3) | Rd rated for 18 V (64 mW) |
 | **20–24 V** | **Not covered by a Grade 1 part I could verify.** At 20 V the TPS25940xx-Q1 sits at its absolute maximum continuously ("extended exposure may affect device reliability", Table 7.1 note, p. 5); 21 V exceeds it (22 V allowed only 10 ms) | none proposed; a higher-rated Grade 1 OVP part is needed | Rd rated for 24 V (113 mW) |
 
 ### 5.2 Purpose-built OVP ICs (AEC-Q100), surveyed per the owner rule
@@ -199,7 +225,10 @@ a shorted connector. The ceiling must be one number, used for VBUS and CC alike.
 | TI LM74502-Q1 | 60 V class | AEC-Q100 [snippet] | OV threshold about 37 V [snippet] | Threshold far above a 5 V rail; not suitable. |
 | ADI LTC4367 | up to 100 V [snippet] | AEC-Q100 [snippet]; grade not seen | adjustable OV/UV [snippet] | **Lead, not verified:** analog.com was unreachable. This is the only candidate that might reach a ceiling above 18 V. A second web search (round 2) for a Grade 1 OVP or eFuse part with a 28–60 V rating from onsemi, Diodes, MPS, Richtek, ADI or Nexperia returned none; TI's 28 V eFuse family has no -Q1 datasheet (TI returns 404 for TPS25947-Q1, TPS2663-Q1, TPS2595-Q1 and similar). |
 
-### 5.3 Proposed VBUS scheme (for the ≤ 18 V ceiling) **[proposed]**
+### 5.3 VBUS scheme (for the ≤ 18 V ceiling) **[user, 2026-12-06, D3: TPS25940A-Q1 OVP]**
+
+The owner approved only the bidirectional SM6T6V8CAY on VIN (power-path doc). The unidirectional SM6T6V8AY on the switch OUT side (item 2) stays
+**[proposed]**. The optional input-side TVS (item 3) is with the owner and stays open.
 
 1. Connector VBUS → **OVP switch TPS25940xx-Q1**, trip threshold from a divider on the OVP pin (V(OVPR)
    0.99 V ±2 %, p. 6). It opens in about 2 µs on an over-voltage (p. 8). **It is not the ideal diode**: its reverse-current comparator only trips at V(IN) − V(OUT) = −55…−77 mV (−66 mV typ, V(REVTH), Table 7.5, p. 7), so roughly 0.9–3 A can flow backwards through the 42 mΩ switch before it opens [analysis, from the Task 2 review]. The ideal diode (LM74700-Q1 plus MOSFET, Task 2) goes after it.
@@ -263,11 +292,14 @@ add it).
   (24 V) needs a rated power near 0.33 W before margin, so about 0.5 W; 64 mW (18 V) needs about 0.18 W, so about 0.25 W. Voltage rating must exceed 24 V. AEC-Q200.
 - **Fault duration:** continuous, because the source stays on; use the continuous rating.
 
-## 7. Open items for the owner
+## 7. Owner items (status 2026-12-06)
+
+Decided: items 1, 2 and 3 below (D4, D3, ESD array). Still the owner's to-do: item 4 (the Molex rating query). The text below is the
+original list.
 
 1. Receptacle: choose the best-available hot rating (§2.4), or send the JAE and Würth queries.
 2. VBUS and CC fault ceiling: 5.5 V, up to 18 V, or higher with a part not yet found (§5.1).
 3. Accept the discrete D+/D− array (§3.2), with the MCU-unpowered D± short risk (§3.2) and the mandatory bench ESD
    test (§4); or hold for Microchip's grade evidence on UCS4002.
-4. Confirm that Molex PS-2012670005-000 (or a Molex statement) decides +85 versus +105 °C.
+4. Confirm that Molex PS-2012670005-000 (or a Molex statement) decides +85 versus +105 °C. **Owner to-do: ask Molex.**
 5. Tasks 2 and 4 take §5.4 and §6 as inputs.

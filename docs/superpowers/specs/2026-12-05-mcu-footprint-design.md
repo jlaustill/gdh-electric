@@ -1,7 +1,7 @@
 # mcu-stm32h725 — footprint and pin-out (2026-12-05)
 
 Companion to `2026-12-03-mcu-selection-design.md` (the part: STM32H725ZGT3, LQFP144).
-Provenance: **[user]** = the owner decided it; **[proposed]** = Claude's proposal, not yet confirmed;
+Provenance: **[user]** = the owner decided it; **[user, 2026-12-06]** = the owner decided it in the component-selection decisions; **[proposed]** = Claude's proposal, not yet confirmed;
 **[Fritzing]** = read from Fritzing's MB-102 breadboard part (`fritzing-parts`, `core/breadboard2.fzp`,
 `svg/core/breadboard/breadboard2.svg`, 72 px = 1"). That part is an illustrative model drawn on a 0.1" grid
 by construction, **not a manufacturer drawing**. BusBoard's BB830 datasheet (Rev 7) gives only the outline,
@@ -135,13 +135,28 @@ Research and alternates: `2026-12-05-mcu-crystal-research.md`. Datasheets: `data
 - **Why 40 MHz:** FDCAN runs straight off hse_ck (RM0468 §8.7.19, the reset default), and 40 MHz divides every
   common CAN/CAN FD rate up to 5 Mbit/s. The USB DFU bootloader uses HSI48 + CRS (AN2606 Table 143), so the HSE
   frequency cannot break USB recovery.
-- **Firmware:** set LSEDRV = 10 (medium-high). Load capacitors are CL1 = CL2 = 2·(CL − Cs). Size them once the
+- **Firmware:** set LSEDRV = 10 (medium-high) at normal temperature; when hot, see the LSE decision below. Load capacitors are CL1 = CL2 = 2·(CL − Cs). Size them once the
   layout gives the stray capacitance Cs, then tune on the bench (AN2867 §3.3, §4.2).
 - **CAN FD rates [user]:** 5 Mbit/s is beyond anything the owner has seen in use, so 40 MHz is sufficient;
   no further bitrate decision is needed.
 - **Sourcing:** the HSE is not on LCSC (DigiKey stocks it). It ships with the MCU through PCBWay.
+- **LSE decision [user, 2026-12-06, D5]:** the ABS07AIG is rated +125 °C but sits in a ≈ 133–143 °C zone at Ta 125 °C. The owner keeps it
+  as a **documented exception** (§9) with these conditions:
+  - Firmware enables the **LSE clock security system fallback**, and sets **LSEDRV = 11** when hot.
+  - One search for a **150 °C 32.768 kHz crystal** or an **AEC-Q100 MEMS 32 kHz oscillator** is under way. A swap would go back to the owner
+    for a decision. Record: `2026-12-05-mcu-crystal-research.md` (LSE section).
 
 ## 6. Power input **[user, 2026-12-05]**
+
+**Decided power items [user, 2026-12-06]** (details in `2026-12-05-mcu-power-path-parts.md` §0 and `2026-12-05-mcu-usb-c-parts.md` §0):
+- **Parts approved as picked:** TPS62903-Q1 buck, two LM74700-Q1 ideal diodes with DMN3404LQ-7 MOSFETs, SM6T6V8CAY VIN TVS, TPS25940A-Q1
+  VBUS OVP, TPD2E2U06-Q1 D+/D− ESD array.
+- **D1:** the 3V3 hole is rated 500 mA to Ta 120 °C, derated above, published as 225 mA at 125 °C until the oven soak.
+- **D2:** two DMN3404LQ-7 low-side MOSFETs block the rail-GND leg. The USB-only cost is documented: "USB-only: use the GND holes".
+- **D3:** VBUS fault ceiling 18 V (TPS25940A-Q1); the 20 V residual risk is documented.
+- **D4:** USB-C receptacle Molex 201267-0005, documented as a service port.
+- **Rated path when hot:** the header holes PA11/PA12, not the USB-C port.
+- The exceptions and mandatory bench tests are collected in §9.
 
 - **VIN = 5 V nominal**, from the shared breadboard rail or a carrier. It has reverse-polarity protection and is
   diode-ORed with USB-C VBUS into **one on-module 3.3 V regulator**, which also feeds the 3V3 header pin.
@@ -160,11 +175,19 @@ Research and alternates: `2026-12-05-mcu-crystal-research.md`. Datasheets: `data
 
 ## 7. Open
 
-- ~~Pin assignment: which signal goes on which hole.~~ See §8 **[proposed]**.
-- Power-path parts: the 3.3 V regulator, the VIN/VBUS ORing, and reverse-polarity protection (§6).
+- ~~Pin assignment: which signal goes on which hole.~~ See §8 **[user, 2026-12-06]**.
+- ~~Power-path parts: the 3.3 V regulator, the VIN/VBUS ORing, and reverse-polarity protection (§6).~~ Approved 2026-12-06 (§6).
+- Owner to-dos: ask Molex which rating the 201267-0005 has (+85 or +105 °C); download the TDK per-part PDFs; ask TDK for the TFM252012ALMA2R2MTAA
+  hot Isat (passives doc §8).
+- Task 7 (BOM and KiCad libraries): verify the Molex 201267-0005 flat bottom and flush edge from Molex's drawing (fallback 217179-0001).
+- Bench: the mandatory IEC 61000-4-2 ESD test and the 125 °C oven soak (§9).
+- Search for a 150 °C 32.768 kHz crystal or an AEC-Q100 MEMS 32 kHz oscillator (§5, D5). A swap goes back to the owner.
+- Still open from the circuit-blocks doc: §6.6, ESD on the NRST and BOOT0 buttons.
 - ~~Spec amendments~~ approved by the owner 2026-12-05 and made in `spec/README.md` (Part 1 §3, Part 2 §1, §5).
 
-## 8. Pin map **[proposed]**
+## 8. Pin map **[user, 2026-12-06]**
+
+The owner approved the pin map and the 4-layer, 1 oz stack-up on 2026-12-06. The placement sketch below stays a sketch.
 
 The pins are assigned from DS13311 Rev 5 alone, with no CubeMX:
 - Table 8 for the LQFP144 pin numbers, the I/O structures and the additional functions;
@@ -178,7 +201,7 @@ The KiCad symbol and footprint pin numbers follow this table.
 - **L** is the −x side and **R** the +x side, seen from the top. Outer rows sit at x = ±26.67 mm and inner rows at
   ±24.13 mm (§2).
 - Position 1 is at the −y end: the "in line" rail end, opposite the USB-C. y = (position − 14.5) × 2.54 mm.
-- **MCU orientation [proposed]:** pin 1 toward the (−x, +y) corner, as the pin-1 dot in `fit-test.scad`. With
+- **MCU orientation [user, 2026-12-06]:** pin 1 toward the (−x, +y) corner, as the pin-1 dot in `fit-test.scad`. With
   that orientation:
   - the package's left edge (pins 1–36) faces the L rows;
   - the bottom edge (37–72) faces position 1;
@@ -331,7 +354,7 @@ more.
 | R | outer | 14 | 26.67 | −1.27 | PA11 | 100 | FT_u | OTG_HS_DM | USB D−, full speed (12 Mbit/s); also wired to the USB-C: keep its breadboard strip empty when using USB |
 | R | outer | 15 | 26.67 | 1.27 | PA12 | 101 | FT_u | OTG_HS_DP | USB D+, full speed (12 Mbit/s); also wired to the USB-C: keep its breadboard strip empty when using USB |
 | R | outer | 16 | 26.67 | 3.81 | GND | — | — | — | debug cluster; beside USB |
-| R | outer | 17 | 26.67 | 6.35 | 3V3 | — | — | — | debug cluster (probe VTref); regulator output, 500 mA for external parts |
+| R | outer | 17 | 26.67 | 6.35 | 3V3 | — | — | — | debug cluster (probe VTref); regulator output, 500 mA for external parts up to Ta 120 °C; derated above, published as 225 mA at 125 °C until the oven soak **[user, 2026-12-06, D1]** |
 | R | outer | 18 | 26.67 | 8.89 | PA13 | 102 | FT | SWDIO (AF0) | debug cluster |
 | R | outer | 19 | 26.67 | 11.43 | PA14 | 107 | FT | SWCLK (AF0) | debug cluster |
 | R | outer | 20 | 26.67 | 13.97 | NRST | 27 | RST | — | debug cluster; also the RESET button; drive open-drain only (B12); 4.0 V max |
@@ -450,7 +473,7 @@ transceivers whose logic side is not set by a VIO pin. So no swap was needed for
 This is a sketch, not a layout. It checks that the map can be routed, so that the hole numbers can lock before
 the layout starts.
 
-**Stack-up assumption: 4 layers.**
+**Stack-up [user, 2026-12-06]: 4 layers, 1 oz copper on all four (was an assumption).**
 - L1 holds the parts and the outer-row traces.
 - L2 is solid GND.
 - L3 is the 3V3 pour. No signal crosses it (see "3V3 pour"); NRST's RESET-button branch and the 3V3-hole bus
@@ -534,7 +557,9 @@ around the package keeps them from crossing each other.
   board, which is weaker than a joined pour but not zero.
 - **Capacitance (§3.6):** with the pour, the MCU's 3V3 capacitors join the regulator output: about 27 µF nominal
   (B1 6 µF, B3 14.7 µF, B10 5.8 µF) plus the 22 µF output capacitor, 49 µF nominal. That is below §3.6's
-  100 µF effective limit even if every MCU capacitor counts as output capacitance, so the neck does not need
+  100 µF effective limit even if every MCU capacitor counts as output capacitance (**update [inferred], after the owner's 2026-12-06 approval of the 10 µF consolidation:** the approved 10 µF
+  consolidation raises these to about B1 11 µF, B3 20 µF and B10 12 µF, so about 44 µF, or about 66 µF nominal with the output capacitor;
+  still below the limit), so the neck does not need
   §3.6's ≥ 10 mΩ of trace. (Round 2 sized the neck at ≥ 20 mm for that. That length gives 10 mΩ only at 20 °C;
   at −40 °C it is about 7.5 mΩ, and holding 10 mΩ cold would need about 27 mm. The requirement is now dropped.)
 - **NRST's RESET branch:** from NRST's via inside the pad ring, a stub of about 4 mm runs to the pour's left
@@ -686,3 +711,33 @@ PASS  board view marks (TT) on exactly the TT holes of the table
 
 ALL CHECKS PASSED
 ```
+
+## 9. Ratings and documented exceptions [user, 2026-12-06]
+
+Where the module does not meet the global rule (Ta −40…+125 °C, AEC-Q grade on the exact code), or carries a condition a user must know,
+it is listed here. Each line points to the doc that holds the evidence. This list feeds the module README.
+
+- **USB-C receptacle: a service port.** Molex 201267-0005, rating per Molex's answer (+85 or +105 °C; owner query open). No receptacle
+  reaching +125 °C exists. For hot sealed installations, the rated path is the header holes PA11/PA12. See `2026-12-05-mcu-usb-c-parts.md` §0, §2.4.
+- **LSE crystal ABS07AIG: +125 °C in a ≈ 133–143 °C zone.** Firmware enables the LSE clock security system fallback and sets LSEDRV = 11 when
+  hot. A search for a 150 °C crystal or an AEC-Q100 MEMS oscillator is under way. See §5 and `2026-12-05-mcu-crystal-research.md`.
+- **Buttons: no AEC-Q200 tactile switch exists.** C&K KSC623J LFG (gold contacts, −40…+125 °C) is used. See `2026-12-05-mcu-button-parts.md` §0, §7.
+- **3V3 hole current derating (D1).** 500 mA to Ta 120 °C, derated above, published as 225 mA at 125 °C until the oven soak. See
+  `2026-12-05-mcu-power-path-parts.md` §0, §3.7.
+- **USB-only ground caveat (D2).** Silkscreen and README text: "USB-only: use the GND holes". With USB-only power and nothing driving the
+  + rail row, the rail GND row is not a return path. See `2026-12-05-mcu-power-path-parts.md` §0, §2.5.
+- **18 V VBUS ceiling (D3).** TPS25940A-Q1 OVP. The part's absolute maximum is 20 V, so a 20 V (PD) source is not covered. The leadless
+  WQFN package is accepted. See `2026-12-05-mcu-usb-c-parts.md` §0, §5.
+- **Exceptions the owner granted:**
+  - **Second class II capacitor series:** Murata GCJ (GCJ188R91H104KA01D) for the 21 × 100 nF, beside TDK CGA X8R (`2026-12-05-mcu-passives.md` §2).
+  - **HSE load capacitors ±0.5 pF:** B14 relaxed from ±0.25 pF; TDK CGA3E2NP01H080D080AA, 8 pF (`2026-12-05-mcu-passives.md` §2.2).
+  - **X8L regulator output capacitor:** TI's TDK CGA6P1X8L1C226M250AC is outside the X7R/X8R/C0G list. Accepted with the soak check that the board
+    next to the regulator stays ≤ 150 °C (`2026-12-05-mcu-passives.md` §6).
+- **Sourcing exceptions.** Parts not stocked at LCSC go through PCBWay sourcing, as seen 2026-12-05: C&K KSC623J LFG (0 at LCSC), TPD2E2U06-Q1
+  (not found), TPS62902-Q1 (0), SM6T6V8CAY (0), the ECS HSE crystal (not on LCSC), and most TDK 150 °C capacitors (0). TPS62903-Q1 is
+  stocked at LCSC only (2,808). Stock changes; recheck at order time.
+- **Mandatory bench tests.**
+  - IEC 61000-4-2 ESD on a prototype, at the connector shell, VBUS, D+ and D− (`2026-12-05-mcu-usb-c-parts.md` §4).
+  - 125 °C oven soak at 1.2 A out, 3V3 hole loaded (`2026-12-05-mcu-power-path-parts.md` §7 item 4). It decides whether the 225 mA figure
+    relaxes. It also checks that the board next to the regulator stays ≤ 150 °C for TI's X8L output capacitor
+    (`2026-12-05-mcu-passives.md` §6).

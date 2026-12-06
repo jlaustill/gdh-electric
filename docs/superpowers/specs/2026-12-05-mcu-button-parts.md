@@ -1,6 +1,9 @@
 # mcu-stm32h725: RESET and BOOT0 button parts (2026-12-05)
 
-Research record for plan Task 5. **Nothing is chosen.** Every pick below is **[proposed]** until the owner says yes.
+Research record for plan Task 5.
+
+**Decided [user, 2026-12-06]: the C&K KSC623J LFG (LCSC C386734) is chosen** for both buttons. The research and the alternatives below stay as the
+record. The missing AEC-Q200 rating is a documented exception (footprint doc §9). The external NRST pull-up of §8 follows from this choice.
 One part serves both buttons (footprint doc §3: top side, beside the MCU, near the USB-C end, flat bottom).
 
 ## Result in four lines
@@ -15,7 +18,7 @@ One part serves both buttons (footprint doc §3: top side, beside the MCU, near 
    Panasonic, Omron, E-Switch, TE and Würth all stop at +70…+90 °C (Alps from its own catalogue page; the
    others from LCSC listing fields or search summaries, see §5). Only **C&K gold-contact parts** and the **RAFI MICON 5** family reach +125 °C
    with −40 °C at the cold end, so no cold-end relaxation is needed.
-3. **[proposed] top pick: C&K KSC623J LFG** (LCSC C386734). Its 7.7 mm actuator is the only one that a fingertip
+3. **Chosen [user, 2026-12-06]: C&K KSC623J LFG** (LCSC C386734). Its 7.7 mm actuator is the only one that a fingertip
    can reach beside 8.5 mm sockets. Runner-up: **RAFI 1.14.005.101/0000** (LCSC C29288628), better contact
    rating and life, 3.85 mm actuator (needs a fingernail or a probe).
 4. **Stock:** the top pick has **0 at LCSC** and 14,901 at DigiKey UK (15-week lead). Flagged in §4.
@@ -85,7 +88,7 @@ fetch 2026-12-05; **not checked** = not looked at.
 
 | # | Part (exact code) | Temp range | Life | Force | Size, actuator height | Seal | Footprint | Stock seen |
 |---|---|---|---|---|---|---|---|---|
-| **1 [proposed]** | **C&K KSC623J LFG**, gold, J-bend, hard actuator | −40…+125 °C gold [PDF p.1]; DigiKey UK lists the same [DigiKey UK] | 300,000 [PDF p.11] | 1.7 ± 0.5 N [PDF p.11]; 170 gf [DigiKey UK] | 6.2 × 6.2 mm; **7.7 mm** [PDF p.11] | IP67 [PDF p.1] | 4 J-bend pads, 8.6 mm overall, pad rows 4 mm apart, pads about 1 mm high [PDF p.2, read from the drawing]; land pattern 1.2 mm longer than the body at each end, so an iron reaches the pads | **LCSC C386734: 0** (price list from $0.45) [LCSC API]. DigiKey UK **14,901**, 15 weeks, £0.93 at 1 [DigiKey UK] |
+| **1 [user, 2026-12-06]** | **C&K KSC623J LFG**, gold, J-bend, hard actuator | −40…+125 °C gold [PDF p.1]; DigiKey UK lists the same [DigiKey UK] | 300,000 [PDF p.11] | 1.7 ± 0.5 N [PDF p.11]; 170 gf [DigiKey UK] | 6.2 × 6.2 mm; **7.7 mm** [PDF p.11] | IP67 [PDF p.1] | 4 J-bend pads, 8.6 mm overall, pad rows 4 mm apart, pads about 1 mm high [PDF p.2, read from the drawing]; land pattern 1.2 mm longer than the body at each end, so an iron reaches the pads | **LCSC C386734: 0** (price list from $0.45) [LCSC API]. DigiKey UK **14,901**, 15 weeks, £0.93 at 1 [DigiKey UK] |
 | 2 | **RAFI 1.14.005.101/0000** (MICON 5 S, gold, snap-action) | −40…+125 °C; storage −40…+90 °C [PDF p.1] | 1,000,000; B10 1,300,000 [PDF p.1] | "Operating force, min. 2.5 ± 0.5 N", max 4 N [PDF p.2]; DigiKey lists 408 gf [DigiKey UK] | 6.4 × 5.1 mm; **3.85 ± 0.1 mm** [PDF p.2] | IP67 (IP6K7) front and rear [PDF p.1] | 6 pads at 2.54 mm pitch, 0.55 mm wide; land pattern 7.4 × 5.63 mm, 0.5 mm longer than the body at each end [PDF p.4]; the drawing shows pads only, no holes or pegs [PDF p.4] | **LCSC C29288628: 24** [LCSC API]. DigiKey UK **1,563**, 12 weeks, £1.97 at 1 [DigiKey UK] |
 | 3 | RAFI 1.14.105.101/0000 (MICON 5 SL, same body) | −40…+125 °C [`rafi-1141051010000.pdf` p.1] | **10,000,000** [same, p.1] | 2.5 ± 0.5 N, max 4 N | same as #2 | same as #2 | same as #2 | LCSC C24659301: 10 [LCSC API]. DigiKey IE **1,089**, 12 weeks, €2.49 at 1 [DigiKey IE] |
 | 4 | C&K KSC323J LFG (KSC3, 3.5 mm) | −40…+125 °C [DigiKey US] | 300,000 [DigiKey US] | 200 gf [DigiKey US] | 6.2 × 6.2 mm; 3.5 mm [DigiKey US] | IP67 | same pads as #1 | LCSC C2798494: **125** [LCSC API]. DigiKey US **70,151**, 15 weeks, $1.04 at 1 [DigiKey US] |
@@ -189,7 +192,10 @@ Ranking basis, in order: (1) reaches +125 °C with −40 °C (all six do); (2) f
 The scratchpad is session-local and can be cleared. Move anything the owner wants to keep into the repo.
 The LCSC copy of the KSC datasheet for C2799388 is an 862-page, 47 MB catalogue; it was not saved.
 
-## 7. Open items for the owner
+## 7. Open items for the owner (status 2026-12-06)
+
+Decided [user, 2026-12-06]: item 2 (KSC623J LFG) and, by choosing it, item 1 (no AEC-Q200 tactile switch exists; documented exception, footprint doc §9) and
+item 5 (the extra NRST pull-up, circuit-blocks B12). Item 3 (the stock route) and item 4 (the outline) stay for Task 7. The original text follows.
 
 1. **Accept no AEC-Q200 on the switch?** If not, the options are to ask Littelfuse and RAFI for qualification
    data on the exact code, or to drop the +125 °C floor (the global constraint says the hot end never
@@ -203,7 +209,7 @@ The LCSC copy of the KSC datasheet for C2799388 is an 862-page, 47 MB catalogue;
 5. **Cost of the KSC pick:** one extra 10 kΩ NRST pull-up on the module, plus a departure from DS13311
    Figure 27 (§4 notes). The RAFI part needs neither.
 
-## 8. Requirements for the passives task (if the KSC623J LFG pick is accepted)
+## 8. Requirements for the passives task (the KSC623J LFG pick is accepted [user, 2026-12-06])
 
 - **NRST external pull-up to 3V3: R ≤ 84 kΩ, 10 kΩ 5 % recommended.** Reason: KSC gold minimum current 0.1 mA
   [KSC PDF p.1] against internal RPU 30/40/50 kΩ [DS13311 Table 61, p.167]. It adds to the circuit-blocks
