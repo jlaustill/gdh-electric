@@ -2,7 +2,7 @@
 	(version 20241229)
 	(generator "build_kicad_library")
 	(layer "F.Cu")
-	(descr "TI RVC0020A WQFN 20 pin + exposed pad, 3 x 4 mm, built from the TPS25940-Q1 datasheet SLVSDJ0E land pattern (p. 49: 0.6 x 0.2 pads, 2.8/3.8 mm row spacing, EP 1.6 x 2.6, six 0.2 mm vias) and stencil (p. 50: two 1.47 x 1.15 EP windows)")
+	(descr "TI RVC0020A WQFN 20 pin + exposed pad, 3 x 4 mm, built from the TPS25940-Q1 datasheet SLVSDJ0E land pattern (p. 49: 0.6 x 0.2 pads, 2.8/3.8 mm row spacing, EP 1.6 x 2.6, six 0.2 mm vias) and stencil (p. 50: two 1.47 x 1.15 EP windows). Thermal vias: TI's 0.2 mm drill, 0.5 mm pad, covered by soldermask on the bottom (owner, KiCad plan question 3: PCBWay drills 0.2 mm without extra charge)")
 	(tags "WQFN RVC0020A TPS25940")
 	(property "Reference" "REF**"
 		(at 0 -3.25 0)
@@ -35,7 +35,7 @@
 			)
 		)
 	)
-	(property "Description" "TI RVC0020A WQFN 20 pin + exposed pad, 3 x 4 mm, built from the TPS25940-Q1 datasheet SLVSDJ0E land pattern (p. 49: 0.6 x 0.2 pads, 2.8/3.8 mm row spacing, EP 1.6 x 2.6, six 0.2 mm vias) and stencil (p. 50: two 1.47 x 1.15 EP windows)"
+	(property "Description" "TI RVC0020A WQFN 20 pin + exposed pad, 3 x 4 mm, built from the TPS25940-Q1 datasheet SLVSDJ0E land pattern (p. 49: 0.6 x 0.2 pads, 2.8/3.8 mm row spacing, EP 1.6 x 2.6, six 0.2 mm vias) and stencil (p. 50: two 1.47 x 1.15 EP windows). Thermal vias: TI's 0.2 mm drill, 0.5 mm pad, covered by soldermask on the bottom (owner, KiCad plan question 3: PCBWay drills 0.2 mm without extra charge)"
 		(at 0 0 0)
 		(layer "F.Fab")
 		(hide yes)

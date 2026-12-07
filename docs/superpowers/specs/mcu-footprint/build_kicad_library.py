@@ -76,7 +76,7 @@ _library_cache = {}
 
 def bundled_symbol_table(library):
     if library not in _library_cache:
-        tree = s_expression.parse((BUNDLED_SYMBOLS / (library + ".kicad_sym")).read_text())
+        tree = s_expression.parse((BUNDLED_SYMBOLS / (library + ".kicad_sym")).read_text(encoding="utf-8"))
         _library_cache[library] = {node[1]: node for node in s_expression.children(tree, "symbol")}
     return _library_cache[library]
 
@@ -297,7 +297,9 @@ def tps25940_footprint():
     items.append(tools.smd_pad("21", 0, 0, 1.6, 2.6, shape="rect", layers=("F.Cu", "F.Mask")))
     for y in (-0.675, 0.675):
         items.append(tools.smd_pad("", 0, y, 1.47, 1.15, shape="rect", layers=("F.Paste",)))
-    # six vias, drill 0.2 (p. 49), on a 1 mm grid; tented (no mask layer) so the bottom stays covered
+    # six vias on a 1 mm grid, TI's drill 0.2 (p. 49): PCBWay drills 0.2 mm without extra charge, so the owner's answer to
+    # KiCad plan question 3 keeps it. No mask layer of their own: the bottom stays under soldermask, and on the top
+    # they sit inside the exposed pad's opening
     for x in (-0.5, 0.5):
         for y in (-1.0, 0.0, 1.0):
             items.append(tools.through_hole_pad("21", x, y, 0.5, 0.5, "circle", 0.2,
@@ -317,7 +319,9 @@ def tps25940_footprint():
     items.append(tools.text("${REFERENCE}", 0, 0, "F.Fab", 0.6, 0.09))
     description = ("TI RVC0020A WQFN 20 pin + exposed pad, 3 x 4 mm, built from the TPS25940-Q1 datasheet "
                    "SLVSDJ0E land pattern (p. 49: 0.6 x 0.2 pads, 2.8/3.8 mm row spacing, EP 1.6 x 2.6, six 0.2 mm "
-                   "vias) and stencil (p. 50: two 1.47 x 1.15 EP windows)")
+                   "vias) and stencil (p. 50: two 1.47 x 1.15 EP windows). Thermal vias: TI's 0.2 mm drill, "
+                   "0.5 mm pad, covered by soldermask on the bottom (owner, KiCad plan question 3: PCBWay drills "
+                   "0.2 mm without extra charge)")
     return tools.footprint(name, description, "WQFN RVC0020A TPS25940", ["smd"], y_extent + 0.8,
                            -(y_extent + 0.8), items)
 
@@ -634,7 +638,7 @@ def write_symbol_library(symbols, path):
     library = ["kicad_symbol_lib", ["version", SYMBOL_FORMAT_VERSION], ["generator", Quoted("build_kicad_library")],
                ["generator_version", Quoted("9.0")]]
     library.extend(symbols)
-    path.write_text(s_expression.dump(library) + "\n")
+    path.write_text(s_expression.dump(library) + "\n", encoding="utf-8")
 
 
 def run_module_generator(kicad_directory):
@@ -693,7 +697,7 @@ def build(output, staging):
         shutil.rmtree(output_pretty)
     output_pretty.mkdir()
     for name, tree in built_footprints.items():
-        (output_pretty / (name + ".kicad_mod")).write_text(s_expression.dump(tree) + "\n")
+        (output_pretty / (name + ".kicad_mod")).write_text(s_expression.dump(tree) + "\n", encoding="utf-8")
     for name, source in copied_footprints.items():
         shutil.copyfile(source, output_pretty / (name + ".kicad_mod"))
 
@@ -708,11 +712,11 @@ def build(output, staging):
     (output / "sym-lib-table").write_text(
         "(sym_lib_table\n\t(version 7)\n"
         f"\t(lib (name \"{LIBRARY_NAME}\")(type \"KiCad\")(uri \"${{KIPRJMOD}}/{LIBRARY_NAME}.kicad_sym\")"
-        "(options \"\")(descr \"GDH Electric mcu-stm32h725 v0.0.1 parts and module holes\"))\n)\n")
+        "(options \"\")(descr \"GDH Electric mcu-stm32h725 v0.0.1 parts and module holes\"))\n)\n", encoding="utf-8")
     (output / "fp-lib-table").write_text(
         "(fp_lib_table\n\t(version 7)\n"
         f"\t(lib (name \"{LIBRARY_NAME}\")(type \"KiCad\")(uri \"${{KIPRJMOD}}/{LIBRARY_NAME}.pretty\")"
-        "(options \"\")(descr \"GDH Electric mcu-stm32h725 v0.0.1 parts and module holes\"))\n)\n")
+        "(options \"\")(descr \"GDH Electric mcu-stm32h725 v0.0.1 parts and module holes\"))\n)\n", encoding="utf-8")
     print(f"wrote {output}: {len(symbols)} part symbols + the module symbol; footprints built {len(built_footprints)}, "
           f"copied {len(copied_footprints)}, + the module footprint; parts.csv rows {len(rows)}")
     print(f"module generator: {generator_summary}")

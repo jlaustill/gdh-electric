@@ -53,7 +53,6 @@ DOCUMENT_PATH = SCRIPT_DIRECTORY.parent / "2026-12-05-mcu-footprint-design.md"
 # Datasheet is the footprint doc on GitHub (main branch), not a path.
 GITHUB_BLOB_PREFIX = "https://github.com/jlaustill/gdh-electric/blob/main/"
 SCAD_PATH = SCRIPT_DIRECTORY / "fit-test.scad"
-CHECK_PINMAP_PATH = SCRIPT_DIRECTORY / "check_pinmap.py"
 MODULE_VERSION_DIRECTORY = REPOSITORY_ROOT / "modules" / "mcu-stm32h725" / "v0.0.1"
 KICAD_DIRECTORY = MODULE_VERSION_DIRECTORY / "kicad"
 LIBRARY_NAME = "gdh-mcu-stm32h725"
@@ -74,6 +73,13 @@ ROW_UNIT_NAMES = {("L", "outer"): "Left outer row", ("L", "inner"): "Left inner 
                   ("R", "inner"): "Right inner row", ("R", "outer"): "Right outer row"}
 RAIL_GROUPS = [("in-line", "in_line_rail_y"), ("half-pitch", "half_pitch_rail_y")]
 RAIL_NETS = {"VIN": ("VIN", "VIN"), "GND": ("rail-GND", "RAIL_GND")}  # scad label -> (pad part, pin name)
+RAIL_GROUND_SILKSCREEN_WORD = "RAIL GND"  # owner, KiCad plan question 6: fit-test.scad prints "GND" there
+# Left-justified so the longer word grows away from the rail holes; its inner edge mirrors the VIN label's (centre
+# -5.5 mm, about 4.9 mm wide at 2 mm, so its inner edge is at -3.05 mm).
+RAIL_GROUND_LABEL_LEFT_X = 3.05
+SILKSCREEN_TO_PAD_MILLIMETERS = 0.15  # silkscreen text kept this far off pad copper (the fab clips silkscreen on pads)
+DESCENDER_CHARACTERS = "gjpqy,;"
+DESCENDER_DEPTH = 0.35  # below the baseline, as a fraction of the text size [estimate, generous]
 
 
 class GenerationError(Exception):
@@ -82,13 +88,17 @@ class GenerationError(Exception):
 
 # ---------------------------------------------------------------- inputs
 
-def load_check_pinmap():
-    """check_pinmap.py by file path: `python3 -I` leaves this script's directory off sys.path."""
+def load_sibling_module(name):
+    """A script beside this one, by file path: `python3 -I` leaves this script's directory off sys.path."""
     sys.dont_write_bytecode = True  # leave no __pycache__ beside the committed scripts
-    module_specification = importlib.util.spec_from_file_location("check_pinmap", CHECK_PINMAP_PATH)
+    module_specification = importlib.util.spec_from_file_location(name, SCRIPT_DIRECTORY / (name + ".py"))
     module = importlib.util.module_from_spec(module_specification)
     module_specification.loader.exec_module(module)
     return module
+
+
+def load_check_pinmap():
+    return load_sibling_module("check_pinmap")
 
 
 OPERATORS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
@@ -404,9 +414,9 @@ def footprint_rectangle(half_width, half_length, layer, width):
             ["stroke", ["width", width], ["type", "solid"]], ["fill", "no"], ["layer", Quoted(layer)]]
 
 
-def footprint_text(value, x, y, layer, size, thickness):
+def footprint_text(value, x, y, layer, size, thickness, justify=None):
     return ["fp_text", "user", Quoted(value), ["at", x, y, 0], ["layer", Quoted(layer)],
-            font_effects(size, thickness)]
+            font_effects(size, thickness, justify)]
 
 
 def footprint_tree(pads, variables, markings):
@@ -432,12 +442,16 @@ def footprint_tree(pads, variables, markings):
             footprint_property("Value", MODULE_NAME, 0, kicad_y_from_document_y(half_length + 1.5), "F.Fab"),
             footprint_property("Datasheet", "", 0, 0, "F.Fab", hidden=True),
             footprint_property("Description", description, 0, 0, "F.Fab", hidden=True),
-            ["attr", "through_hole"],
+            ["attr", "through_hole", "allow_missing_courtyard"],
             footprint_rectangle(half_width, half_length, "F.Fab", 0.1),
             footprint_text("${REFERENCE}", 0, 0, "F.Fab", 1.5, 0.22),
             footprint_text("USB-C end", 0, kicad_y_from_document_y(half_length - 1.0), "F.Fab", 1, 0.15)]
     for value, x, y, size in markings["texts"]:
-        tree.append(footprint_text(value, x, kicad_y_from_document_y(y), "F.SilkS", size, round(size * 0.15, 3)))
+        justify = None
+        if value == "GND":  # the rail-ground group, printed "RAIL GND" (owner, question 6)
+            value, x, justify = RAIL_GROUND_SILKSCREEN_WORD, RAIL_GROUND_LABEL_LEFT_X, "left"
+        tree.append(footprint_text(value, x, kicad_y_from_document_y(y), "F.SilkS", size, round(size * 0.15, 3),
+                                   justify))
     for x, y, diameter in markings["row_one_dots"]:
         tree.append(["fp_circle", ["center", x, kicad_y_from_document_y(y)],
                      ["end", x + diameter / 2, kicad_y_from_document_y(y)],
@@ -616,6 +630,31 @@ def write_symbol(symbol, library_path):
 
 # ---------------------------------------------------------------- verification of the written files
 
+def silkscreen_text_box(node, stroke_font):
+    """(text, (left, top, right, bottom)) of an fp_text node in footprint coordinates: an upper bound from the measured
+    advance widths, with vertical centring on the capital height, descenders and half the stroke on every side."""
+    value = node[2]
+    at = child(node, "at")
+    x, y = float(at[1]), float(at[2])
+    effects = child(node, "effects")
+    font = child(effects, "font")
+    size = float(child(font, "size")[1])
+    thickness = float(child(font, "thickness")[1])
+    justify = child(effects, "justify")
+    width = stroke_font.text_width(value, size)
+    left = {"left": x, "right": x - width}.get(justify[1] if justify else None, x - width / 2)
+    descent = DESCENDER_DEPTH * size if any(character in DESCENDER_CHARACTERS for character in value) else 0
+    margin = thickness / 2
+    return value, (left - margin, y - size / 2 - margin, left + width + margin, y + size / 2 + descent + margin)
+
+
+def box_to_circle_gap(box, center_x, center_y, radius):
+    left, top, right, bottom = box
+    dx = max(left - center_x, 0, center_x - right)
+    dy = max(top - center_y, 0, center_y - bottom)
+    return math.hypot(dx, dy) - radius
+
+
 def verify_written_footprint(pads, scad_holes, report, written_path):
     tree = parse_sexpression(written_path.read_text(encoding="utf-8"))
     written = {}
@@ -659,6 +698,21 @@ def verify_written_footprint(pads, scad_holes, report, written_path):
     report.check(kicad_y_from_document_y(position_one["y"]) > 0
                  and all(kicad_y_from_document_y(value) < 0 for value in half_pitch_ys),
                  "in KiCad (y down) position 1 sits at the bottom and the half pitch group (USB-C end) at the top")
+    attribute = child(tree, "attr")
+    report.check(attribute == ["attr", "through_hole", "allow_missing_courtyard"],
+                 f"footprint attributes: through hole, allow missing courtyard (found {attribute})")
+    stroke_font = load_sibling_module("stroke_font")
+    silkscreen = [silkscreen_text_box(node, stroke_font) for node in children(tree, "fp_text")
+                  if child(node, "layer")[1] == "F.SilkS"]
+    words = [value for value, _ in silkscreen]
+    report.check(words.count(RAIL_GROUND_SILKSCREEN_WORD) == 2 and "GND" not in words,
+                 f"the rail-ground holes are labelled '{RAIL_GROUND_SILKSCREEN_WORD}' at both ends, and no silkscreen "
+                 f"text reads 'GND' alone (owner, question 6) (texts: {words})")
+    touching = sorted({f"{value} / {number}" for value, box in silkscreen for number, pad in written.items()
+                       if box_to_circle_gap(box, pad["x"], kicad_y_from_document_y(pad["y"]), pad["size"][0] / 2)
+                       < SILKSCREEN_TO_PAD_MILLIMETERS})
+    report.check(not touching, f"every silkscreen text stays {SILKSCREEN_TO_PAD_MILLIMETERS} mm off every pad, its box "
+                               f"from the measured stroke-font widths (too close: {touching or 'none'})")
     outline = [node for node in children(tree, "fp_rect") if child(node, "layer")[1] == "F.Fab"]
     forbidden = [node[0] for node in tree if isinstance(node, list) and child(node, "layer") is not None
                  and child(node, "layer")[1] in ("Edge.Cuts", "F.CrtYd", "B.CrtYd")]

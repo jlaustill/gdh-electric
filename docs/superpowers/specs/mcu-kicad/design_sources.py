@@ -303,6 +303,68 @@ def read_waivers(check):
     return [row for row in rows if row["Check"] == check]
 
 
+# ---------------------------------------------------------------- fabrication rules (kicad/fabrication-rules.csv)
+
+FABRICATION_RULES_PATH = KICAD_DIRECTORY / "fabrication-rules.csv"
+FABRICATION_RULE_COLUMNS = ["Kind", "Rule", "Value", "Unit", "Source"]
+FABRICATION_LIMIT = "fabrication limit"
+DESIGN_VALUE = "design value"
+# Board-wide rules (Task 6 Interfaces). Every one has a design value; the numeric ones also have the fab's limit.
+BOARD_RULES = ("track width", "clearance", "via drill", "via diameter", "annular width", "hole to hole",
+               "copper to board edge", "soldermask web", "silkscreen text height", "silkscreen line width",
+               "board thickness", "outer copper weight", "inner copper weight", "surface finish")
+LIMITED_RULES = ("track width", "clearance", "via drill", "via diameter", "annular width", "hole to hole",
+                 "copper to board edge", "soldermask web", "silkscreen text height", "silkscreen line width",
+                 "board thickness")
+MAXIMUM_RULES = ("board thickness",)  # the fab's figure is a maximum; every other limit is a minimum
+# Net classes (Task 6 Step 3): design-value rows "<class> track width", "<class> clearance" and, except for the default
+# class, "<class> nets" (space-separated net names). The USB pair adds "USB pair gap".
+NET_CLASS_NAMES = ("Signal", "Supply", "Core supply", "USB pair", "Crystal")
+DEFAULT_NET_CLASS = "Signal"
+NET_CLASS_PROPERTIES = ("track width", "clearance", "nets")
+# Other design values later tasks read: every class's via, the two 3V3 coppers of footprint doc section 8, and the
+# length over which a track may narrow to a pad smaller than its class width.
+EXTRA_DESIGN_RULES = ("default via drill", "default via diameter", "USB pair gap", "3V3 neck width",
+                      "3V3 hole bus width", "pad escape length")
+
+
+def read_fabrication_rules(path=None):
+    """{(Kind, Rule): Value} from kicad/fabrication-rules.csv. Raises on a bad header or a repeated (Kind, Rule)."""
+    path = FABRICATION_RULES_PATH if path is None else path
+    with open(path, encoding="utf-8", newline="") as handle:
+        reader = csv.DictReader(handle)
+        if reader.fieldnames != FABRICATION_RULE_COLUMNS:
+            raise ValueError(f"{path.name} header is {reader.fieldnames}, expected {FABRICATION_RULE_COLUMNS}")
+        rows = list(reader)
+    rules = {}
+    for row in rows:
+        key = (row["Kind"], row["Rule"])
+        if key in rules:
+            raise ValueError(f"{path.name}: {key} appears twice")
+        rules[key] = row["Value"]
+    return rules
+
+
+def net_classes(rules=None):
+    """{class: {"track width": mm, "clearance": mm, "nets": [net names]}} from the design values; Signal has no nets
+    (it is the default class)."""
+    rules = read_fabrication_rules() if rules is None else rules
+    classes = {}
+    for name in NET_CLASS_NAMES:
+        nets = rules.get((DESIGN_VALUE, f"{name} nets"), "")
+        classes[name] = {"track width": float(rules[(DESIGN_VALUE, f"{name} track width")]),
+                         "clearance": float(rules[(DESIGN_VALUE, f"{name} clearance")]),
+                         "nets": nets.split()}
+    return classes
+
+
+def fabrication_rule_rows(path=None):
+    """The rows themselves (for the self-test's Source and Unit checks)."""
+    path = FABRICATION_RULES_PATH if path is None else path
+    with open(path, encoding="utf-8", newline="") as handle:
+        return list(csv.DictReader(handle))
+
+
 class CheckReport:
     """PASS / FAIL / INFO lines in the format check_pinmap.py prints; ALL CHECKS PASSED only without a FAIL."""
 
@@ -616,6 +678,62 @@ def self_test():
     report.run("symbol pins", symbol_pin_reader)
     report.run("pin ties", pin_tie_table)
     report.run("connection table", connection_table)
+
+    def fabrication_rules():
+        rules = read_fabrication_rules()
+        rows = fabrication_rule_rows()
+        kinds = sorted({row["Kind"] for row in rows} - {FABRICATION_LIMIT, DESIGN_VALUE})
+        report.check(not kinds, f"fabrication-rules.csv: Kind is '{FABRICATION_LIMIT}' or '{DESIGN_VALUE}' "
+                                f"({len(rows)} rows; other kinds: {kinds or 'none'})")
+        class_rules = {f"{name} {item}" for name in NET_CLASS_NAMES for item in NET_CLASS_PROPERTIES} \
+            - {f"{DEFAULT_NET_CLASS} nets"}
+        expected_design = set(BOARD_RULES) | class_rules | set(EXTRA_DESIGN_RULES)
+        design = {rule for kind, rule in rules if kind == DESIGN_VALUE}
+        limits = {rule for kind, rule in rules if kind == FABRICATION_LIMIT}
+        report.check(design == expected_design and limits == set(LIMITED_RULES),
+                     f"design values: the {len(BOARD_RULES)} board rules, the net-class rows and "
+                     f"{len(EXTRA_DESIGN_RULES)} others; fab limits for the {len(LIMITED_RULES)} numeric board rules "
+                     f"(design missing {sorted(expected_design - design) or 'none'}, unexpected "
+                     f"{sorted(design - expected_design) or 'none'}; limits missing "
+                     f"{sorted(set(LIMITED_RULES) - limits) or 'none'}, unexpected "
+                     f"{sorted(limits - set(LIMITED_RULES)) or 'none'})")
+        unsourced = sorted(f"{row['Kind']}: {row['Rule']}" for row in rows if not row["Source"].strip()
+                           or (row["Kind"] == FABRICATION_LIMIT
+                               and not (re.search(r"https://\S+", row["Source"])
+                                        and re.search(r"\b20\d\d-\d\d-\d\d\b", row["Source"]))))
+        report.check(not unsourced, f"every row has a Source; every fab limit cites a page URL and the date it was read "
+                                    f"(missing: {unsourced or 'none'})")
+        violations = []
+        for rule in LIMITED_RULES:
+            limit = float(rules[(FABRICATION_LIMIT, rule)])
+            value = float(rules[(DESIGN_VALUE, rule)])
+            if (value > limit) if rule in MAXIMUM_RULES else (value < limit):
+                violations.append(f"{rule}: design {value} against limit {limit}")
+        report.check(not violations, f"every design value is at or above its fab minimum (at or below its maximum for "
+                                     f"{', '.join(MAXIMUM_RULES)}) (violations: {violations or 'none'})")
+        classes = net_classes(rules)
+        minimum_track = float(rules[(DESIGN_VALUE, "track width")])
+        minimum_clearance = float(rules[(DESIGN_VALUE, "clearance")])
+        thin = sorted(name for name, values in classes.items() if values["track width"] < minimum_track
+                      or values["clearance"] < minimum_clearance)
+        report.check(not thin, f"every net class's track width and clearance are at or above the board minimums "
+                               f"{minimum_track} / {minimum_clearance} mm (below: {thin or 'none'})")
+        known_nets = {row["Net"] for row in read_connections()} | {net for _, _, net in derived_pin_nets()}
+        assigned = [net for values in classes.values() for net in values["nets"]]
+        unknown = sorted(set(assigned) - known_nets)
+        repeated = sorted({net for net in assigned if assigned.count(net) > 1})
+        empty = sorted(name for name, values in classes.items() if name != DEFAULT_NET_CLASS and not values["nets"])
+        report.check(not unknown and not repeated and not empty,
+                     f"net-class members are nets of the connection table or the section 8 derivation, each in at most "
+                     f"one class, every non-default class has members (unknown: {unknown or 'none'}; in two classes: "
+                     f"{repeated or 'none'}; empty: {empty or 'none'})")
+        supply = set(classes["Supply"]["nets"])
+        required_supply = {"VIN", "VBUS_CONNECTOR", "VBUS_PROTECTED", "ORED_SUPPLY", "3V3", "RAIL_GND",
+                           "REGULATOR_SWITCH_NODE"}
+        report.check(supply == required_supply, f"Supply class = VIN, VBUS, the ORed node, 3V3, rail GND and the "
+                                                f"regulator's switch node (Task 6 Step 3) ({sorted(supply)})")
+
+    report.run("fabrication rules", fabrication_rules)
     return report.finish()
 
 

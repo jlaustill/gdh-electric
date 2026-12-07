@@ -1,0 +1,46 @@
+Kind,Rule,Value,Unit,Source
+fabrication limit,track width,0.127,mm,"PCBWay capabilities page https://www.pcbway.com/capabilities.html, read 2026-12-06: Advanced PCB table item 15, outer layer, 35 um copper, normal process 5/6 mil width/spacing (inner layers 4/5 mil); the Standard PCB table's headline minimum is 0.1 mm (4 mil)"
+fabrication limit,clearance,0.1524,mm,"PCBWay capabilities page https://www.pcbway.com/capabilities.html, read 2026-12-06: Advanced PCB table item 15, outer layer, 35 um copper, normal process 6 mil spacing; the Standard PCB table's headline minimum is 0.1 mm (4 mil)"
+fabrication limit,via drill,0.2,mm,"PCBWay capabilities page https://www.pcbway.com/capabilities.html, read 2026-12-06: Standard PCB table, Drill Sizes (CNC) 0.15-6.0 mm, 'holes ... smaller than 0.2mm will be subject to extra charges'; Advanced item 5: a 0.2 mm hole allows a board up to 1.6 mm; item 6: thickness to diameter ratio up to 8 is the normal process (1.6 / 0.2 = 8)"
+fabrication limit,via diameter,0.5,mm,"PCBWay capabilities page https://www.pcbway.com/capabilities.html, read 2026-12-06: derived, the 0.2 mm drill without extra charge plus twice the 0.15 mm minimum annular ring (Standard PCB table)"
+fabrication limit,annular width,0.15,mm,"PCBWay capabilities page https://www.pcbway.com/capabilities.html, read 2026-12-06: Standard PCB table, Min Width of Annular Ring 0.15 mm (6 mil), 'for pads with vias in the middle'"
+fabrication limit,hole to hole,0.4064,mm,"PCBWay capabilities page https://www.pcbway.com/capabilities.html, read 2026-12-06: Advanced PCB table item 10, hole to hole spacing, normal process: component holes 16 mil, vias up to 0.45 mm 11 mil; the larger figure is used for every hole"
+fabrication limit,copper to board edge,0.25,mm,"PCBWay capabilities page https://www.pcbway.com/capabilities.html, read 2026-12-06: Advanced PCB table item 19, line to board edge distance, CNC milling, normal process 0.25 mm"
+fabrication limit,soldermask web,0.1016,mm,"PCBWay capabilities page https://www.pcbway.com/capabilities.html, read 2026-12-06: Advanced PCB table item 23, green solder mask bridge with copper under 2 oz, 4 mil; 4.5 mil for other colours and black"
+fabrication limit,silkscreen text height,0.8,mm,"PCBWay capabilities page https://www.pcbway.com/capabilities.html, read 2026-12-06: Standard PCB table, Minimum Character Height (Legend) 0.8 mm"
+fabrication limit,silkscreen line width,0.15,mm,"PCBWay capabilities page https://www.pcbway.com/capabilities.html, read 2026-12-06: Standard PCB table, Minimum Character Width (Legend) 0.15 mm, the stroke width of legend characters; no separate minimum for lines is published"
+fabrication limit,board thickness,1.6,mm,"PCBWay capabilities page https://www.pcbway.com/capabilities.html, read 2026-12-06: Advanced PCB table item 5, 'hole diameter 0.2mm: maximum board thickness 1.6mm'; a maximum, set by the 0.2 mm thermal vias"
+design value,track width,0.15,mm,Board minimum. Every net class is wider; the floor leaves room to narrow onto a pad (pad escape length)
+design value,clearance,0.16,mm,"Board minimum, at or above the fab's 6 mil normal-process spacing. The narrowest gap between two pads of one library footprint is 0.20 mm (LQFP-144 and the USB-C receptacle; measured with pcbnew in Task 6)"
+design value,via drill,0.2,mm,Smallest drill: the six thermal vias under U5 (TPS25940-Q1 datasheet SLVSDJ0E p. 49). Owner question 3 (fabrication-notes.md): TI's drill is kept because PCBWay drills 0.2 mm without extra charge
+design value,via diameter,0.5,mm,"Smallest via pad: the U5 thermal vias, 0.5 mm (SLVSDJ0E p. 49)"
+design value,annular width,0.15,mm,Thermal vias (0.5 - 0.2) / 2 and default vias (0.6 - 0.3) / 2; both equal the fab's minimum
+design value,hole to hole,0.5,mm,Smallest gap planned: thermal vias on a 1 mm grid (0.8 mm gap); module holes 2.54 mm apart with a 1.0 mm drill (1.54 mm gap)
+design value,copper to board edge,0.4,mm,"The outer-row module pads reach 0.42 mm from the edge (footprint doc section 2: edge at 27.94 mm, pad edge at 27.52 mm); pours keep the same 0.4 mm"
+design value,soldermask web,0.15,mm,With zero mask expansion the 0.20 mm pad gaps keep a 0.20 mm web. Green mask assumed (no extra charge); the 4.5 mil figure for other colours is also met
+design value,silkscreen text height,1.0,mm,Smallest silkscreen text: reference designators 1.0 mm (library footprints); the hole names of Task 10 use at least this
+design value,silkscreen line width,0.15,mm,"Stroke width of every silkscreen text (1.0 mm text: 0.15 mm; the module's 2 mm labels: 0.3 mm). Footprint outlines are 0.12 mm lines, the KiCad library convention, in copied footprints too; see fabrication-notes.md 'Silkscreen'"
+design value,board thickness,1.6,mm,"Owner question 2 (fabrication-notes.md): PCBWay standard 4-layer, 1.6 mm; footprint doc section 8 stack-up"
+design value,outer copper weight,1,oz,Owner question 2; footprint doc section 8 'Stack-up': 1 oz on all four layers
+design value,inner copper weight,1,oz,"Owner question 2; footprint doc section 8 'Fab note: 1 oz copper on all four layers, inner layers included' (the 3V3-hole bus width assumes it)"
+design value,surface finish,ENIG,,Owner question 2; PCBWay lists it as 'Immersion gold'
+design value,Signal track width,0.2,mm,Default class: every net not in another class
+design value,Signal clearance,0.16,mm,Board minimum
+design value,Supply track width,0.4,mm,"IPC-2221, 1 oz external, 10 K rise (track_temperature_rise.py) at the largest normal-operation current on the class: the regulator switch node's 1.23 A RMS (1.2 A plus 0.92 A ripple, power-path doc section 3.6) needs 0.399 mm; the 3V3 output's 1.2 A (section 3.7 table) 0.386 mm; VIN, VBUS, the ORed node and rail GND, 0.97 A (sections 2.3 and 2.5) 0.288 mm. Fault currents: fabrication-notes.md 'Track widths'"
+design value,Supply clearance,0.16,mm,Board minimum; IPC-2221 needs 0.1 mm or less at 20 V on coated outer layers
+design value,Supply nets,VIN VBUS_CONNECTOR VBUS_PROTECTED ORED_SUPPLY 3V3 RAIL_GND REGULATOR_SWITCH_NODE,net names,"Task 6 Step 3 (VIN, VBUS, the ORed node, 3V3, rail GND and the regulator's switch node), net names from connections.csv"
+design value,Core supply track width,0.3,mm,"The MCU's SMPS carries the core current, up to 0.43 A (circuit blocks doc section 3), which needs 0.094 mm for 10 K; 0.3 mm is the LQFP-144 pad width, so the SMPS tracks are as wide as the VLXSMPS and VCAP pins they join"
+design value,Core supply clearance,0.16,mm,Board minimum
+design value,Core supply nets,CORE_SUPPLY CORE_SUPPLY_SWITCH_NODE,net names,"The MCU's own SMPS nets (circuit blocks doc section 4 rows B3-B6), names from connections.csv"
+design value,USB pair track width,0.25,mm,"90 ohms differential with the 0.2 mm gap over PCBWay's 0.1855 mm prepreg, IPC-2141A (usb_pair_impedance.py: 90.3 ohms, 87.2-90.3 over the three prepreg heights); fabrication-notes.md 'USB pair'"
+design value,USB pair gap,0.2,mm,See USB pair track width
+design value,USB pair clearance,0.16,mm,Board minimum
+design value,USB pair nets,PA11 PA12,net names,"USB D- (PA11) and D+ (PA12), the section 8 hole names"
+design value,Crystal track width,0.2,mm,Short traces from the MCU pin to the crystal and its two capacitors (footprint doc section 8 'Where the parts go'); the class lets Task 9 find the nets
+design value,Crystal clearance,0.2,mm,"A little more than the board minimum, to keep other copper off the crystal nets"
+design value,Crystal nets,HSE_CRYSTAL_INPUT HSE_CRYSTAL_OUTPUT LSE_CRYSTAL_INPUT LSE_CRYSTAL_OUTPUT,net names,Names from connections.csv
+design value,default via drill,0.3,mm,"Via of every net class; 1.6 / 0.3 = 5.3, well inside the fab's normal aspect ratio of 8"
+design value,default via diameter,0.6,mm,Via of every net class (annular width 0.15 mm)
+design value,3V3 neck width,1.0,mm,"Footprint doc section 8 '3V3 pour': the neck on L3 carries only MCU current, about 0.27 A, 'about 1 mm wide is ample'; 0.34 K rise (IPC-2221 internal, track_temperature_rise.py)"
+design value,3V3 hole bus width,5.5,mm,"Footprint doc section 8 '3V3 pour': at least 5 mm on L3 for 5.5 A continuous; Task 6 Step 3 asks at least 5.5 mm where the corridor allows. 19.3 K rise at 5.5 mm (22.6 K at 5 mm; 10 K would need 8.2 mm), IPC-2221 internal, track_temperature_rise.py"
+design value,pad escape length,1.0,mm,"A track segment that ends on a pad narrower than the segment's class width may be as narrow as that pad for at most this length (LQFP-144 VDD pins 0.3 mm, U5 pins 0.2 mm); fabrication-notes.md 'Track widths'"

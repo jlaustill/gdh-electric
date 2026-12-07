@@ -47,3 +47,148 @@ Asked 2026-12-06, one at a time, before any schematic or layout work. The owner'
 Checked 2026-12-06 after component-selection Task 7c (commit b32450d). Every "§" citation in the plan resolves to one heading,
 with one correction:
 - Task 3 Step 1 cites "USB-C doc §1" for the receptacle. §1 is "Context used"; the receptacle is §2 ("Receptacle", §2.3 and §2.4).
+
+## Fabrication house: what PCBWay publishes (Task 6)
+
+Read in a browser on 2026-12-06. The limits are in `fabrication-rules.csv`, one row per rule, each with its page and the
+date.
+- [PCB Capabilities](https://www.pcbway.com/capabilities.html). The page has two tables. The "Standard PCB" table gives
+  headline minimums: 0.1 mm track and spacing, drill 0.15 mm, and holes under 0.2 mm cost extra. The "Advanced PCB" table
+  gives the normal-process figures by copper weight. For 35 µm outer copper these are 5 mil track and 6 mil spacing
+  (inner layers: 4 / 5 mil). The rules file uses the normal-process figures, which are the stricter ones.
+- **Inner-layer hole to copper, 4 layers: 7 mil (0.18 mm)** in the normal process (Advanced item 13). This is not a row in
+  the rules file. Task 9 uses it to recompute the 3V3-hole passage (see "Track widths").
+- **Soldermask colour: green assumed.** Green costs nothing extra and allows a 4 mil web; other colours and black need
+  4.5 mil. Both are met: the narrowest gap between two pads is 0.20 mm. If the owner wants another colour, say so at the
+  pre-order checkpoint (Task 12).
+- **The thermal vias sit exactly at three limits.** They have a 0.2 mm drill and a 0.5 mm pad (0.15 mm annular ring). A
+  0.2 mm hole is allowed on boards up to 1.6 mm, and 1.6 / 0.2 = 8 is the largest normal-process aspect ratio. So the board
+  stays at 1.6 mm (the rules file holds that as a maximum).
+
+## Stack-up (Task 6)
+
+[Multi-layer laminated structure](https://www.pcbway.com/multi-layer-laminated-structure.html), read 2026-12-06. This is
+PCBWay's standard 4-layer, 1.6 mm build with 1 oz finished outer copper (0.5 oz base, plated) and 1 oz inner copper. It
+comes in three builds, chosen by how much copper the inner layers keep:
+
+| Inner-layer copper kept | L1–L2 and L3–L4 prepreg (7628, RC 46 %, DK 4.74), after lamination | Core (L2–L3), DK 4.6 | Finished thickness |
+|---|---|---|---|
+| 70 % (more than 60 %) | 0.1855 mm | 1.03 mm (1.1 mm with copper) | 1.61 mm ±10 % |
+| 50 % (40–60 %) | 0.1785 mm | same | 1.59 mm ±10 % |
+| 30 % (40 % or less) | 0.1715 mm | same | 1.58 mm ±10 % |
+
+L2 is one solid GND plane, and L3 holds the 3V3 pour, the 3V3-hole bus and a few traces (footprint doc §8). So the inner
+layers keep well over 60 % of their copper, and **the 70 % build (0.1855 mm prepreg) is the one to expect**. The USB
+calculation is printed for all three. No impedance control is ordered: this is the standard stack-up, and full-speed USB
+does not need it.
+
+## Assembly (Task 6)
+
+Read 2026-12-06:
+- [PCB Assembly Capability](https://www.pcbway.com/assembly-capabilities.html)
+- [3 Special Reminders for PCBA](https://www.pcbway.com/assembly-special-remind.html)
+- [PCB Assembly FAQ](https://www.pcbway.com/assembly-faq.html)
+- [Design Instruction: Panelization, Breakaway Rails, Fiducial Marks, Tooling Holes](https://www.pcbway.com/helpcenter/design_instruction/PCB_Panelization__Breakaway_Rails__Fiducial_Marks__Tooling_Holes.html)
+- [What are the requests on PCB for assembly by machine](https://www.pcbway.com/helpcenter/pcb_assembly_ordering/What_are_the_requests_on_pcb_for_assembly_by_machine_.html)
+- [Panel Requirements for Assembly](https://www.pcbway.com/pcb_prototype/Panel_Requirements_for_Assembly.html)
+
+What they say:
+- **Panel and break-away rails: required.**
+  - "If your PCB dimension is smaller than 50mmx100mm ... your boards must be panelized in an array for assembly." At
+    55.9 × 71.1 mm this board is shorter than 100 mm.
+  - Copper closer than 3.5 mm to the edge needs break-away rails on the two long edges. The outer-row pads are 0.42 mm from
+    the edge.
+  - PCBWay designs the panel when asked ("we do the panel design according to your request"). Its panels carry about three
+    fiducial marks, 1.0 mm with a 1.7 mm mask opening, on the rails, plus mounting holes (Panel Requirements page).
+  - The order asks for that panel (Task 10 "Notes for the order").
+- **Fiducials on the board itself: wanted.**
+  - The design instruction page: "as long as there are surface-mount devices on the PCB, fiducial marks should be placed".
+    It asks for three in an L shape, with the diagonal ones not symmetrical about the centre, all the same size (1.0 mm
+    recommended), and a clear radius of at least 2R with no copper or silkscreen in it.
+  - The same page also says: "Single PCBs within a panel should ideally have fiducial marks. If there is no space for
+    fiducial marks on the single PCB, they can be omitted."
+  - The assembly-by-machine page: "Please add fiducial marks on panel and single pcb."
+  - **Decision: Task 7 adds three, from KiCad's bundled `Fiducial:Fiducial_1mm_Mask2mm`** (1 mm copper, 2 mm mask opening,
+    so a clear radius of exactly 2R). Task 8 places them in an asymmetric L on the top, which is the side the parts go on.
+    If Task 8 puts any part on the bottom, the bottom needs three of its own (design instruction item 9).
+  - The 5 mm edge distance on that page is the conveyor's grip on a board assembled without rails [analysis]. In the panel
+    the rails are what is gripped, so it does not bind these marks.
+- **Tooling holes:** "generally ... 2mm", non-plated. They go on the panel rails, which PCBWay designs; none go on the
+  module.
+- **Question 3 (thermal-via drill): TI's 0.2 mm drill is kept.** The Standard PCB table charges extra only for holes
+  "smaller than 0.2mm". The vias have no mask opening of their own, so they are covered by soldermask on the bottom; on the
+  top they sit inside the exposed pad's opening, as in TI's pattern. Applied in `build_kicad_library.py`, and checked by
+  `check_kicad_library.py`.
+- **Question 6 (rail label):** the module footprint now prints "RAIL GND". The text is left-justified so the longer word
+  grows away from the rail holes, and its inner edge mirrors the VIN label's. `generate_module_footprint.py` checks that
+  every silkscreen text stays 0.15 mm off every pad.
+
+## Track widths (Task 6)
+
+Widths come from the IPC-2221 formula for 1 oz copper (`docs/superpowers/specs/mcu-calculations/track_temperature_rise.py`)
+at a **10 K rise**, for the current the docs give each net:
+
+| Net(s) | Current | Source | Layer | Width for 10 K |
+|---|---|---|---|---|
+| VIN, VBUS_CONNECTOR, VBUS_PROTECTED, ORED_SUPPLY, RAIL_GND | 0.97 A (1.2 A out, 4.4 V in) | power-path doc §2.3, §2.5 | outer | 0.288 mm |
+| 3V3, regulator output | 1.2 A (requirement) | power-path doc §3.7 table | outer | 0.386 mm |
+| REGULATOR_SWITCH_NODE | 1.23 A RMS (1.2 A DC plus 0.92 A peak-to-peak ripple) | power-path doc §3.6 | outer | 0.399 mm |
+| CORE_SUPPLY, CORE_SUPPLY_SWITCH_NODE | 0.43 A (core current) | circuit blocks doc §3 | outer | 0.094 mm |
+| 3V3 neck | 0.27 A | footprint doc §8 "3V3 pour" | L3 | 0.128 mm |
+| 3V3-hole bus | 5.5 A continuous | footprint doc §8 "3V3 pour" | L3 | 8.2 mm |
+
+What the design uses (`fabrication-rules.csv`):
+- **Supply class: 0.40 mm.** That is the largest normal-operation width above (the switch node), rounded to 0.05 mm. The
+  class is sized for the outer layers. The only Supply copper on an inner layer is the neck and the bus, and each has its
+  own row.
+- **Pad escape, up to 1.0 mm.** A Supply track cannot keep 0.40 mm onto a 0.3 mm LQFP VDD pin, or onto U5's 0.2 mm pins,
+  and still clear the neighbouring pins by 0.16 mm. So a segment that ends on a pad narrower than its class width may be as
+  narrow as that pad, for at most 1.0 mm. Over that length the heating is negligible next to the pad and the part it
+  touches. Task 9's Supply-width check applies this.
+- **Core supply class: 0.30 mm,** the LQFP pad width. It is three times the 10 K width, so the MCU's SMPS loop is as wide as
+  the pins it joins.
+- **3V3 neck: 1.0 mm,** as the doc says. The rise is 0.34 K.
+- **3V3-hole bus: 5.5 mm, rise 19.3 K at 5.5 A.**
+  - 5 mm gives 22.6 K. The doc's "about 20 °C" for 5 mm was low (component-selection ledger, Task 6 minor).
+  - 10 K would take 8.2 mm. That does not fit beside the USB_POWER_GOOD route in the corridor between the pour (x ≈ 13)
+    and the R inner row (x ≈ 23).
+  - At 5.5 mm (x ≈ 17.0–22.5) the bus keeps about 4 mm from the pour.
+- **Inner-layer hole pads are kept** (KiCad's default; the footprint does not remove unused pads). The doc's passage
+  estimate assumed 1.4 mm print holes with the inner pads removed. With the real 1.7 mm pads and PCBWay's 0.18 mm inner
+  hole-to-copper figure, each gap beside R inner 17 gives about 2.54 − 1.7 − 2 × 0.18 ≈ 0.48 mm of copper, against the
+  doc's 0.64 mm. Task 9 recomputes the passage resistance from the built board.
+- **Fault currents** are not used for class widths. Each one is short or ends in a thermal shutdown:
+  - **A short or a lower supply on the 3V3 hole.** The regulator sources its 4–5.5 A current limit through the switch node,
+    the inductor and the output capacitor into the bus. Apart from the bus, that path is pad-to-pad copper a few
+    millimetres long, which Task 9's regulator-loop route makes as wide as the pads. IPC-2221 describes long tracks, and the
+    bus is the only long run.
+  - **USB at the TPS25940A-Q1 fault limit, 1.88–2.29 A** (USB-C doc §5.3 item 4). At 2.29 A a 0.40 mm outer track rises
+    about 41 K. The part's auto-retry limits how long that lasts. The VBUS copper between J1, the protection parts and the
+    ORing MOSFET should still be as wide as their pads allow; Task 9 prints the widths.
+  - **The VIN side has no limit on the module.** A rail supply back-driving the 3V3 hole through the regulator is limited
+    by that supply and by the regulator's thermal shutdown.
+
+## USB pair (Task 6)
+
+`docs/superpowers/specs/mcu-calculations/usb_pair_impedance.py` uses the IPC-2141A edge-coupled microstrip formulas
+(about ±5–10 % against a field solver). The geometry is **0.25 mm tracks with a 0.20 mm gap**, over the prepreg above
+(DK 4.74, 0.035 mm copper):
+
+| Prepreg | Single-ended | Differential |
+|---|---|---|
+| 0.1855 mm (70 % build, expected) | 54.4 Ω | 90.3 Ω |
+| 0.1785 mm | 53.1 Ω | 88.8 Ω |
+| 0.1715 mm | 51.7 Ω | 87.2 Ω |
+
+Solder mask over the tracks lowers these by a few ohms. USB 2.0 asks for 90 Ω ±15 % [recall, specification not opened].
+Full speed tolerates more (footprint doc §8 "USB"). Both widths are above the fab's minimums. The L4 run under the MCU
+references the L3 pour through the same prepreg, so it gets the same figures.
+
+## Silkscreen (Task 6)
+
+- PCBWay's legend minimums are 0.8 mm character height and 0.15 mm character width (stroke). Every silkscreen text on the
+  board meets both: 1.0 mm text with a 0.15 mm stroke, and the module labels at 2 mm with a 0.3 mm stroke. The rules file's
+  "silkscreen line width" row is that text stroke.
+- Footprint outlines are 0.12 mm lines. That is the KiCad library convention, and it holds in the footprints copied
+  unchanged from KiCad, which must stay byte-identical. PCBWay publishes no minimum for lines, as opposed to characters.
+  The risk is a faint or broken outline, which is cosmetic. Task 10's order notes mention it.

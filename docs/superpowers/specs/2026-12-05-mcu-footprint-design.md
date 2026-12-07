@@ -577,7 +577,8 @@ around the package keeps them from crossing each other.
   - a bus on L3 from the regulator's output capacitor down the R side, between the pour's right edge (x ≈ 13)
     and the R inner row (x ≈ 23), clear of the USB pair's connector vias. It runs against the inner-row side
     (x ≈ 17.5–22.5), about 4 mm from the pour, and is not joined to the pour on L3. It is **≥ 5 mm wide**: the IPC-2221
-    internal-layer formula gives about 20 °C rise at 5.5 A for 5 mm of 1 oz copper (8 mm for 10 °C). L3 carries
+    internal-layer formula gives about 23 °C rise at 5.5 A for 5 mm of 1 oz copper (8.2 mm for 10 °C; corrected from
+    "about 20 °C" in KiCad plan Task 6, which sets the bus at 5.5 mm, 19.3 °C: `kicad/fabrication-notes.md`). L3 carries
     no other signal under the bus; the USB_POWER_GOOD route uses the 4 mm between the bus and the pour ("Nets outside the
     two-layer argument"). The strip is about 10 mm wide;
   - into the hole through the R inner row on L3, by both gaps beside R inner 17 (16/17 and 17/18) in parallel.

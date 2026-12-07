@@ -52,6 +52,9 @@ GENERIC_SYMBOLS = ("Device:C", "Device:R", "Device:FerriteBead_Small")
 COPIED_FOOTPRINT_PATTERN = re.compile(r"footprint: KiCad [\d.]+ ([\w.-]+):(\S+) \(copied unchanged\)")
 USB_C_FOOTPRINT = "USB_C_Receptacle_Molex_201267-0005"
 MODULE_FOOTPRINT = "GDH_MCU_STM32H725_Module"
+THERMAL_VIA_FOOTPRINT = "Texas_RVC0020A_WQFN-20-1EP_3x4mm_P0.5mm_EP1.6x2.6mm_ThermalVias"
+THERMAL_VIA_COUNT = 6
+THERMAL_VIA_DRILL = 0.2  # TI's drill (SLVSDJ0E p. 49), kept by the owner's answer to KiCad plan question 3
 MODULE_SYMBOL = "GDH_MCU_STM32H725_Module"
 PROJECT_VARIABLE = "${KIPRJMOD}/"
 PROJECT_DATASHEET_PREFIX = "${KIPRJMOD}/../"
@@ -167,7 +170,7 @@ def check_kicad_cli(kicad_directory, scratch, project_symbols, project_footprint
 
 # ---------------------------------------------------------------- parts
 
-def check_parts(kicad_directory, bill, parts, project_symbols, project_footprints, report):
+def check_parts(kicad_directory, parts, project_symbols, project_footprints, report):
     cache = {}
     print(f"\nproject library: {len(project_symbols)} symbols, {len(project_footprints)} footprints")
     print(f"{'ID':<7}{'Symbol':<42}{'pins':>5}  {'Footprint':<70}{'pads':>5}  result")
@@ -288,6 +291,22 @@ def check_copied_footprints(kicad_directory, parts, report):
                  != (kicad_directory / (LIBRARY_NAME + ".pretty") / (name + ".kicad_mod")).read_bytes()]
     report.check(copied and not different, f"{len(copied)} footprints marked 'copied unchanged' are byte-identical to "
                  f"the bundled KiCad files (different: {different or 'none'})")
+
+
+def check_thermal_vias(kicad_directory, report):
+    """The VBUS protection IC's exposed-pad vias: TI's 0.2 mm drill, no mask opening of their own (the bottom stays
+    under soldermask; on the top they sit inside the exposed pad's opening), and a description that says so."""
+    path = kicad_directory / (LIBRARY_NAME + ".pretty") / (THERMAL_VIA_FOOTPRINT + ".kicad_mod")
+    tree = s_expression.parse(path.read_text(encoding="utf-8"))
+    vias = [pad for pad in s_expression.children(tree, "pad") if pad[2] == "thru_hole"]
+    drills = sorted({float(s_expression.child(pad, "drill")[1]) for pad in vias})
+    masked = [pad[1] for pad in vias if any(layer.endswith(".Mask") for layer in s_expression.child(pad, "layers")[1:])]
+    description = s_expression.child(tree, "descr")[1]
+    report.check(len(vias) == THERMAL_VIA_COUNT and drills == [THERMAL_VIA_DRILL] and not masked
+                 and "covered by soldermask on the bottom" in description and "question 3" in description,
+                 f"{THERMAL_VIA_FOOTPRINT}: {len(vias)} thermal vias, drill {drills} mm, none with a mask opening "
+                 f"(found: {masked or 'none'}); the description gives the drill and the bottom soldermask and cites "
+                 f"the owner's question 3")
 
 
 def check_microcontroller_pins(project_symbols, report):
@@ -425,11 +444,12 @@ def main():
     project_symbols = symbol_table(kicad_directory / (LIBRARY_NAME + ".kicad_sym"))
     project_footprints = sorted(path.stem for path in (kicad_directory / (LIBRARY_NAME + ".pretty")).glob("*.kicad_mod"))
     check_kicad_cli(kicad_directory, scratch, project_symbols, project_footprints, report)
-    check_parts(kicad_directory, bill, parts, project_symbols, project_footprints, report)
+    check_parts(kicad_directory, parts, project_symbols, project_footprints, report)
     check_fields(kicad_directory, bill, parts, project_symbols, report)
     check_copied_footprints(kicad_directory, parts, report)
     check_microcontroller_pins(project_symbols, report)
     check_usb_c(kicad_directory, arguments.easyeda_usb_c, report)
+    check_thermal_vias(kicad_directory, report)
 
     leaked = [str(path.relative_to(kicad_directory)) for path in kicad_directory.rglob("*")
               if path.is_file() and re.search(r"/tmp/|/home/", path.read_text(encoding="utf-8", errors="replace"))]
