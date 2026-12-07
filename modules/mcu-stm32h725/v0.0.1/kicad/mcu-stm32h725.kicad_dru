@@ -1,0 +1,15 @@
+(version 1)
+# Written by place_components.py (KiCad plan Task 8). Dedicated to the public domain under CC0 1.0.
+# Each crystal guard forbids F.Cu tracks and vias of every net but the crystal group's own (footprint doc section 8: guard ring, no L1 trace between the crystal and its pins).
+
+(rule "crystal guard Y1"
+	(layer F.Cu)
+	(constraint disallow track via)
+	(condition "A.intersectsArea('crystal guard Y1') && A.NetName != 'GND' && A.NetName != 'HSE_CRYSTAL_INPUT' && A.NetName != 'HSE_CRYSTAL_OUTPUT'")
+)
+
+(rule "crystal guard Y2"
+	(layer F.Cu)
+	(constraint disallow track via)
+	(condition "A.intersectsArea('crystal guard Y2') && A.NetName != 'GND' && A.NetName != 'LSE_CRYSTAL_INPUT' && A.NetName != 'LSE_CRYSTAL_OUTPUT'")
+)

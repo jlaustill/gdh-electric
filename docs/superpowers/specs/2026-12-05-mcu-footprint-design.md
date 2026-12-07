@@ -223,6 +223,45 @@ The KiCad symbol and footprint pin numbers follow this table.
 
   So PA11/PA12 (pins 100/101) sit at the +y end of the right edge, the corner nearest the USB-C. BOOT0 (135) is
   on the top edge, near the buttons. VREF+ (35) and most ADC pins sit at the (−x, −y) corner.
+- **MCU position [user, 2026-12-07, KiCad plan Task 8]: centre at (+2.54, −10.16)**, one pitch toward +x and four
+  toward −y (`fit-test.scad` `mcu_center_x`, `mcu_center_y`). The owner first chose "about 5 mm" toward −y (two
+  pitches). The packed board then needed a third (below), and the owner, looking at the draft: "There is plenty of
+  room to shift the MCU down and to the right". One pitch right is the most the 3V3-hole bus allows: it needs 5.5 mm on
+  L3 between the pour's right edge (x ≈ 13 + 2.54) and the R inner row's pads (x 23.28).
+  - **Why.** Task 8 measured the +y end before placing anything. The 41 power-group parts have 548 mm² of courtyard there.
+    With the MCU centred, the area left to them after the buttons, the rail holes and the two corridors was 642 mm², and
+    that is with the buttons allowed inside the power area. That is 85 % fill, and it leaves 94 mm² of L1 for every route,
+    the spacing between parts and the ORed-node copper. The estimate under "The +y end is the second tight spot" below
+    ("600–800 mm²", not measured) was too high.
+  - **What the move gives.** Each millimetre adds about 38 mm² at the +y end. At −5.08 the power group has about
+    833 mm² for its 548 mm² of courtyard, about 66 % fill. That estimate left out the module's own silkscreen labels at
+    the +y end ("VIN", "half pitch", "RAIL GND"), which no part may cover: about 70 mm², so about 72 %, and at −5.08 the
+    packed placement could not find room for the USB ideal-diode pair. The third pitch adds about 96 mm² and the
+    power group then packs, back near 66 %. The −y end below the MCU was empty, so nothing there is lost; the fourth
+    pitch spends more of it. The pitch to the right gives the crowded left edge 2.54 mm more width. The owner's choice also lets the buttons sit inside the power
+    area, as this section's sketch already had them, with the regulator "above the buttons". The MCU also sits 5 mm
+    farther from the power group (power path doc §3.7, constraint 1).
+  - **What moves with it.** Every coordinate tied to the MCU moves by +2.54 mm in x and −10.16 mm in y:
+    - the pin positions given in this section;
+    - the "Where the parts go" table, which is read relative to the MCU centre;
+    - the left-edge corridor;
+    - the 3V3 pour extent (±13 mm about the MCU centre), the via ring and the NRST notch.
+
+    The holes, the rail groups, the USB-C, the buttons and the +y-end corridors stay where they are. Whole pitches keep
+    each pin's offset to the hole grid, so every escape through a row gap described here is unchanged.
+  - **Route sketches re-checked at the new position [analysis].** Each sketch keeps its layer and its gaps. Only the
+    lengths change, as follows:
+    - the USB pair: about 47 mm instead of 37 mm, still fine for 12 Mbit/s;
+    - BOOT0: about 20 mm on L1 instead of 10 mm;
+    - the RESET branch and the VREF+ trace to L outer 15: about 10–13 mm longer each (the left-edge traces also gain
+      the 2.54 mm to the right);
+    - the top-edge fan-out to positions 24–28: about 10 mm longer;
+    - the 3V3 neck: about 10 mm longer. It carries about 0.27 A and has no minimum length;
+    - the USB_POWER_GOOD strip between the pour and the bus narrows from about 4 mm to about 2 mm, still room for
+      its one trace.
+
+    The 3V3-hole bus, the USB_POWER_GOOD route and the other protection-chip routes are drawn against the holes, so they
+    do not change.
 
 ### Board view
 
@@ -607,7 +646,7 @@ around the package keeps them from crossing each other.
   edge. That is a dead-end notch at y ≈ −4, far from the feed at the top edge. The branch then climbs outside
   the pour at x ≈ −14…−16 to the RESET button at (−16.5, 20), under L2 and clear of the neck.
 
-**Where the parts go (module coordinates, mm; lead tips at x, y = ±11).**
+**Where the parts go (mm, relative to the MCU centre, which is at (+2.54, −10.16) in module coordinates (see "MCU position"); lead tips at x, y = ±11 from that centre).** The buttons are the exception: their positions are module coordinates, as in `fit-test.scad`.
 
 | Part | Pins | Place | Note |
 |---|---|---|---|
@@ -616,7 +655,7 @@ around the package keeps them from crossing each other.
 | HSE crystal + 2 caps | 25/26, left edge, y ≈ −3.25/−3.75 | x ≈ −14, y ≈ −4.5 | GND guard; no L1 trace between the crystal and its pins |
 | VDDA bead, VREF+ 47 Ω, 1 µF + 100 nF | 34–36, left edge, y ≈ −8 | x ≈ −13, y ≈ −9, at the (−x, −y) corner | The VREF+ trace to L outer 15 runs up the L corridor outboard of the SMPS (x ≈ −20) over solid L2, with a GND guard. Its filter caps are at the pin |
 | VBAT diode, resistor, caps | 8, left edge, y ≈ +5.25 | x ≈ −13, y ≈ +8.5, above the LSE | |
-| RESET and BOOT0 buttons | NRST 27; BOOT0 135 at (−4.25, 11) | (−16.5, 20) and (−8.5, 20), as in `fit-test.scad` | BOOT0 runs about 10 mm on L1. NRST's RESET branch runs on L3 outside the 3V3 pour. **KSC623J long axis along y:** the buttons are 8.0 mm apart and the J-bend land pattern is 8.6 mm long, so turned along x the two footprints overlap (`2026-12-05-mcu-button-parts.md` §2) [Final review fix, 2026-12-06] |
+| RESET and BOOT0 buttons | NRST 27; BOOT0 135 at (−4.25, 11) | (−16.5, 20) and (−8.5, 20), as in `fit-test.scad` | BOOT0 runs about 20 mm on L1 (10 mm before the MCU moved to (+2.54, −10.16)). NRST's RESET branch runs on L3 outside the 3V3 pour. **KSC623J long axis along y:** the buttons are 8.0 mm apart and the J-bend land pattern is 8.6 mm long, so turned along x the two footprints overlap (`2026-12-05-mcu-button-parts.md` §2) [Final review fix, 2026-12-06] |
 | Regulator and power path, Task 3 OVP | — | at the +y (USB-C, half-pitch) end, beside the rail group, as far from the MCU as possible (power path doc §3.7, constraint 1). The rail group fills y 27.94–33.02 and the board ends at 35.56 (`fit-test.scad`), so constraint 1's "past the rail group" cannot be literal | Keep a corridor on each side for the top-edge fan-out to positions 24–28: x ±19…±23, about 4 mm |
 | VDD 100 nF ×13, VCAP 100 nF ×3 | all edges | at each pin | |
 

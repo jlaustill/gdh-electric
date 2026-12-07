@@ -42,6 +42,10 @@ function half_pitch_rail_y(index) = signal_y(pins_per_row - 1) - pitch / 2 - ind
 // over the covered near terminal strip (0.35"-0.75" from the rail centre),
 // which the module blocks anyway, so nothing usable is lost.
 usb_c_center_x   = 5.5 * pitch;   // 13.97 mm
+// The MCU sits one pitch toward +x and four toward -y, away from the USB-C end, so the power group there and the crowded
+// left edge have room [user, 2026-12-07, KiCad plan Task 8]. Whole pitches keep each pin's offset to the hole grid.
+mcu_center_x     = pitch;         //   2.54 mm
+mcu_center_y     = -4 * pitch;    // -10.16 mm
 
 // Top-side outlines, raised so the layout can be seen and felt.
 outline_height   = 0.4;
@@ -85,9 +89,11 @@ module plate() {
 
 module top_markings() {
     translate([0, 0, board_thickness]) linear_extrude(outline_height) {
-        outline_rectangle(mcu_size, mcu_size);
-        // Pin 1 dot for the MCU, top-left corner inside the outline.
-        translate([-mcu_size / 2 + 2.5, mcu_size / 2 - 2.5]) circle(d = 1.5);
+        translate([mcu_center_x, mcu_center_y]) {
+            outline_rectangle(mcu_size, mcu_size);
+            // Pin 1 dot for the MCU, top-left corner inside the outline.
+            translate([-mcu_size / 2 + 2.5, mcu_size / 2 - 2.5]) circle(d = 1.5);
+        }
 
         // USB-C receptacle at the +y end, flush with the board edge, off center.
         translate([usb_c_center_x, board_length / 2 - usb_c_depth / 2])
@@ -107,7 +113,7 @@ module top_markings() {
         translate([0, half_pitch_rail_y(2) - 3.5])
             text("half pitch", size = 1.8, halign = "center", valign = "center");
 
-        translate([0, -16])
+        translate([0, -21])
             text("GDH H725 fit test", size = 2.2, halign = "center", valign = "center");
 
         // Mark row 1 on both sides.

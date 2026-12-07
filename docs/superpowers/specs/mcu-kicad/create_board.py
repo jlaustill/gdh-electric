@@ -25,10 +25,7 @@ SCHEMATIC_PATH = design_sources.KICAD_DIRECTORY / (design_sources.PROJECT_NAME +
 CREATED_GROUP = "stage:created"
 OUTLINE_LINE_WIDTH = 0.1
 # fabrication-notes.md "Assembly" (Task 6): three board fiducials from KiCad's bundled library; Task 8 places them.
-FIDUCIAL_LIBRARY = "Fiducial"
-FIDUCIAL_NAME = "Fiducial_1mm_Mask2mm"
-FIDUCIAL_COUNT = 3
-FIDUCIAL_REFERENCE_PREFIX = "FID"
+FIDUCIAL_COUNT = len(design_sources.FIDUCIAL_REFERENCES)
 # Parking rows below the outline, left to right, wrapped at the row width.
 PARKING_MARGIN = 10.0
 PARKING_GAP = 2.0
@@ -171,9 +168,9 @@ def add_footprints(board, netlist, nets):
 
 def add_fiducials(board):
     fiducials = []
-    for index in range(1, FIDUCIAL_COUNT + 1):
-        footprint = load_footprint(f"{FIDUCIAL_LIBRARY}:{FIDUCIAL_NAME}")
-        footprint.SetReference(f"{FIDUCIAL_REFERENCE_PREFIX}{index}")
+    for reference in design_sources.FIDUCIAL_REFERENCES:
+        footprint = load_footprint(design_sources.FIDUCIAL_FOOTPRINT)
+        footprint.SetReference(reference)
         footprint.SetValue("Fiducial")
         footprint.SetBoardOnly(True)
         footprint.SetExcludedFromBOM(True)

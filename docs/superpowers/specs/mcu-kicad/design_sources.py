@@ -14,6 +14,7 @@ Stdlib only.
 
 import pathlib
 import sys
+import tempfile
 
 SCRIPT_DIRECTORY = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIRECTORY))
@@ -363,6 +364,95 @@ def fabrication_rule_rows(path=None):
     path = FABRICATION_RULES_PATH if path is None else path
     with open(path, encoding="utf-8", newline="") as handle:
         return list(csv.DictReader(handle))
+
+
+# ---------------------------------------------------------------- placement (kicad/placement.csv)
+
+PLACEMENT_PATH = KICAD_DIRECTORY / "placement.csv"
+PLACEMENT_COLUMNS = ["Designator", "X", "Y", "Rotation", "Zone", "Source"]
+PLACEMENT_ZONES = ("MCU", "SMPS", "Crystal", "Analog", "Buttons", "USB-C port", "Power")
+# Board fiducials (fabrication-notes.md "Assembly", Task 6): board-only footprints with no BOM row and no doc zone.
+FIDUCIAL_FOOTPRINT = "Fiducial:Fiducial_1mm_Mask2mm"
+FIDUCIAL_REFERENCES = ("FID1", "FID2", "FID3")
+FIDUCIAL_ZONE = "Fiducial"
+# Task 8 rule areas: place_components.py adds them in group stage:placed, check_board.py checks them, the routing
+# scripts keep to them. {} is the crystal's designator.
+PLACED_GROUP = "stage:placed"
+CRYSTAL_GUARD_AREA = "crystal guard {}"  # F.Cu: no track or via of another net (footprint doc §8: guard ring)
+CRYSTAL_NO_VIA_AREA = "crystal no via {}"  # In1.Cu: no via under the crystal, so L2 has no cut-out there
+COPPER_FREE_STRIP_AREA = "power to MCU copper-free strip"  # F.Cu and B.Cu: no copper fill (power-path doc §3.7 constraint 3)
+
+
+def read_placement(path=None):
+    """{Designator: row} from kicad/placement.csv; X and Y in document millimetres, Rotation in KiCad degrees.
+    Raises on a bad header, a repeated designator, an unknown zone, a coordinate that is not a number or an empty
+    Source."""
+    path = PLACEMENT_PATH if path is None else path
+    with open(path, encoding="utf-8", newline="") as handle:
+        reader = csv.DictReader(handle)
+        if reader.fieldnames != PLACEMENT_COLUMNS:
+            raise ValueError(f"{path.name} header is {reader.fieldnames}, expected {PLACEMENT_COLUMNS}")
+        rows = list(reader)
+    placement = {}
+    for row in rows:
+        designator = row["Designator"]
+        if designator in placement:
+            raise ValueError(f"{path.name}: {designator} appears twice")
+        if row["Zone"] not in PLACEMENT_ZONES + (FIDUCIAL_ZONE,):
+            raise ValueError(f"{path.name}: {designator} has zone {row['Zone']!r}")
+        for column in ("X", "Y", "Rotation"):
+            try:
+                float(row[column])
+            except (TypeError, ValueError):
+                raise ValueError(f"{path.name}: {designator} {column} is {row[column]!r}") from None
+        if not (row["Source"] or "").strip():
+            raise ValueError(f"{path.name}: {designator} has no Source")
+        placement[designator] = row
+    return placement
+
+
+# ---------------------------------------------------------------- footprint doc §8 "Where the parts go" and blocks doc §4
+
+WHERE_THE_PARTS_GO_START = "**Where the parts go"
+# Blocks doc §4 rows that put their capacitors "at the pin" (B1 VDD; B3 VDDSMPS; B5 VCAP, "100 nF at each VCAP pin";
+# B7 VDDA; B8 VREF+; B9 VBAT; B10 VDD50USB and VDD33USB; B12 NRST), by the MCU pin name their connections.csv function
+# ends with ("... at MCU <name> pin <number>"). B5's two 10 uF sit "at VFBSMPS, at the inductor", in the SMPS row.
+AT_PIN_NAMES = ("VDD", "VDDSMPS", "VCAP", "VDDA", "VREF+", "VBAT", "VDD50USB", "VDD33USB", "NRST")
+AT_PIN_FUNCTION = re.compile(r"at MCU (\S+) pin (\d+)$")
+
+
+def at_pin_capacitors(connections=None):
+    """{designator: (MCU pin name, pin number)} of the capacitors blocks doc §4 places at an MCU pin."""
+    found = {}
+    for row in read_connections() if connections is None else connections:
+        match = AT_PIN_FUNCTION.search(row["Function"])
+        if row["Designator"].startswith("C") and match and match.group(1) in AT_PIN_NAMES:
+            found[row["Designator"]] = (match.group(1), match.group(2))
+    return found
+
+
+def read_where_the_parts_go():
+    """{row: (x range, y range, place text)} from the section 8 "Where the parts go" table; a single value is a range of
+    one. Positions are relative to the MCU centre, except the buttons (module coordinates)."""
+    lines = FOOTPRINT_DOCUMENT.read_text(encoding="utf-8").splitlines()
+    start = next(index for index, line in enumerate(lines) if line.startswith(WHERE_THE_PARTS_GO_START))
+    rows = {}
+    for line in lines[start + 1:]:
+        if not line.strip():
+            if rows:
+                break
+            continue
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if len(cells) < 4 or cells[0] in ("Part", "---"):
+            continue
+        place = cells[2].replace("−", "-").replace("…", "..")
+        ranges = []
+        for axis in ("x", "y"):
+            found = re.search(axis + r" ≈ ([-+]?\d+(?:\.\d+)?)(?:\.\.([-+]?\d+(?:\.\d+)?))?", place)
+            ranges.append(None if found is None else
+                          tuple(sorted(float(value) for value in found.groups() if value is not None)))
+        rows[cells[0]] = (ranges[0], ranges[1], place, cells[3].replace("−", "-").replace("…", ".."))
+    return rows
 
 
 class CheckReport:
@@ -734,6 +824,36 @@ def self_test():
                                                 f"regulator's switch node (Task 6 Step 3) ({sorted(supply)})")
 
     report.run("fabrication rules", fabrication_rules)
+
+    def placement_table():
+        rows = read_placement()
+        wanted = set(read_designator_parts()) | set(FIDUCIAL_REFERENCES)
+        report.check(set(rows) == wanted, f"placement.csv has one row per BOM designator and per fiducial ({len(rows)} "
+                                          f"rows; missing {sorted(wanted - set(rows)) or 'none'}, extra "
+                                          f"{sorted(set(rows) - wanted) or 'none'})")
+        wrong_zone = sorted(designator for designator, row in rows.items()
+                            if (row["Zone"] == FIDUCIAL_ZONE) != (designator in FIDUCIAL_REFERENCES))
+        report.check(not wrong_zone, f"Zone {FIDUCIAL_ZONE} exactly on the fiducial rows (wrong: {wrong_zone or 'none'})")
+        header = ",".join(PLACEMENT_COLUMNS)
+        good = "J1,0,33.5,0,USB-C port,doc"
+        broken = {"a bad header": "Designator,X,Y\nJ1,0,0\n",
+                  "a repeated designator": f"{header}\n{good}\n{good}\n",
+                  "an unknown zone": f"{header}\nJ1,0,33.5,0,Elsewhere,doc\n",
+                  "a coordinate that is not a number": f"{header}\nJ1,zero,33.5,0,USB-C port,doc\n",
+                  "an empty source": f"{header}\nJ1,0,33.5,0,USB-C port,\n"}
+        accepted = []
+        with tempfile.TemporaryDirectory(prefix="gdh-placement-test-") as scratch:
+            for name, text in broken.items():
+                path = pathlib.Path(scratch) / "placement.csv"
+                path.write_text(text, encoding="utf-8")
+                try:
+                    read_placement(path)
+                    accepted.append(name)
+                except ValueError:
+                    pass
+        report.check(not accepted, f"read_placement() raises on {', '.join(broken)} (accepted: {accepted or 'none'})")
+
+    report.run("placement table", placement_table)
     return report.finish()
 
 
