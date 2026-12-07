@@ -38,12 +38,19 @@ def read_netlist(path):
         fields = {text(s_expression.child(field, "name")): (str(field[2]) if len(field) > 2 else "")
                   for field in s_expression.children(s_expression.child(comp, "fields") or [], "field")}
         library_source = s_expression.child(comp, "libsource")
+        sheet_path = s_expression.child(s_expression.child(comp, "sheetpath"), "tstamps")
         components[text(s_expression.child(comp, "ref"))] = {
             "value": text(s_expression.child(comp, "value")),
             "footprint": text(s_expression.child(comp, "footprint")),
             "datasheet": text(s_expression.child(comp, "datasheet")),
             "fields": fields,
             "symbol": text(s_expression.child(library_source, "lib")) + ":" + text(s_expression.child(library_source, "part")),
+            # the sheet path ("/" for the root sheet) and the UUID of every unit, in the netlist's order
+            "sheet path": text(sheet_path),
+            "unit uuids": [str(item) for item in (s_expression.child(comp, "tstamps") or [])[1:]],
+            # flags written as a property with no value: exclude_from_bom, dnp, exclude_from_board
+            "flags": sorted(text(s_expression.child(item, "name")) for item in s_expression.children(comp, "property")
+                            if s_expression.child(item, "value") is None),
         }
     nets = {}
     for net in s_expression.children(s_expression.child(tree, "nets") or [], "net"):

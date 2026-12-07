@@ -192,3 +192,44 @@ references the L3 pour through the same prepreg, so it gets the same figures.
 - Footprint outlines are 0.12 mm lines. That is the KiCad library convention, and it holds in the footprints copied
   unchanged from KiCad, which must stay byte-identical. PCBWay publishes no minimum for lines, as opposed to characters.
   The risk is a faint or broken outline, which is cosmetic. Task 10's order notes mention it.
+
+## Autorouter (Task 7)
+
+Freerouting 2.6.0 routes the nets that Task 9 does not route by hand (Task 10, `route_remaining.py`).
+
+- **Files.** `~/.local/share/freerouting/freerouting-2.6.0.jar`, SHA-256
+  `a2929fe37767a71d119f52ac99a1615a9aa2b0538742fa514ddafd72a7785729`. That is the digest GitHub reported for the release asset
+  on 2026-12-06.
+- **Java 25.** The jar is compiled for Java 25 (class file version 69). The system Java 21 refuses it with
+  `UnsupportedClassVersionError`. It runs on Eclipse Temurin 25.0.5.1+2 JRE, unpacked beside the jar in
+  `~/.local/share/freerouting/jdk-25.0.5.1+2-jre/`. The archive was
+  `OpenJDK25U-jre_x64_linux_hotspot_25.0.5.1_2.tar.gz` from the `adoptium/temurin25-binaries` GitHub release
+  `jdk-25.0.5.1+2`, SHA-256 `2edef9e4f81ec5ee426d023336d4cfbd7b4644e99884e7a73a6a867b70b17acf`. That is the digest GitHub
+  reports for the asset; it was checked on 2026-12-06.
+- **Command.** It runs without a window, with `DISPLAY` and `WAYLAND_DISPLAY` unset:
+
+  ```bash
+  ~/.local/share/freerouting/jdk-25.0.5.1+2-jre/bin/java -jar ~/.local/share/freerouting/freerouting-2.6.0.jar \
+      -de <board.dsn> -do <board.ses> -mp <passes> --gui.enabled=false
+  ```
+
+  `-help` lists `-de`, `-do` and `-mp`, the pass limit. It lists no switch for the window. `--gui.enabled=false` is
+  Freerouting's settings override, and the run above opens no window. The DSN comes from `pcbnew.ExportSpecctraDSN(board, path)`,
+  and the SES goes back with `pcbnew.ImportSpecctraSES(board, path)`.
+- **Smoke test, 2026-12-06.** The scratch board had what the real run will have:
+  - four layers, with both inner layers typed power
+  - a GND zone on In1.Cu
+  - three 0603 resistors
+  - two unrouted nets, plus a third net already routed with three locked tracks in group `stage:critical:smoke`
+
+  The run used `-mp 20`. Freerouting routed both nets on the outer layers in 0.34 s. After `ImportSpecctraSES`, all four
+  expectations held:
+  - no item was left unconnected
+  - the three locked tracks were unchanged (same UUIDs, ends, width and layer), still locked and still in their group
+  - no track was on either inner layer
+  - the zone was still there
+- **Fallbacks.**
+  - If an import on the real board drops or changes a locked track or its group, `route_remaining.py` imports the SES into a
+    scratch copy of the board. It then copies only the new tracks and vias into the real board.
+  - If a later Freerouting or Java setup cannot run without a display, Task 10 Step 3 routes every remaining net with
+    explicit functions instead.
