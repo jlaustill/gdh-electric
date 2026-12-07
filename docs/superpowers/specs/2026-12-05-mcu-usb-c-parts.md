@@ -59,6 +59,9 @@ where LCSC sells the part; otherwise the maker name stands in for the supplier c
   - Rd on CC is therefore rated for 18 V, 64 mW at the fault ceiling (§6).
 - **ESD array: TI TPD2E2U06-Q1 approved** (§3.2). **The bench IEC 61000-4-2 test (§4) is mandatory**, and the module README
   lists it.
+- **Receptacle shell (SHIELD): straight to module GND [user, 2026-12-06, KiCad plan question 1].** The owner chose "Straight to GND"
+  over an RC to GND or leaving it open: the shortest path for a discharge into the ground plane, away from D+, D− and VBUS, and no
+  added part. The unused TX/RX and SBU contacts are left unconnected (USB 2.0 full-speed device).
 
 The numbered items below are the original questions. Their answers are above.
 
@@ -318,7 +321,7 @@ It replaces the first pick, SM6T6V8AY, which closed no lockout band [Task 7c, 20
      this line first said 10 µF and 0.12 V], so the capacitor takes most of the charge if it sits at
      the connector. The bench ESD test with a VBUS discharge still verifies this.
    - **Pick, approved [user, 2026-12-06, short list]: ST SM6T22AY** (unidirectional, SMB / DO-214AA, LCSC **C1974287**, 1,580 in stock
-     on 2026-12-06). Checked in DS6905 Rev 11 (`SM6T6V8AY_C2970030.pdf`; LCSC serves the same DS6905 for C1974287):
+     on 2026-12-06). Checked in DS6905 Rev 11 (`SM6T22AY_C1974287.pdf`, the family sheet LCSC serves for C1974287):
      - AEC-Q101 qualified (p. 1). Tj −55…+150 °C (Table 1, p. 2).
      - VRM 18.8 V; IRM ≤ 0.2 µA at 25 °C, ≤ 1 µA at 85 °C; VBR 20.9 / 22 / 23.1 V (minimum / typical / maximum) at 1 mA, 25 °C
        (Table 2, p. 3). The earlier from-memory figures were right.
@@ -340,7 +343,7 @@ It replaces the first pick, SM6T6V8AY, which closed no lockout band [Task 7c, 20
    `ovp_hot_plug_filter_simulation.py` (hot-plug ringing and the OVP-pin filter) and `usb_current_limit_check.py` (ILIM).
    - **OVP divider, decided [user, 2026-12-06, lockout option 2 with D8 (a)]: R16 = 53.6 kΩ, Panasonic ERA-6AEB5362V (IN to OVP);
      R17 = 10.2 kΩ, ERA-6AEB1022V (OVP to GND).**
-     - Ratings: ±0.1 %, ±25 ppm/°C, AEC-Q200, −55…+155 °C (`ERA-6AEB4992V_C491148.pdf`, the ERA series sheet, p. 1–2).
+     - Ratings: ±0.1 %, ±25 ppm/°C, AEC-Q200, −55…+155 °C (`ERA-6AEB1022V_C4131009.pdf`, the ERA series sheet, p. 1–2).
      - **Nominal trip: 0.99 V × 63.8 / 10.2 = 6.19 V.** Worst case [analysis, same method as below;
        `mcu-calculations/ovp_divider_window.py` section 1]:
 
@@ -431,7 +434,7 @@ It replaces the first pick, SM6T6V8AY, which closed no lockout band [Task 7c, 20
               decided divider (8.57 kΩ) 1.8 nF gives 2.3 mV and 1.5 nF gives 47 mV (script section 3; 2.8 mV and 54 mV with the
               first divider's 8.47 kΩ).
             - **Part:** 2.2 nF ±5 %, C0G/NP0, 50 V, 0603, the TDK CGA NP0 series already on the BOM for C32–C36 (TDK catalog
-              `TDK-CGA-automotive-catalog_LCSC.pdf`, pdf p. 12, 50 V column; NP0 −55…+150 °C and AEC-Q200, pdf p. 3). It meets R12
+              `CGA3E2NP01H222J080AA.pdf` (the TDK CGA catalog), pdf p. 12, 50 V column; NP0 −55…+150 °C and AEC-Q200, pdf p. 3). It meets R12
               (≥ 150 °C) and R10 (a class I dielectric has no DC-bias loss). The pin sees at most 2.88 V (18 V in), against 50 V.
             - **Sourcing:** no LCSC listing found (web search, 2026-12-06; LCSC search is blocked from this machine). DigiKey:
               32,570 in stock, Active, on 2026-12-06. No per-part PDF: TDK refuses automated requests, so the BOM row points at the
@@ -454,7 +457,7 @@ It replaces the first pick, SM6T6V8AY, which closed no lockout band [Task 7c, 20
               so option 2 changes D2.
             - **D2, decided [user, 2026-12-06]: ST SM6T7V5AY**, the next row of the same DS6905 Table 2 (p. 3). The PDF LCSC serves for it is
               byte-identical to the committed `SM6T6V8CAY_C1854502.pdf` (DS6905 Rev 10), and its row is the same in Rev 11
-              (`SM6T6V8AY_C2970030.pdf`), so no new file is added. VRM 6.40 V; VBR 7.13 / 7.50 / 7.88 V at 10 mA; VCL 11.3 V at
+              (`SM6T7V5AY_C1975643.pdf`, a copy of the same family sheet [user, 2026-12-06]). VRM 6.40 V; VBR 7.13 / 7.50 / 7.88 V at 10 mA; VCL 11.3 V at
               53 A (10/1000 µs) and 15.2 V at 266 A (8/20 µs); αT 6.1 × 10⁻⁴/°C. AEC-Q101, unidirectional, SMB like D2.
               - Minimum breakdown at −40 °C: 7.13 V × (1 − 6.1 × 10⁻⁴ × 65) = **6.847 V** (6.782 V at −55 °C).
               - At 125 °C: maximum breakdown **8.36 V** and clamp **12.0 V at 53 A** (16.1 V at 266 A), against 7.55 V and 11.1 V
@@ -501,7 +504,7 @@ It replaces the first pick, SM6T6V8AY, which closed no lockout band [Task 7c, 20
      - **Divider series, decided [user, 2026-12-06, D8 (a)]: Panasonic ERA-6AEB** (thin film, ±0.1 %, ±25 ppm/°C), an owner
        exception to the one-series resistor rule (passives doc §5). The codes first compared were ERA-6AEB4992V +
        ERA-6AEB1022V; the BOM carries ERA-6AEB5362V + ERA-6AEB1022V.
-       - Datasheet: `ERA-6AEB4992V_C491148.pdf` (Panasonic ERA series sheet, as LCSC serves it for C491148). AEC-Q200
+       - Datasheet: `ERA-6AEB5362V.pdf` and `ERA-6AEB1022V_C4131009.pdf` (copies of the Panasonic ERA series sheet, as LCSC serves it for C491148). AEC-Q200
          qualified and category temperature −55…+155 °C (p. 1); ERA6AEB ±0.1 %, ±25 ppm/°C, 47 Ω–1 MΩ (p. 2).
        - Trip and re-enable: see the table in measure 1.
        - Sourcing: the 49.9 kΩ is LCSC C491148 and the 10.2 kΩ is LCSC C4131009, both 0 in stock on 2026-12-06. The ESR10 EZPD

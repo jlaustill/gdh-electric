@@ -212,7 +212,7 @@ Task 7a (revised in fix round 1) put (a) and (b) below to the owner and recommen
 Both candidates are ST ESDALY arrays: AEC-Q101 qualified (p. 1), Tj −40…+150 °C (Table 1, p. 2), SOT23-3L with leads (p. 7), 300 W peak pulse
 (8/20 µs, Table 1), same footprint and the same datasheet, DocID022075 Rev 2.
 
-| | **ESDA6V1LY** (LCSC C2936094, `ESDA6V1LY_C2936094.pdf`) | **ESDA14V2LY** (LCSC C2970078, `ESDA14V2LY_C2970078.pdf`) |
+| | **ESDA6V1LY** (LCSC C2936094, `ESDA6V1LY_C2936094.pdf`) | **ESDA14V2LY** (LCSC C2970078, `ESDA14V2LY_C2970078.pdf` (removed from the repository [user, 2026-12-06, datasheet folder: one copy per BOM part]; in git history at b32450d)) |
 |---|---|---|
 | VRM; IRM max at VRM, 25 °C (Table 2, p. 3) | 5.25 V; 20 µA | 12 V; 5 µA |
 | VBR at 1 mA, 25 °C (Table 2) | 6.1–7.2 V | 14.2–15.8 V |
@@ -251,8 +251,8 @@ for the pin, so the 6.1 V part roughly halves what NRST sees. MB1364 also fits a
 left unconnected. Above breakdown on either pin, a stiff source destroys the diode: these are ESD parts, not DC overvoltage guards.
 **Fallback (BOOT0 position):** ST ESDA14WY (SOT323-3L, AEC-Q101, Tj to 175 °C, VRM 12 V, VBR 14.2–16.8 V, IRM ≤ 50 nA; DS14779 Rev 3, p. 1,
 Table 2 p. 3, Table 4 p. 5). It was not found at LCSC (DigiKey lists it). It belonged to option (a) and is not needed now. **The BOM
-carries option (b) [Task 7c, 2026-12-06]:** one row, ESDA6V1LY, designators D5 and D6. `ESDA14V2LY_C2970078.pdf` stays in
-`datasheets/` as the record of option (a).
+carries option (b) [Task 7c, 2026-12-06]:** one row, ESDA6V1LY, designators D5 and D6. `ESDA14V2LY_C2970078.pdf`, the record of option (a),
+was removed from `datasheets/` [user, 2026-12-06, datasheet folder: one copy per BOM part]; it is in git history at b32450d.
 
 Trade-offs the owner weighed before the 2026-12-06 decision above (kept as the record):
 - **Cost:** two ESD diodes and their pads.

@@ -5019,7 +5019,7 @@
 				(hide yes)
 			)
 		)
-		(property "Datasheet" "${KIPRJMOD}/../datasheets/SM6T6V8AY_C2970030.pdf"
+		(property "Datasheet" "${KIPRJMOD}/../datasheets/SM6T22AY_C1974287.pdf"
 			(at -1.27 0 0)
 			(effects
 				(font
@@ -5343,7 +5343,7 @@
 				(hide yes)
 			)
 		)
-		(property "Datasheet" "${KIPRJMOD}/../datasheets/SM6T6V8AY_C2970030.pdf"
+		(property "Datasheet" "${KIPRJMOD}/../datasheets/SM6T7V5AY_C1975643.pdf"
 			(at -1.27 0 0)
 			(effects
 				(font

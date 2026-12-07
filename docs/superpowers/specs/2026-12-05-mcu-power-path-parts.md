@@ -647,7 +647,7 @@ The TPS6290x-Q1 passes Focus 4 with no output-OVP low-side turn-on: a grep of th
   Footprint: 5.4 × 5.2 mm (LCSC listing; take the land pattern from Coilcraft's drawing). It is **not** the 4 × 4 mm
   XGL4020 footprint, so Task 7b must use the XAL5030 one.
 - **Fallback: Coilcraft XGL4020-222MEC**, TI's code. LCSC C6012410, 2,240 in stock on 2026-12-06, $5.32 at 1. Source:
-  Document 1529-1, `XGL4020-222MEC_C6012410.pdf`, p. 1:
+  Document 1529-1, `XGL4020-222MEC_C6012410.pdf` (removed from the repository [user, 2026-12-06, datasheet folder: one copy per BOM part]; in git history at b32450d), p. 1:
   - Same AEC-Q200, +125 °C ambient and +165 °C part-temperature lines.
   - DCR 21.5 mΩ max, which is 29.9 mΩ at 125 °C.
   - Isat 2.7 / 4.4 / **6.2 A** at a 10 / 20 / 30 % drop, at 25 °C.
@@ -669,7 +669,7 @@ The TPS6290x-Q1 passes Focus 4 with no output-OVP low-side turn-on: a grep of th
     Inductance vs. Current" curve carries no temperature label. So none of the five settles the hot-Isat question.
   - **Not checked:** WE-MAPI 6030HT, WE-LHMI 7050HT, the WE-XHMI "Performance" sub-series (−55…+150 °C per Würth's series page,
     AEC-Q200 not stated there), and Würth's REDEXPERT tool, which may hold temperature-dependent curves.
-  - 7443734648022 (`7443734648022_Wurth.pdf`, p. 1) has the most 25 °C margin: 14.7 A still meets 5.6 A unless heat cuts Isat by
+  - 7443734648022 (`7443734648022_Wurth.pdf` (removed from the repository [user, 2026-12-06, datasheet folder: one copy per BOM part]; in git history at b32450d), p. 1) has the most 25 °C margin: 14.7 A still meets 5.6 A unless heat cuts Isat by
     more than 62 %, against 39 % for the XAL5030. Its cost is a larger footprint and no LCSC listing. **XAL5030-222MEC stays the
     pick**; 7443734648022 is an owner option if margin matters more than size and sourcing.
   - 74438356022HT appears only as a JLCPCB shop listing (C21914647, 0 stock); LCSC's product API returns nothing for that code.
@@ -844,11 +844,11 @@ parts sit at the USB-C end, away from the MCU.
 |---|---|---|
 | LM74700-Q1 | TI SNOSD17G, Dec 2020 | `datasheets/LM74700QDBVRQ1_C2941042.pdf` |
 | TPS62903-Q1 | TI SLVSG65A, Mar 2023 | `datasheets/TPS62903QRYTRQ1_C20345985.pdf` |
-| TPS62902-Q1 | TI SLVSG70, Apr 2023 | `datasheets/TPS62902QRYTRQ1_C22445520.pdf` |
+| TPS62902-Q1 | TI SLVSG70, Apr 2023 | `datasheets/TPS62902QRYTRQ1_C22445520.pdf` (removed from the repository [user, 2026-12-06, datasheet folder: one copy per BOM part]; in git history at b32450d) |
 | DMN3404L / DMN3404LQ | Diodes DS31787 Rev 9-2, Jul 2021 | `datasheets/DMN3404LQ-7_C461021.pdf` |
 | SM6T6V8CAY / SM6T6V8AY | ST DS6905 Rev 10, May 2019 | `datasheets/SM6T6V8CAY_C1854502.pdf` |
-| SM6T7V5AY (D2) | ST DS6905 Rev 11, Table 2 p. 3 (same family sheet) | `datasheets/SM6T6V8AY_C2970030.pdf` |
-| SQ2318CES (alternate) | Vishay S22-1013 Rev A, 12-Dec-2022 | `datasheets/SQ2318CES-T1_GE3_DigiKey.pdf` |
+| SM6T7V5AY (D2) | ST DS6905 Rev 11, Table 2 p. 3 (same family sheet) | `datasheets/SM6T7V5AY_C1975643.pdf` |
+| SQ2318CES (alternate) | Vishay S22-1013 Rev A, 12-Dec-2022 | `datasheets/SQ2318CES-T1_GE3_DigiKey.pdf` (removed from the repository [user, 2026-12-06, datasheet folder: one copy per BOM part]; in git history at b32450d) |
 | TPS25940A-Q1 (Task 3) | TI SLVSDJ0E, Table 7.5 p. 7 | `datasheets/TPS25940AQRVCTQ1_C2155733.pdf` |
 | Others (not kept in the repo; found again by part and document number) | TPS2116 SLVSFG1A; TLV62569 SLVSDG1C; LM66100-Q1 SLVSGD6A; LM74202-Q1 SLVSFD0; LM74703-Q1; LM74701-Q1; LM74700D-Q1; LM76202-Q1; TPS62130A-Q1; TPS6216x-Q1; TPS629210-Q1; LMR33620-Q1 SNVSB27C; LMR33630-Q1; ST A6986 DocID026211 Rev 8; A6983 DS14234 Rev 3; Diodes AP63200Q/01Q/03Q/05Q DS43698 Rev 1-2; Diodes AP64350Q DS42745 Rev 1-2; TPS54340-Q1; LMR36015-Q1; LM61460-Q1; TPS2121; TPS2117; LM66200 | not kept |
 

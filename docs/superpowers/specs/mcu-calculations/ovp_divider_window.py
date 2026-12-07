@@ -14,13 +14,13 @@ Inputs read from repository files:
 - the divider values and the OUT-side TVS: BOM.csv rows R16 (IN to OVP), R17 (OVP to GND) and D2,
   modules/mcu-stm32h725/v0.0.1/BOM.csv;
 - the TVS rows SM6T6V8AY/CAY and SM6T7V5AY/CAY: ST DS6905 Table 2, p. 3,
-  modules/mcu-stm32h725/v0.0.1/datasheets/SM6T6V8AY_C2970030.pdf.
+  modules/mcu-stm32h725/v0.0.1/datasheets/SM6T7V5AY_C1975643.pdf (the ST family sheet).
 Inputs taken from datasheets by reading (cited, not parsed):
 - V(OVPR) 0.97 / 0.99 / 1.01 V, V(OVPF) 0.90 / 0.92 / 0.94 V, I(OVP) +-100 nA: TPS25940-Q1 SLVSDJ0E Table 7.5, p. 6
   (datasheets/TPS25940AQRVCTQ1_C2155733.pdf);
 - ROHM ESR10 EZPD: +-0.5 %, +-100 ppm/C (+25/-55 C and +25/+125 C), Table 1, p. 1 (datasheets/ESR10EZPF1002_C510098.pdf);
   ROHM guarantees the resistance change after life tests only within 1-2 % (sections 6.5-6.9, p. 4);
-- Panasonic ERA-6AEB: +-0.1 %, +-25 ppm/C, 47 ohm to 1 Mohm, E24 and E96 (datasheets/ERA-6AEB4992V_C491148.pdf, p. 2).
+- Panasonic ERA-6AEB: +-0.1 %, +-25 ppm/C, 47 ohm to 1 Mohm, E24 and E96 (datasheets/ERA-6AEB1022V_C4131009.pdf, p. 2).
 
 Method [analysis]: the reference, the OVP pin current and the two resistors are all put at the corner that moves the
 threshold furthest, the resistors in opposite directions. Temperature corners are 25 C, -40 C (65 K from 25 C) and
@@ -39,7 +39,7 @@ import subprocess
 SCRIPT_DIRECTORY = pathlib.Path(__file__).resolve().parent
 REPOSITORY_ROOT = SCRIPT_DIRECTORY.parents[3]
 MODULE = REPOSITORY_ROOT / "modules" / "mcu-stm32h725" / "v0.0.1"
-TVS_DATASHEET = MODULE / "datasheets" / "SM6T6V8AY_C2970030.pdf"
+TVS_DATASHEET = MODULE / "datasheets" / "SM6T7V5AY_C1975643.pdf"
 
 RISING_REFERENCE = (0.97, 0.99, 1.01)    # V(OVPR) minimum, typical, maximum
 FALLING_REFERENCE = (0.90, 0.92, 0.94)   # V(OVPF)

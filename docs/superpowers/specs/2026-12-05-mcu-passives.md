@@ -10,7 +10,7 @@ The research and alternatives stay as the record of why. Decisions:
   The owner accepts it as a second class II series. Its sheet is now committed (§9).
 - **10 µF consolidation approved** (B1, B3, B10 bulk 4.7 µF to 10 µF).
 - **HSE load capacitors: TDK CGA3E2NP01H080D080AA, 8 pF, 0603, NP0, ±0.5 pF.** B14's tolerance is relaxed from ±0.25 pF to ±0.5 pF.
-  The TDK catalog (`TDK-CGA-automotive-catalog_LCSC.pdf`, pdf p. 11) lists this code at 0.50 pF tolerance.
+  The TDK catalog (`CGA3E2NP01H050C080AA.pdf`, pdf p. 11) lists this code at 0.50 pF tolerance.
 - **TI's X8L output capacitor accepted** (TDK CGA6P1X8L1C226M250AC, 22 µF), with a soak check: the board next to the regulator must stay
   ≤ 150 °C in the oven soak (§6).
 - **Batch 2 [user, 2026-12-06]:** the GCJ grant widened from 21 to 28 positions (§6); the Task 7a-2 regulator and TPS25940A-Q1
@@ -114,7 +114,7 @@ The research and alternatives stay as the record of why. Decisions:
 
 **Where the sources are:**
 - Datasheets are in `modules/mcu-stm32h725/v0.0.1/datasheets/`. "TDK catalog" means
-  `TDK-CGA-automotive-catalog_LCSC.pdf`:
+  the TDK CGA catalog (one copy per CGA part, e.g. `CGA6P3X8R1C106K250AB_C2168004.pdf` [user, 2026-12-06]):
   - "AEC-Q200 compliant" and "–55 to +150°C" (pdf p. 3);
   - X8R ±15 % and NP0 0 ± 30 ppm/°C, both −55…+150 °C;
   - exact codes in the range tables (pdf p. 11, 12 or 15).
@@ -277,7 +277,7 @@ The formula is CL1 = CL2 = 2·(CL − Cs) (AN2867 §3.3).
   derated linearly to 0 at 155 °C (p. 6):** 44.1 mW at 125 °C, 27.9 mW at 136 °C, 17.6 mW at 143 °C, 7.35 mW at 150 °C. The
   checks below use that standard rating only.
 - **Panasonic ERA-6AEB for the OVP divider R16 and R17** [user, 2026-12-06, D8 (a)]: thin film, ±0.1 %, ±25 ppm/°C, AEC-Q200,
-  −55…+155 °C (`ERA-6AEB4992V_C491148.pdf` p. 1–2). **Rated 0.125 W at 85 °C, derated linearly to 0 at 155 °C** (p. 2 ratings
+  −55…+155 °C (`ERA-6AEB1022V_C4131009.pdf` p. 1–2). **Rated 0.125 W at 85 °C, derated linearly to 0 at 155 °C** (p. 2 ratings
   table, p. 3 derating curve): 33.9 mW at 136 °C, 8.9 mW at 150 °C. The ±0.1 % sets the OVP window (USB-C doc §5.3 item 4).
 
 **ROHM ESR10 EZPF detail:**
@@ -447,13 +447,13 @@ is finished and the picks are in the table below.]
 
 | File | Content | Covers |
 |---|---|---|
-| `TDK-CGA-automotive-catalog_LCSC.pdf` | TDK catalog "Multilayer Ceramic Chip Capacitors, Automotive grade, high temperature application, CGA series", April 2019, 16 pp, as hosted by LCSC (the `pdfUrl` for C2167197, C2168274 and C2168004). Unmodified | All TDK capacitors: CGA3E3X8R1H104K080AB, CGA5L3X8R1E225K160AB, CGA4J3X8R1C105K125AB, CGA6P3X8R1C106K250AB, CGA6P1X8R1E106K250AC, CGA6M1X8R1E685K200AC (p. 15); CGA6P1X8L1C226M250AC (p. 16); CGA3E2NP01H221J080AA, CGA3E2NP01H222J080AA (p. 12); CGA3E2NP01H050C080AA, CGA3E2NP01H080D080AA (p. 11) [Final review fix, 2026-12-06: five codes added] |
+| `CGA…` copies, one per CGA part (`<part>_<LCSC code>.pdf`, or `<part>.pdf` with no LCSC code) [user, 2026-12-06] | TDK catalog "Multilayer Ceramic Chip Capacitors, Automotive grade, high temperature application, CGA series", April 2019, 16 pp, as hosted by LCSC (the `pdfUrl` for C2167197, C2168274 and C2168004). Unmodified | All TDK capacitors: CGA3E3X8R1H104K080AB, CGA5L3X8R1E225K160AB, CGA4J3X8R1C105K125AB, CGA6P3X8R1C106K250AB, CGA6P1X8R1E106K250AC, CGA6M1X8R1E685K200AC (p. 15); CGA6P1X8L1C226M250AC (p. 16); CGA3E2NP01H221J080AA, CGA3E2NP01H222J080AA (p. 12); CGA3E2NP01H050C080AA, CGA3E2NP01H080D080AA (p. 11) [Final review fix, 2026-12-06: five codes added] |
 | `GCJ188R91H104KA01D_C437421.pdf` | Murata soft-termination MLCC reference sheet GCJ188R91H104KA01-02B, 30 pp, catalog data as of Apr. 4 2026. It names the base code GCJ188R91H104KA01, without the packaging letter D. Unmodified, from LCSC C437421 | All 27 × 100 nF on the BOM: §2's 21 and C40–C45 (§6) [Final review fix, 2026-12-06: was "the 21"] |
 | `BLM18KN601EH1D_C3717051.pdf` | Murata BLM18KN_EH AEC-Q200 reference spec JENF243A_9160C-01, 11 pp. Unmodified | VDDA bead |
 | `TFM252012ALMA2R2MTAA_C404804.pdf` | TDK TFM-ALMA series sheet (via LCSC) | SMPS inductor |
 | `ESR10EZPF1002_C510098.pdf` | ROHM ESR10 EZP series datasheet, Rev. ESR10-IA-012E | All ESR10 codes |
 | `CRCW0805113KFKEA_C4317507.pdf` | Vishay D/CRCW e3 series datasheet, document 20035, revision 05-Aug-2022, 10 pp, as LCSC serves it for C4317507. Unmodified [Task 7c, 2026-12-06] | All CRCW0805 e3 codes: R9–R12, R18 |
-| `ERA-6AEB4992V_C491148.pdf` (committed in Task 7a-2) | Panasonic ERA series sheet, as LCSC serves it for C491148 | ERA-6AEB5362V, ERA-6AEB1022V (R16, R17) |
+| `ERA-6AEB5362V.pdf`, `ERA-6AEB1022V_C4131009.pdf` (copies of the sheet committed in Task 7a-2 as ERA-6AEB4992V_C491148.pdf) [user, 2026-12-06] | Panasonic ERA series sheet, as LCSC serves it for C491148 | ERA-6AEB5362V, ERA-6AEB1022V (R16, R17) |
 
 **Checks:**
 - All seven start with `%PDF`.

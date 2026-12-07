@@ -799,6 +799,11 @@ it is listed here. Each line points to the doc that holds the evidence. This lis
   `2026-12-05-mcu-power-path-parts.md` §0, §3.7.
 - **USB-only ground caveat (D2).** Silkscreen and README text: "USB-only: use the GND holes". With USB-only power and nothing driving the
   + rail row, the rail GND row is not a return path. See `2026-12-05-mcu-power-path-parts.md` §0, §2.5.
+- **Rail ground silkscreen: "RAIL GND" [user, 2026-12-06, KiCad plan question 6].** The rail-ground holes are printed "RAIL GND",
+  not "GND", so "USB-only: use the GND holes" points only at module-ground holes. Set in `generate_module_footprint.py`.
+- **Ground-leg MOSFETs: separate copper [user, 2026-12-06, KiCad plan question 5].** The two rail-ground-leg MOSFETs get their own
+  copper and vias, so they do not heat each other. Accepted: a single MOSFET that fails open is not detected (detecting it needs a
+  circuit outside this module's scope). See `2026-12-05-mcu-power-path-parts.md` §2.5.
 - **GND holes in the rows: 7 [user, 2026-12-06, item 9].** Three on each outer row and one on L inner (position 10). The other five
   inner-row grounds carry the protection-chip signals, so a carrier that uses inner-row signals takes its ground from the nearest
   outer-row GND hole (§3, §8 rationale "GND").
