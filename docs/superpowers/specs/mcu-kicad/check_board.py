@@ -275,8 +275,22 @@ def check_created(board, netlist, report):
 
 # ---------------------------------------------------------------- stage placed (KiCad plan Task 8)
 
-TABLE_REACH = 2.0  # mm: a part sits within this distance of its section 8 table position or range (Task 8 Step 1)
-AT_PIN_REACH = 4.0  # mm, pad centre to pad centre [plan decision: the docs give no distance]
+# mm: a part's courtyard comes within this distance of its section 8 table position or range. The plan said 2 mm; the
+# table was written before the parts had sizes, and the at-the-pin capacitors fill the first column beside the pins, so
+# each group sits one column out: about a 1210's length (4.7 mm) on top of the plan's 2 mm [Task 8 ruling, owner grant].
+TABLE_REACH = 6.0
+AT_PIN_REACH = 4.0  # mm, pad centre to pad centre, below 1 uF [plan decision: the docs give no distance]
+# mm, the same for capacitors of 1 uF and more: bulk charge, not the high-frequency loop [Task 8 ruling, owner grant]
+BULK_AT_PIN_REACH = 6.0
+UNIT_PREFIXES = {"p": 1e-12, "n": 1e-9, "µ": 1e-6, "u": 1e-6, "m": 1e-3}
+
+
+def capacitance(value):
+    """Farads from a BOM Name such as 100nF, 2.2µF or 220pF."""
+    found = re.fullmatch(r"([\d.]+)([pnµum]?)F", value.strip())
+    if found is None:
+        raise ValueError(f"not a capacitance: {value!r}")
+    return float(found.group(1)) * UNIT_PREFIXES.get(found.group(2), 1.0)
 # Footprint doc §8 "Where the parts go": table row (the start of its Part cell) -> connections.csv Block of its parts
 SECTION_8_GROUPS = {"LSE crystal": "LSE crystal", "SMPS": "MCU core supply", "HSE crystal": "HSE crystal",
                     "VDDA bead": "Analog supply and reference", "VBAT diode": "Backup supply"}
@@ -498,16 +512,19 @@ def check_placed(board, netlist, report):
 
     # capacitors "at the pin": a pad within AT_PIN_REACH of the pin's pad, centre to centre
     at_pin, far = {}, []
+    names = design_sources.read_designator_parts()
     for designator, (pin_name, pin_number) in design_sources.at_pin_capacitors().items():
         pin_pad = next(pad for pad in mcu.Pads() if str(pad.GetNumber()) == pin_number)
         distance = nearest_pad_distance(footprints[designator].Pads(), [pin_pad])
+        reach = BULK_AT_PIN_REACH if capacitance(names[designator]["Name"]) >= 1e-6 else AT_PIN_REACH
         at_pin[designator] = distance
-        report.info(f"at the pin: {designator} to {microcontroller} pin {pin_number} ({pin_name}) "
-                    f"{distance:.2f} mm")
-        if distance > AT_PIN_REACH + TOLERANCE_MILLIMETERS:
+        report.info(f"at the pin: {designator} ({names[designator]['Name']}) to {microcontroller} pin {pin_number} "
+                    f"({pin_name}) {distance:.2f} mm (reach {reach})")
+        if distance > reach + TOLERANCE_MILLIMETERS:
             far.append(f"{designator} {distance:.2f}")
     report.check(at_pin and not far, f"each of the {len(at_pin)} capacitors blocks doc §4 places at the pin has a pad "
-                                     f"within {AT_PIN_REACH} mm of its pin's pad (farther: {far or 'none'})")
+                                     f"within {AT_PIN_REACH} mm of its pin's pad, {BULK_AT_PIN_REACH} mm from 1 uF up "
+                                     f"(farther: {far or 'none'})")
 
     # zones
     wrong_zone = [f"{designator} {row['Zone']} (want {expected_zone(designator, connections[designator]['Block'], connections[designator]['Function'])})"

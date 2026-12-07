@@ -1,12 +1,12 @@
 Designator,X,Y,Rotation,Zone,Source
-C1,-10.667,-1.516,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 7
-C2,-9.936,-3.885,90,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 8 VBAT; VBAT row
-C3,-12.553,-8.355,90,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 13
-C4,-14.581,-16.152,90,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 19
-C5,-13.011,-16.181,90,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 27 NRST
-C6,-10.649,-15.755,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 32
-C7,-9.96,-18.08,90,Analog,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 35 VREF+; VDDA/VREF+ row
-C8,-8.46,-21.18,0,Analog,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 36 VDDA; VDDA/VREF+ row
+C1,-10.682,-3.146,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 7
+C2,-10.65,-4.711,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 8 VBAT; VBAT row
+C3,-10.625,-7.485,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 13
+C4,-10.625,-11.625,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 19
+C5,-9.875,-15.735,90,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 27 NRST
+C6,-9.875,-18.785,90,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 32
+C7,-9.6,-21.1,0,Analog,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 35 VREF+; VDDA/VREF+ row
+C8,-8.547,-22.661,0,Analog,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 36 VDDA; VDDA/VREF+ row
 C9,-3.71,-22.575,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 42
 C10,3.29,-22.575,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 56
 C11,8.74,-22.575,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 68 VCAP
@@ -20,21 +20,21 @@ C18,7.065,2.255,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the 
 C19,2.54,2.255,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 129
 C20,-3.96,2.255,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 140 VCAP
 C21,-7.01,2.255,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 144
-C22,-13.775,-12.26,90,SMPS,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 16 VDDSMPS; SMPS row
-C23,-14.982,-6.986,90,SMPS,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 16 VDDSMPS; SMPS row
-C24,-18.779,-11.251,90,SMPS,footprint doc §8 'Where the parts go' SMPS row; blocks doc §4 B5 (at the inductor)
-C25,-17.879,-15.305,0,SMPS,footprint doc §8 'Where the parts go' SMPS row; blocks doc §4 B5 (at the inductor)
+C22,-14.935,-7.355,0,SMPS,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 16 VDDSMPS; SMPS row
+C23,-14.935,-10.645,0,SMPS,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 16 VDDSMPS; SMPS row
+C24,-19.625,-7.355,0,SMPS,"footprint doc §8 'Where the parts go' SMPS row; blocks doc §4 B5, at the inductor"
+C25,-19.625,-10.645,0,SMPS,"footprint doc §8 'Where the parts go' SMPS row; blocks doc §4 B5, at the inductor"
 C26,18.075,-12.28,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 90 VDD50USB
-C27,-8.494,-26.022,0,MCU,"blocks doc §4 B1 bulk on the VDD net, beside the MCU"
-C28,-10.935,0.52,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 8 VBAT; VBAT row
-C29,-9.01,-23.167,0,Analog,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 36 VDDA; VDDA/VREF+ row
+C27,-16.534,-23.763,0,MCU,"blocks doc §4 B1 bulk on the VDD net, beside the MCU"
+C28,-11.45,-1.101,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 8 VBAT; VBAT row
+C29,-9.523,-24.634,0,Analog,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 36 VDDA; VDDA/VREF+ row
 C30,18.075,-9.43,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 91 VDD33USB
-C31,-11.754,-20.68,0,Analog,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 35 VREF+; VDDA/VREF+ row
-C32,-16.346,-10.865,90,SMPS,footprint doc §8 'Where the parts go' SMPS row; blocks doc §4 B4
-C33,-21.203,-12.831,90,Crystal,"footprint doc §8 'Where the parts go' HSE row, load capacitor"
-C34,-18.877,-18.478,90,Crystal,"footprint doc §8 'Where the parts go' HSE row, load capacitor"
-C35,-17.42,-4.232,90,Crystal,"footprint doc §8 'Where the parts go' LSE row, load capacitor"
-C36,-17.422,-7.317,90,Crystal,"footprint doc §8 'Where the parts go' LSE row, load capacitor"
+C31,-12.4,-19,0,Analog,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 35 VREF+; VDDA/VREF+ row
+C32,-14.115,-13.25,0,SMPS,"footprint doc §8 'Where the parts go' SMPS row; blocks doc §4 B4, VLXSMPS to VSSSMPS"
+C33,-17.575,-14.99,0,Crystal,"footprint doc §8 'Where the parts go' HSE row, load capacitor"
+C34,-17.575,-16.54,0,Crystal,"footprint doc §8 'Where the parts go' HSE row, load capacitor"
+C35,-17.922,-3.753,0,Crystal,"footprint doc §8 'Where the parts go' LSE row, load capacitor"
+C36,-17.225,-2.19,0,Crystal,"footprint doc §8 'Where the parts go' LSE row, load capacitor"
 C37,-15.5,26.9,0,Power,"TPS62903-Q1 datasheet §9.6.1 p. 43 and Figure 9-69 p. 44; power-path doc §3.7 constraints 1 and 3 (output capacitor; the 3V3-hole bus leaves from it, footprint doc §8)"
 C38,-10.526,29.55,90,Power,TPS62903-Q1 datasheet §9.6.1 p. 43 and Figure 9-69 p. 44; power-path doc §3.7 constraints 1 and 3 (input capacitor at VIN and GND)
 C39,10.4,24.6,90,USB-C port,USB-C doc §4 to §6 §5.3 item 3: input capacitor at the connector
@@ -52,24 +52,24 @@ C50,15.677,11.244,0,USB-C port,"TPS25940-Q1 datasheet §12.1 p. 40, Figure 12-1 
 D1,-1.2,19.6,0,Power,"power-path doc §3.7 constraints 1 and 3; VIN TVS across the VIN and RAIL GND holes, before the ideal diode"
 D2,4.836,19.05,90,USB-C port,"TPS25940-Q1 datasheet §12.1 p. 40, Figure 12-1 p. 41; USB-C doc §4 to §6 (protection at OUT); USB-C doc §5.3"
 D3,15.45,19.74,90,USB-C port,USB-C doc §4 to §6 §5.3 item 3: TVS above 18 V at the connector
-D4,-15.036,-0.23,90,MCU,footprint doc §8 'Where the parts go' VBAT row; blocks doc §4 B9
+D4,-15.587,0.999,90,MCU,footprint doc §8 'Where the parts go' VBAT row; blocks doc §4 B9
 D5,-16.6,13.2,90,Buttons,blocks doc §4 B12; ESD diode at the RESET button
 D6,-8.5,13.4,0,Buttons,blocks doc §4 B13; ESD diode at the BOOT0 button
-FB1,-12.151,-23.23,90,Analog,footprint doc §8 'Where the parts go' VDDA/VREF+ row; blocks doc §4 B7
+FB1,-12.05,-21.587,90,Analog,footprint doc §8 'Where the parts go' VDDA/VREF+ row; blocks doc §4 B7
 FID1,-17.5,-27,0,Fiducial,fabrication-notes.md 'Assembly': three fiducials in an asymmetric L on the top
 FID2,18,-27,0,Fiducial,fabrication-notes.md 'Assembly': three fiducials in an asymmetric L on the top
 FID3,18,8.8,0,Fiducial,fabrication-notes.md 'Assembly': three fiducials in an asymmetric L on the top
 J1,13.97,31.59,180,USB-C port,"fit-test.scad usb_c_center_x; USB-C doc §0, §2.4 (Molex recommended edge position)"
-L1,-10.46,-8.583,90,SMPS,footprint doc §8 'Where the parts go' SMPS row; blocks doc §4 B4 (switch node small)
+L1,-10.845,-9.555,180,SMPS,footprint doc §8 'Where the parts go' SMPS row; blocks doc §4 B4: switch node small
 L2,-15.3,31.95,0,Power,TPS62903-Q1 datasheet §9.6.1 p. 43 and Figure 9-69 p. 44; power-path doc §3.7 constraints 1 and 3
 Q1,-3,11.5,0,Power,"LM74700-Q1 datasheet §12.1 p. 23, Figure 12-1 p. 24; power-path doc §3.7 constraints 1 and 3 (VIN MOSFET)"
 Q2,0.825,11.699,90,Power,"LM74700-Q1 datasheet §12.1 p. 23, Figure 12-1 p. 24; power-path doc §3.7 constraints 1 and 3 (USB MOSFET)"
 Q3,0.532,15.526,0,Power,"power-path doc §3.7 constraints 1 and 3; rail-ground MOSFET, separate copper (owner question 5)"
 Q4,4.55,13.601,0,Power,"power-path doc §3.7 constraints 1 and 3; rail-ground MOSFET, separate copper (owner question 5)"
-R1,-17.446,-23.013,90,Analog,footprint doc §8 'Where the parts go' VDDA/VREF+ row; blocks doc §4 B8
-R2,-17.798,-0.875,90,MCU,footprint doc §8 'Where the parts go' VBAT row; blocks doc §4 B9
-R3,-14.654,-22.779,0,Analog,footprint doc §8 'Where the parts go' VDDA/VREF+ row; blocks doc §4 B7 damper
-R4,-11.877,-26.572,90,MCU,passives doc §5 (zone MCU); blocks doc §4 B12 NRST pull-up
+R1,-15.969,-18.891,0,Analog,"footprint doc §8 'Where the parts go' VDDA/VREF+ row; blocks doc §4 B8, VDDA to VREF+"
+R2,-12.101,1.1,0,MCU,footprint doc §8 'Where the parts go' VBAT row; blocks doc §4 B9
+R3,-14.733,-21.02,0,Analog,footprint doc §8 'Where the parts go' VDDA/VREF+ row; blocks doc §4 B7 damper
+R4,-13.17,-24.862,90,MCU,passives doc §5 (zone MCU); blocks doc §4 B12 NRST pull-up
 R5,-0.71,2.475,0,MCU,"passives doc §5 (zone MCU); blocks doc §4 B13, at BOOT0 pin 135"
 R6,-11.6,8.618,0,MCU,"passives doc §5 (zone MCU); blocks doc §4 B13, BOOT0 button series, beside the button"
 R7,15.35,25.213,90,USB-C port,USB-C doc §4 to §6 §6: Rd at CC contact A5
@@ -93,5 +93,5 @@ U3,-7.3,9.903,0,Power,"LM74700-Q1 datasheet §12.1 p. 23, Figure 12-1 p. 24; pow
 U4,5.725,8.101,0,Power,"LM74700-Q1 datasheet §12.1 p. 23, Figure 12-1 p. 24; power-path doc §3.7 constraints 1 and 3 (USB controller beside its MOSFET)"
 U5,11.151,15.297,0,USB-C port,"TPS25940-Q1 datasheet §12.1 p. 40, Figure 12-1 p. 41; USB-C doc §4 to §6"
 U6,10.975,20.501,0,USB-C port,USB-C doc §4 to §6 §4 criterion (f): ESD array at the connector
-Y1,-15.927,-19.498,0,Crystal,"footprint doc §8 'Where the parts go' HSE row (x -14, y -4.5 from the MCU centre)"
-Y2,-14.273,-3.446,0,Crystal,"footprint doc §8 'Where the parts go' LSE row (x -14, y +5.5 from the MCU centre)"
+Y1,-13.875,-15.995,0,Crystal,"footprint doc §8 'Where the parts go' HSE row, at the end of its pins' lane"
+Y2,-14.322,-4.168,0,Crystal,"footprint doc §8 'Where the parts go' LSE row, at the end of its pins' lane"

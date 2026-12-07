@@ -670,6 +670,19 @@ around the package keeps them from crossing each other.
   - PC13 (y +4.75) leaves between the LSE and the VBAT parts.
 - The L-side inner-row traces (PF8–PF10, VBAT, PE2–PE6) run on L4, shielded from the crystals and the SMPS by
   L2.
+- **As placed [KiCad plan Task 8, Claude's ruling under the owner's grant "you can move any component you need to",
+  2026-12-07].** The plan above did not fit once the parts had sizes. Thirteen capacitors must sit within 4 mm of their
+  left-edge pins (6 mm for those of 1 µF and more), so they take the first column beside the pins, and the 1210 SMPS
+  capacitors need the second. So:
+  - PC13, PF6/PF7 and PC0…PC3_C leave on **L4**, each through a via at its pin, like the inner-row traces above.
+    Only VREF+ still climbs the L corridor on L1, with its GND guard, so the corridor narrows to x ≈ −22.0…−23.3.
+  - The crystal traces stay on L1 with no via. Each crystal pair leaves through a lane kept clear in the first
+    column. The LSE crystal sits just above its lane and the HSE crystal just below, so the SMPS capacitors fill the
+    column between them.
+  - The 220 pF VLXSMPS snubber (blocks doc §4 B4) sits about 6 mm from pin 15, below the SMPS capacitors: no spot
+    at the switch node was left. Task 9 routes it as short as it can.
+  - The positions are in `kicad/placement.csv`. The "Where the parts go" table below stays the pre-layout sketch, and
+    the placement check holds each group within 6 mm of its row.
 
 **The +y end is the second tight spot: ORed-node copper (power path doc §3.7, constraint 6).**
 - Constraint 6 asks for about 645 mm² of copper with vias on the ORed node.

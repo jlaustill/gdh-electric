@@ -135,12 +135,12 @@ def add_rule_areas(board):
 
 
 def delete_group(board, name):
-    """Delete group `name` and every item in it, so the stage can run again."""
+    """Delete group `name` and every item in it, so the stage can run again. BOARD.Delete, not RemoveItem plus Remove:
+    after footprints have moved, that pair leaves KiCad 9's footprint list unreadable from Python (a rerun crashed)."""
     for group in [group for group in board.Groups() if str(group.GetName()) == name]:
         for item in list(group.GetItems()):
-            group.RemoveItem(item)
-            board.Remove(item)
-        board.Remove(group)
+            board.Delete(item)
+        board.Delete(group)
 
 
 def main(arguments=None):
