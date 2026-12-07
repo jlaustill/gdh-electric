@@ -14,7 +14,9 @@ Stdlib only.
 import argparse
 import itertools
 import pathlib
+import subprocess
 import sys
+import tempfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import design_sources  # noqa: E402  (also puts ../mcu-footprint on sys.path)
@@ -26,6 +28,15 @@ PROJECT_VARIABLE = "${KIPRJMOD}"
 
 def text(node):
     return str(node[1]) if node is not None and len(node) > 1 else ""
+
+
+def export_netlist(schematic_path):
+    """Export the schematic's netlist with kicad-cli into a temporary directory, and read it with read_netlist()."""
+    with tempfile.TemporaryDirectory(prefix="gdh-netlist-") as scratch:
+        path = pathlib.Path(scratch) / "export.net"
+        subprocess.run(["kicad-cli", "sch", "export", "netlist", "-o", str(path), str(schematic_path)],
+                       check=True, capture_output=True)
+        return read_netlist(path)
 
 
 def read_netlist(path):

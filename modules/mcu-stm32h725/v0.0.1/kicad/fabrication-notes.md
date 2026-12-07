@@ -214,7 +214,8 @@ Freerouting 2.6.0 routes the nets that Task 9 does not route by hand (Task 10, `
   ```
 
   `-help` lists `-de`, `-do` and `-mp`, the pass limit. It lists no switch for the window. `--gui.enabled=false` is
-  Freerouting's settings override, and the run above opens no window. The DSN comes from `pcbnew.ExportSpecctraDSN(board, path)`,
+  Freerouting's settings override, and the run above opens no window. 2.6.0 logs that `-mp` is deprecated in favour of
+  `--router.autorouter.max_passes=<passes>`, but it still honours `-mp`. The DSN comes from `pcbnew.ExportSpecctraDSN(board, path)`,
   and the SES goes back with `pcbnew.ImportSpecctraSES(board, path)`.
 - **Smoke test, 2026-12-06.** The scratch board had what the real run will have:
   - four layers, with both inner layers typed power
@@ -228,6 +229,22 @@ Freerouting 2.6.0 routes the nets that Task 9 does not route by hand (Task 10, `
   - the three locked tracks were unchanged (same UUIDs, ends, width and layer), still locked and still in their group
   - no track was on either inner layer
   - the zone was still there
+- **The power layer type does not keep Freerouting off a layer.** A second scratch board barred tracks from F.Cu and B.Cu
+  in a band across the board, so two nets could cross only on an inner layer. Freerouting routed both nets on In2.Cu,
+  although In2.Cu is typed power, both in KiCad and as `(type power)` in the DSN. It left In1.Cu alone, probably because
+  the GND plane fills it. On this board, L3 (In2.Cu) has room outside the 3V3 pour, so a Freerouting run must switch both
+  inner layers off explicitly. Both of these ways worked on the barred board, with no track on either inner layer and the
+  two blocked nets left unrouted:
+  - **Freerouting's own layer switch**, written into the DSN `structure` after the four `layer` entries, before `boundary`:
+    `(autoroute_settings (layer_rule In1.Cu (active off)) (layer_rule In2.Cu (active off)))`. It must come after the
+    layers: placed before them, Freerouting reports "layer not found" and exits 1. Freerouting still dropped a via from a
+    GND pad to the In1.Cu plane.
+  - **A rule area on In1.Cu and In2.Cu** that forbids tracks over the whole board, and allows vias and pours, added to the
+    copy that is exported. KiCad writes it as a `wire_keepout` per layer. Freerouting dropped no via to the plane here.
+    The rule area cannot stay on the real board, because Task 9 routes some nets on L3 on purpose.
+
+  The power type stays on both inner layers. It is correct for KiCad and the DSN, but it does not keep the autorouter off
+  them.
 - **Fallbacks.**
   - If an import on the real board drops or changes a locked track or its group, `route_remaining.py` imports the SES into a
     scratch copy of the board. It then copies only the new tracks and vias into the real board.

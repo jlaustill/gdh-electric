@@ -14,9 +14,7 @@ Needs KiCad 9.0.9's pcbnew module (/usr/bin/python3) and kicad-cli (to export th
 import argparse
 import math
 import pathlib
-import subprocess
 import sys
-import tempfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import design_sources  # noqa: E402  (also puts ../mcu-footprint on sys.path)
@@ -55,13 +53,6 @@ def millimeters(value):
 
 def close(first, second, tolerance=TOLERANCE_MILLIMETERS):
     return abs(first - second) <= tolerance
-
-
-def export_netlist(scratch):
-    path = pathlib.Path(scratch) / "board-check.net"
-    subprocess.run(["kicad-cli", "sch", "export", "netlist", "-o", str(path), str(SCHEMATIC_PATH)],
-                   check=True, capture_output=True)
-    return check_netlist.read_netlist(path)
 
 
 def expected_hole_positions():
@@ -243,23 +234,23 @@ def check_created(board, netlist, report):
     report.check(not printed, f"every footprint field but {'/'.join(SHOWN_FIELDS)} is hidden on a fabrication layer "
                               f"({len(printed)} not: {printed[:4] or 'none'})")
 
-    # fiducials (fabrication-notes.md "Assembly")
-    fiducials = [footprint for footprint in board.GetFootprints() if footprint.IsBoardOnly()]
+    # fiducials (fabrication-notes.md "Assembly"); other board-only footprints, such as a logo, may come later
+    fiducials = [footprint for footprint in board.GetFootprints() if footprint_identifier(footprint) == FIDUCIAL_FOOTPRINT]
     report.check(len(fiducials) == FIDUCIAL_COUNT
-                 and all(footprint_identifier(footprint) == FIDUCIAL_FOOTPRINT and footprint.IsExcludedFromBOM()
+                 and all(footprint.IsBoardOnly() and footprint.IsExcludedFromBOM()
                          and footprint.IsExcludedFromPosFiles() for footprint in fiducials),
                  f"{FIDUCIAL_COUNT} board-only {FIDUCIAL_FOOTPRINT} fiducials, excluded from the BOM and from position "
                  f"files ({[(str(f.GetReference()), footprint_identifier(f)) for f in fiducials]})")
 
-    # the ground plane on the first inner layer
-    zones = [zone for zone in board.Zones() if zone.GetLayer() == pcbnew.In1_Cu]
+    # the ground plane on the first inner layer (copper zones only: Task 8's rule areas are zones too)
+    zones = [zone for zone in board.Zones() if not zone.GetIsRuleArea() and zone.GetLayer() == pcbnew.In1_Cu]
     plane_ok = False
     if len(zones) == 1 and str(zones[0].GetNetname()) == "GND":
         box = zones[0].GetBoundingBox()
         plane_ok = (close(millimeters(box.GetWidth()), variables["board_width"])
                     and close(millimeters(box.GetHeight()), variables["board_length"])
                     and close(millimeters(box.GetCenter().x), center_x) and close(millimeters(box.GetCenter().y), center_y))
-    report.check(plane_ok, f"one GND zone on In1.Cu covering the whole outline ({len(zones)} zones on In1.Cu)")
+    report.check(plane_ok, f"one GND zone on In1.Cu covering the whole outline ({len(zones)} copper zones on In1.Cu)")
 
     # stage group: the items create_board.py adds besides footprints (Task 7 ruling: footprints stay ungrouped, so the
     # editor moves one part at a time and place_components.py owns their positions)
@@ -303,8 +294,7 @@ def main(arguments=None):
         return report.finish()
     import pcbnew
     board = pcbnew.LoadBoard(str(options.board))
-    with tempfile.TemporaryDirectory(prefix="gdh-board-check-") as scratch:
-        netlist = export_netlist(scratch)
+    netlist = check_netlist.export_netlist(SCHEMATIC_PATH)
     for stage in STAGES[:STAGES.index(options.stage) + 1]:
         report.run(f"stage {stage}", lambda stage=stage: STAGE_CHECKS[stage](board, netlist, report))
     return report.finish()

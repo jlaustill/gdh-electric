@@ -13,9 +13,7 @@ board is rewritten with the board settings. Needs KiCad 9.0.9's pcbnew module (/
 """
 import argparse
 import pathlib
-import subprocess
 import sys
-import tempfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import design_sources  # noqa: E402  (also puts ../mcu-footprint on sys.path)
@@ -36,7 +34,6 @@ PARKING_MARGIN = 10.0
 PARKING_GAP = 2.0
 PARKING_ROW_WIDTH = 160.0
 GROUND_NET = "GND"
-NO_VALUE_FLAGS = {"exclude_from_bom", "dnp"}
 # fabrication-rules.csv rule name -> BOARD_DESIGN_SETTINGS member (check_board.py holds its own copy).
 MINIMUM_RULE_SETTINGS = {
     "track width": "m_TrackMinWidth",
@@ -62,13 +59,6 @@ def from_millimeters(value):
 def point(x, y):
     import pcbnew
     return pcbnew.VECTOR2I(from_millimeters(x), from_millimeters(y))
-
-
-def export_netlist(scratch):
-    path = pathlib.Path(scratch) / "create-board.net"
-    subprocess.run(["kicad-cli", "sch", "export", "netlist", "-o", str(path), str(SCHEMATIC_PATH)],
-                   check=True, capture_output=True)
-    return check_netlist.read_netlist(path)
 
 
 def board_holds_tracks(path):
@@ -100,6 +90,10 @@ def apply_layers_and_rules(board, rules):
     for rule, member in MINIMUM_RULE_SETTINGS.items():
         setattr(settings, member, from_millimeters(float(design(rule))))
     net_settings = settings.m_NetSettings
+    # NewBoard on a path with a project file beside it inherits that file's classes and patterns: start from none, so a
+    # net or class removed from fabrication-rules.csv leaves nothing behind
+    net_settings.ClearNetclassPatternAssignments()
+    net_settings.ClearNetclasses()
     via_drill, via_diameter = float(design("default via drill")), float(design("default via diameter"))
     for name, values in design_sources.net_classes(rules).items():
         if name == design_sources.DEFAULT_NET_CLASS:
@@ -230,8 +224,7 @@ def create(path):
     import pcbnew
     rules = design_sources.read_fabrication_rules()
     variables, _ = generate_module_footprint.read_scad(generate_module_footprint.SCAD_PATH.read_text(encoding="utf-8"))
-    with tempfile.TemporaryDirectory(prefix="gdh-create-board-") as scratch:
-        netlist = export_netlist(scratch)
+    netlist = check_netlist.export_netlist(SCHEMATIC_PATH)
     path.parent.mkdir(parents=True, exist_ok=True)
     board = pcbnew.NewBoard(str(path))
     apply_layers_and_rules(board, rules)
