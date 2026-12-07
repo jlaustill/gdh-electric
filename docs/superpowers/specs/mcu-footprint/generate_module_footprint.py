@@ -455,7 +455,9 @@ def footprint_tree(pads, variables, markings):
 PIN_LENGTH = 10.16           # long enough to show a pad number such as L-outer-23
 RAIL_PIN_LENGTH = 20.32      # long enough for half-pitch-rail-GND-3
 BOX_HALF_WIDTH = 6.35       # a row unit's smallest half width: pin names on one side only
-NAME_CHARACTER_WIDTH = 1.27  # upper bound per character of the 1.27 mm stroke font (capitals measured 1.20 mm)
+NAME_CHARACTER_WIDTH = 1.27  # about the mean width per character of the hole signal names in the 1.27 mm stroke font,
+                             # not an upper bound (single capitals reach 1.45 mm); generate_schematic.py checks the
+                             # drawn width of every pin name (pin_name_boxes)
 PIN_NAME_OFFSET = 1.016
 RAIL_BOX_HALF_WIDTH = 10.16  # the rail unit: VIN names on the left, RAIL_GND names on the right
 GRID = 1.27
