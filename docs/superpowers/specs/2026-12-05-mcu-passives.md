@@ -13,6 +13,9 @@ The research and alternatives stay as the record of why. Decisions:
   The TDK catalog (`TDK-CGA-automotive-catalog_LCSC.pdf`, pdf p. 11) lists this code at 0.50 pF tolerance.
 - **TI's X8L output capacitor accepted** (TDK CGA6P1X8L1C226M250AC, 22 µF), with a soak check: the board next to the regulator must stay
   ≤ 150 °C in the oven soak (§6).
+- **Batch 2 [user, 2026-12-06]:** the GCJ grant widened from 21 to 28 positions (§6); the Task 7a-2 regulator and TPS25940A-Q1
+  picks approved (§6); the resistors became three series by owner exception: ROHM ESR10 EZPF, Vishay CRCW0805 e3 for R9–R12 and
+  R18, Panasonic ERA-6AEB for R16 and R17 (§5). Recorded in Task 7c.
 - **Owner to-dos:** TDK per-part PDFs, TDK inductor hot Isat, Molex rating query (§8).
 - **Values and requirements:** `2026-12-05-mcu-circuit-blocks.md` §4 (rows B1–B16).
 - **Crystal load facts:** `2026-12-05-mcu-footprint-design.md` §5.
@@ -39,12 +42,15 @@ The research and alternatives stay as the record of why. Decisions:
    - Stock figures are labelled by source. "Not found" on a stock aggregator does not mean zero stock.
    - **A stocked alternative exists for the 21-off 100 nF:** Murata GCJ188R91H104KA01D (X8R, 150 °C, LCSC C437421,
      47,860). **Chosen [user, 2026-12-06]**: the owner granted the exception to "one series per class" (§2).
-2. **One series per class, all rated −55…+150 °C or higher:**
+2. **One series per class, all rated −55…+150 °C or higher, with the exceptions the owner granted:**
    - **MLCC class II:** TDK **CGA high-temperature X8R**, and Murata **GCJ X8R** for the 21 × 100 nF [user, 2026-12-06]. Task 7a-2
-     and its fix round use GCJ at 7 more positions (6 × 100 nF and the 10 nF dVdT capacitor, §6), 28 in all. That wider use is
-     [proposed] and needs the owner's confirmation.
+     and its fix round use GCJ at 7 more positions (6 × 100 nF and the 10 nF dVdT capacitor, §6), 28 in all. **The owner widened
+     the GCJ grant to all 28 [user, 2026-12-06, short list].**
    - **MLCC class I:** TDK **CGA high-temperature NP0** (0 ± 30 ppm/°C to 150 °C), all 0603.
-   - **Resistors:** ROHM **ESR10 EZPF** (−55…+155 °C). The TPS25940A-Q1 OVP divider uses the same series in its ±0.5 % grade, **ESR10 EZPD** [proposed, Task 7a-2].
+   - **Resistors: three series, an owner exception to the one-series rule [user, 2026-12-06]:** ROHM **ESR10 EZPF** (−55…+155 °C)
+     for most rows; Vishay **CRCW0805 e3** (…FKEA, −55…+155 °C) for R9–R12 and R18, whose ESR10 codes have no stocked source; and
+     Panasonic **ERA-6AEB** thin film (±0.1 %, −55…+155 °C) for the OVP divider R16 and R17 (§5). The ±0.5 % ESR10 EZPD that
+     Task 7a-2 first used for R16 and R17 is not on the BOM.
    - **SMPS inductor:** TDK **TFM252012ALMA2R2MTAA** (−55…+150 °C including self-heating).
    - **VDDA bead:** Murata **BLM18KN601EH1D** (−55…+175 °C), damped by a 2.0 Ω ESR10 resistor in series.
    - **TDK datasheet:** for all TDK capacitors it is TDK's CGA high-temperature catalog, as hosted by LCSC. It states
@@ -185,7 +191,7 @@ The formula is CL1 = CL2 = 2·(CL − Cs) (AN2867 §3.3).
 **HSE load capacitor: decided [user, 2026-12-06]: TDK CGA3E2NP01H080D080AA (8 pF, ±0.5 pF), with B14 relaxed to ±0.5 pF.**
 - **The need as first written:** 8–8.2 pF, rated ≥ 150 °C (R12), ±0.25 pF or tighter (B14), AEC-Q200.
 - **The result:** no candidate met all of these and was seen in stock, so the owner relaxed the tolerance. The table is the record.
-- **Exact-code check [proposed, Task 7a]:** CGA3E2NP01H080D080AA decodes on the TDK catalog's "Catalog number construction" (pdf p. 4) as
+- **Exact-code check [Task 7a; the code approved [user, 2026-12-06, short list]]:** CGA3E2NP01H080D080AA decodes on the TDK catalog's "Catalog number construction" (pdf p. 4) as
   CGA (series), 3 (0603, 1.60 × 0.80 mm), E (0.80 mm), 2 (life test at 2 × rated voltage), NP0 (0 ± 30 ppm/°C, −55…+150 °C), 1H (50 V),
   080 (8 pF), D (±0.50 pF), 080 (0.80 mm), A (178 mm reel, 4 mm pitch), A (TDK internal code). The range table lists it in the 8 pF,
   1608, 0.50 pF row, 50 V column (pdf p. 11). AEC-Q200: "AEC-Q200 compliant" for the catalog (pdf p. 3). So it is 8 pF, ±0.5 pF, C0G-class
@@ -253,7 +259,7 @@ The formula is CL1 = CL2 = 2·(CL − Cs) (AN2867 §3.3).
   - VREF+ follows VDDA through 47 Ω, so it shifts by the same amount with load (≈ 0.7 % of 3.3 V).
   - The ADC is ratiometric to VREF+, so this is a reference shift, not a measurement error.
 - **Why 2.0 Ω:** the nearest ESR10 code in the 1.8–2.2 Ω range that I confirmed exists and is stocked. 1R80 and 2R20
-  were not found; 2R70 (C510101) has 0 stock.
+  are not checked at LCSC (search blocks automated lookup; a web search found no C-code, Task 4); 2R70 (C510101) has 0 stock.
 - **Alternatives not taken:**
   - **Higher-DCR bead:** BLM18AG601SH1D, 125 °C only.
   - **Damping leg:** a capacitor in series with ≈ 1.5 Ω. No DC drop, but two more parts.
@@ -262,8 +268,19 @@ The formula is CL1 = CL2 = 2·(CL − Cs) (AN2867 §3.3).
 
 ## 5. Resistors
 
-One series for every resistor: **ROHM ESR10 EZPF**, 0805 anti-surge thick film, ±1 %, TCR ±100 ppm/°C,
-**−55…+155 °C** (`ESR10EZPF1002_C510098.pdf` pp. 1–2).
+**Three series, an owner exception to the one-series rule [user, 2026-12-06]:**
+- **ROHM ESR10 EZPF** for every row not named below: 0805 anti-surge thick film, ±1 %, TCR ±100 ppm/°C, **−55…+155 °C**
+  (`ESR10EZPF1002_C510098.pdf` pp. 1–2). Its detail follows.
+- **Vishay CRCW0805 e3 (…FKEA) for R9–R12 and R18** [user, 2026-12-06, resistors (a)], because their ESR10 codes have no stocked
+  source (§8 item 10). Thick film, ±1 %, ±100 ppm/K, 1 Ω–10 MΩ, AEC-Q200, −55…+155 °C (`CRCW0805113KFKEA_C4317507.pdf`, Vishay
+  D/CRCW e3, document 20035, revision 05-Aug-2022, pp. 1–2). **Rated 0.125 W at 70 °C (P70, the standard rating, p. 1),
+  derated linearly to 0 at 155 °C (p. 6):** 44.1 mW at 125 °C, 27.9 mW at 136 °C, 17.6 mW at 143 °C, 7.35 mW at 150 °C. The
+  checks below use that standard rating only.
+- **Panasonic ERA-6AEB for the OVP divider R16 and R17** [user, 2026-12-06, D8 (a)]: thin film, ±0.1 %, ±25 ppm/°C, AEC-Q200,
+  −55…+155 °C (`ERA-6AEB4992V_C491148.pdf` p. 1–2). **Rated 0.125 W at 85 °C, derated linearly to 0 at 155 °C** (p. 2 ratings
+  table, p. 3 derating curve): 33.9 mW at 136 °C, 8.9 mW at 150 °C. The ±0.1 % sets the OVP window (USB-C doc §5.3 item 4).
+
+**ROHM ESR10 EZPF detail:**
 - **Codes:** F (±1 %) covers 1 Ω–10 MΩ in E24 and E96 (p. 1, Table 1).
 - **AEC-Q200:** stated on ROHM's series page ("AEC-Q200 Qualified", "Automotive grade: Yes"), not in the PDF.
 - **Power, 1 kΩ–10 MΩ:** 0.4 W at 70 °C, derated linearly to 0 at 155 °C (p. 2, Fig. 3): 0.141 W at 125 °C, **0.0235 W
@@ -272,15 +289,37 @@ One series for every resistor: **ROHM ESR10 EZPF**, 0805 anti-surge thick film, 
 
 | Value / row | Qty | Part [user, 2026-12-06] | Zone | Worst dissipation | Check | LCSC (seen 2026-12-05) |
 |---|---|---|---|---|---|---|
-| **5.1 kΩ**, USB-C CC1/CC2 Rd | 2 | **ESR10EZPF5101** | USB-C end. Task 2 puts its power group there (power-path doc §3.7 item 1) | **113 mW** at a 24 V fault; **64 mW** at 18 V (USB-C doc §5.1, §6) | USB-C doc §6: "rated power after derating at 125 °C ambient must exceed that, with margin". The local temperature at the connector is Ta + board rise, ≈ 126–136 °C **[inferred]**. The TPS25940 itself adds little (≈ 25 mW). **24 V:** margin holds to ≈ 131 °C local, so it fails at the 1.2 A corner. **18 V:** holds to ≈ 141 °C local, so it passes. **The lever is the VBUS fault ceiling** (USB-C doc §7 item 2), not placement. An 18 V ceiling suits the ESR10 here | not found (LCSC search blocked); DigiKey Active 7,899 (round 1) |
+| **5.1 kΩ**, USB-C CC1/CC2 Rd | 2 | **ESR10EZPF5101** | USB-C end. Task 2 puts its power group there (power-path doc §3.7 item 1) | **113 mW** at a 24 V fault; **64 mW** at 18 V (USB-C doc §5.1, §6) | USB-C doc §6: "rated power after derating at 125 °C ambient must exceed that, with margin". The local temperature at the connector is Ta + board rise, ≈ 126–136 °C **[inferred]**. The TPS25940 itself adds little (≈ 25 mW). **24 V:** margin holds to ≈ 131 °C local, so it fails at the 1.2 A corner. **18 V:** holds to ≈ 141 °C local, so it passes. **The lever is the VBUS fault ceiling** (USB-C doc §7 item 2), not placement. An 18 V ceiling suits the ESR10 here | not checked (LCSC search blocks automated lookup; no C-code known), 2026-12-06; DigiKey Active 7,899 (round 1) |
 | **10 kΩ**, B12 NRST pull-up | 1 | **ESR10EZPF1002** | MCU | 1.1 mW (button held) | ≤ 23.5 mW at 150 °C. Pressed: 0.33 mA ≥ 0.1 mA (KSC623J minimum) | C510098, 8,600 |
 | **10 kΩ**, B13 BOOT0 pull-down | 1 | **ESR10EZPF1002** | MCU | 0.9 mW | Holds BOOT0 low against ≤ 15 nA | (same) |
 | **1 kΩ**, B13 BOOT0 button series | 1 | **ESR10EZPF1001** | MCU | 0.09 mW | BOOT0 = 3.0 V pressed | C510097, 41,300 |
-| **47 Ω**, B8 VDDA → VREF+ | 1 | **ESR10EZPF47R0** | MCU | 13.6 mW if an external 2.5 V reference is fitted without removing it | ≤ 29.4 mW at 150 °C | **not found** (code valid by ROHM's key) |
-| **100 kΩ**, B9 VBAT series | 1 | **ESR10EZPF1003** | MCU | µW | **Value [user, 2026-12-06]: 100 kΩ** (blocks doc §6.1, approved). VBAT pin current with VDD present is unverified | **not found**, as for 47 Ω |
+| **47 Ω**, B8 VDDA → VREF+ | 1 | **ESR10EZPF47R0** | MCU | 13.6 mW if an external 2.5 V reference is fitted without removing it | ≤ 29.4 mW at 150 °C | not checked (LCSC search blocks automated lookup; no C-code known), 2026-12-06 (code valid by ROHM's key) |
+| **100 kΩ**, B9 VBAT series | 1 | **ESR10EZPF1003** | MCU | µW | **Value [user, 2026-12-06]: 100 kΩ** (blocks doc §6.1, approved). VBAT pin current with VDD present is unverified | not checked (LCSC search blocks automated lookup; no C-code known), 2026-12-06, as for 47 Ω |
 | **2.0 Ω**, B7 bead damper | 1 | **ESR10EZPF2R00** | MCU | 0.2 mW at 10 mA | ≤ 29.4 mW at 150 °C | **C3014169, 9,650** |
+| **10 kΩ**, R19, TPS25940A-Q1 DEVSLP pull-down (USB_LOW_CURRENT_MODE hole) [user, 2026-12-06, item 9] | 1 | **ESR10EZPF1002** | USB-C end, ≈ 126–136 °C local (as R7/R8) | ≤ 1.2 mW (hole driven to 3.42 V) | ≤ 23.5 mW even at 150 °C | C510098, 8,600 (as R4/R5; seen 2026-12-06) |
 
-**Not in scope:** the **B9 diode** (no task owned it; the default is approved in the blocks doc §6.1; **picked in Task 7a [proposed]: Nexperia BAS116,215**, blocks doc B9). PDR_ON (B11) needs no resistor.
+**Rows added in Task 7c [2026-12-06]: the regulator, OVP and ILIM resistors** (picked in Task 7a-2 under power-path §3.6 and
+USB-C §5.3 item 4; series by owner exception, above). Dissipations and checks are [analysis]. The regulator zone is taken at
+**≤ 150 °C**, the board-temperature limit the oven soak must confirm (§6, regulator zone; power-path §3.7). Above 155 °C, which
+§6's predicted 138–157 °C touches at its top, no part in this doc is rated; that is the same soak condition that already binds
+the X8L and the 150 °C capacitors. LCSC status is per code, seen 2026-12-06; "not checked" means LCSC search blocks automated
+lookup and no LCSC code was known.
+
+| Value / row | Qty | Part | Zone, local worst case | Worst dissipation | Check against the rating at that temperature | LCSC (seen 2026-12-06) |
+|---|---|---|---|---|---|---|
+| **113 kΩ**, R9, TPS62903-Q1 feedback top | 1 | **CRCW0805113KFKEA** [user, resistors (a)] | regulator zone, ≤ 150 °C | 66 µW (3.322 V across 137.9 kΩ, 24 µA) | CRCW 7.35 mW at 150 °C: passes, ×110 | C4317507, 6,550 |
+| **24.9 kΩ**, R10, feedback bottom | 1 | **CRCW080524K9FKEA** [user, resistors (a)] | regulator zone, ≤ 150 °C | 15 µW | 7.35 mW: passes | not checked. The only LCSC listing seen, C1511851 (50), is CRCW080524K9FKEA**C**, Vishay's commodity line without AEC-Q200, so it is not this part. DigiKey stock not shown. **No confirmed stocked source** |
+| **16.9 kΩ**, R11, MODE/S-CONF | 1 | **CRCW080516K9FKEA** [user, resistors (a)] | regulator zone, ≤ 150 °C | µW in use; ≤ 2.5 mW even if the pin sat at the 6.5 V DC ceiling | 7.35 mW: passes, ×2.9 on that bound. TC ±100 ppm/K meets TI's ≤ ±200 ppm/°C (Table 8-1 note 1, p. 14) | not checked; DigiKey 20,366 |
+| **300 kΩ**, R12, EN divider top | 1 | **CRCW0805300KFKEA** [user, resistors (a)] | regulator zone, ≤ 150 °C | 79 µW at the 6.5 V DC ceiling (16 µA) | 7.35 mW: passes | not checked; DigiKey 42,742 |
+| **53.6 kΩ**, R16, OVP divider top | 1 | **ERA-6AEB5362V** [user, D8 (a)] | USB-C end, ≈ 126–136 °C local | 4.3 mW at an 18 V fault | ERA 33.9 mW at 136 °C (8.9 mW at 150 °C): passes | not checked; DigiKey 12,230 |
+| **10.2 kΩ**, R17, OVP divider bottom | 1 | **ERA-6AEB1022V** [user, D8 (a)] | USB-C end | 0.8 mW at an 18 V fault | passes | C4131009, **0**; DigiKey not confirmed |
+| **42.2 kΩ**, R18, TPS25940A-Q1 ILIM | 1 | **CRCW080542K2FKEA** [user, resistors (a)] | USB-C end, ≈ 126–136 °C local | 18 µW at the 0.87 V typical ILIM bias (TPS25940-Q1 p. 7); ≤ 0.31 mW at the pin's 3.6 V absolute maximum (p. 5) | CRCW 27.9 mW at 136 °C (7.35 mW at 150 °C): passes | not checked; DigiKey 9,749. The first pick ESR10EZPF4222 is C2107614, 0 |
+
+R13 (100 kΩ, EN divider bottom), R14 (1 kΩ, low-side gate series) and R15 (100 kΩ, low-side gate–source) stay ESR10 EZPF on the
+R2 and R6 rows of the BOM. At the 6.5 V DC ceiling R13 dissipates 26 µW, R14 about 4 µW and R15 at most 0.42 mW (6.5 V² / 101 kΩ,
+with VIN at 6.5 V), far below ESR10's 23.5 mW at 150 °C.
+
+**Not in scope:** the **B9 diode** (no task owned it; the default is approved in the blocks doc §6.1; **picked in Task 7a, approved [user, 2026-12-06, short list]: Nexperia BAS116,215**, blocks doc B9). PDR_ON (B11) needs no resistor.
 
 ## 6. Regulator passives (the TI X8L output capacitor is accepted [user, 2026-12-06])
 
@@ -295,17 +334,17 @@ brief's dielectric list. The condition is the soak check: the oven soak must sho
 [Final review fix, 2026-12-06: two stale lines removed here, "Task 2 is still in its fix loop" and "to be picked next round"; Task 2
 is finished and the picks are in the table below.]
 
-**Picked [proposed, Task 7a-2, 2026-12-06]:** see the last column. Calculations are in the power-path doc (§3.2, §3.6) and the USB-C doc (§5.3). Effective values follow R10/R13: nominal × 0.9 × bias factor × temperature factor, at 125 °C and the working bias.
+**Picked [Task 7a-2, 2026-12-06]; approved [user, 2026-12-06, short list and D6, D9]:** see the last column. Calculations are in the power-path doc (§3.2, §3.6) and the USB-C doc (§5.3). Effective values follow R10/R13: nominal × 0.9 × bias factor × temperature factor, at 125 °C and the working bias.
 
 | Item | Task 2 requirement (power-path §3.6) | TI recommendation | Candidate in this doc's series |
 |---|---|---|---|
-| Inductor | **2.2 µH** ±20 % (1 MHz configuration). Isat ≥ 2.0 A at 125 °C; ≥ 5.6 A at 125 °C to survive a 3V3-hole short (TPS62903). DCR ≤ 40 mΩ at 125 °C. Shielded, AEC-Q200 | 1 µH nominal at 2.5 MHz; 2.2 µH + 22 µF is the standard pairing at 1 MHz (Table 9-3, p. 25). Coilcraft XGL4020-222ME, 2.2 µH, 6.2 A (Table 9-4, p. 26) | A larger TDK TFM-ALMA or similar 150 °C part. The 5.6 A short case is the binding figure. **Pick [proposed, Task 7a-2]: Coilcraft XAL5030-222MEC (L2), LCSC C920280.** AEC-Q200; +125 °C ambient, +165 °C maximum part temperature. Isat 9.2 A (30 % drop, 25 °C); DCR 14.5 mΩ max, 20.2 mΩ at 125 °C (Doc 908-1 p. 1). Hot Isat is unpublished, but 5.6 A holds unless heat cuts Isat by more than 39 %. **Fallback:** XGL4020-222MEC (LCSC C6012410), 6.2 A, which holds only if heat cuts Isat by ≤ 9.7 % (owner decision; power-path §3.6). Also checked: Murata DFE322520FD (125 °C only, fails R12), Eaton HCM1A4020V2 (5 A, obsolete), and TDK SPM5030VC-2R2M-D (web snippet only: −55…+155 °C, 13.9 A typ; its PDF was blocked, so it is unverified). **Würth (fix round 1, five datasheets):** WE-XHMA is limited to 125 °C; WE-MAPI 4020HT and WE-LHMI 4020HT/5020HT fail DCR at 125 °C; WE-LHMI 7030HT 7443734648022 meets every requirement (14.7 A typical, 24.0 mΩ at 125 °C) but is 7.3 × 6.6 mm and not on LCSC. None of the five gives a hot Isat (power-path §3.6, with the list of what was not checked) |
+| Inductor | **2.2 µH** ±20 % (1 MHz configuration). Isat ≥ 2.0 A at 125 °C; ≥ 5.6 A at 125 °C to survive a 3V3-hole short (TPS62903). DCR ≤ 40 mΩ at 125 °C. Shielded, AEC-Q200 | 1 µH nominal at 2.5 MHz; 2.2 µH + 22 µF is the standard pairing at 1 MHz (Table 9-3, p. 25). Coilcraft XGL4020-222ME, 2.2 µH, 6.2 A (Table 9-4, p. 26) | A larger TDK TFM-ALMA or similar 150 °C part. The 5.6 A short case is the binding figure. **Pick [Task 7a-2], approved [user, 2026-12-06, D6]: Coilcraft XAL5030-222MEC (L2), LCSC C920280.** Owner to-do: Coilcraft's hot Isat or a bench measurement. AEC-Q200; +125 °C ambient, +165 °C maximum part temperature. Isat 9.2 A (30 % drop, 25 °C); DCR 14.5 mΩ max, 20.2 mΩ at 125 °C (Doc 908-1 p. 1). Hot Isat is unpublished, but 5.6 A holds unless heat cuts Isat by more than 39 %. **Fallback:** XGL4020-222MEC (LCSC C6012410), 6.2 A, which holds only if heat cuts Isat by ≤ 9.7 % (owner decision; power-path §3.6). Also checked: Murata DFE322520FD (125 °C only, fails R12), Eaton HCM1A4020V2 (5 A, obsolete), and TDK SPM5030VC-2R2M-D (web snippet only: −55…+155 °C, 13.9 A typ; its PDF was blocked, so it is unverified). **Würth (fix round 1, five datasheets):** WE-XHMA is limited to 125 °C; WE-MAPI 4020HT and WE-LHMI 4020HT/5020HT fail DCR at 125 °C; WE-LHMI 7030HT 7443734648022 meets every requirement (14.7 A typical, 24.0 mΩ at 125 °C) but is 7.3 × 6.6 mm and not on LCSC. None of the five gives a hot Isat (power-path §3.6, with the list of what was not checked) |
 | Output capacitor | **10–100 µF effective**, 22 µF nominal, X7R or X8R, at 3.3 V and 125 °C | 22 µF recommended (§9.2.2.3.3.1, p. 26). TI's BOM part is CGA6P1X8L1C226M250AC (**X8L**). Effective capacitance may vary +20 %/−50 %. Output ESR ≥ 10 mΩ is needed at 100 µF with 1.5 µH or 2.2 µH, and at 200 µF with 1 µH (Table 9-3 note 3) | X8L is outside the brief's list and needed a ruling. The X8R route is **2 × CGA6P3X8R1C106K250AB** (this doc) |
-| Input capacitor | **≥ 3 µF effective**, 10 µF nominal, **rated ≥ 25 V**, at up to 6.5 V and 125 °C | CGA6P1X8R1E106K250AE, 10 µF 25 V X8R (Table 9-5, p. 26) | CGA6P1X8R1E106K250AC, same TDK series (TDK catalog p. 15). **Pick [proposed, Task 7a-2] (C38): 8.2 µF effective at 6.5 V and 125 °C** [TDK served curve: bias 0.970 at 6.5 V; 125 °C factor 0.938 from the 12.5 V curve]. 7.1 µF at 150 °C. LCSC C3845949, 0 stock on 2026-12-06. Fallback: CGA6P1X8R1E106K250AE (TI's code, curve not checked) |
-| Soft-start capacitor | by Task 4 | AEC-Q200, 16 V, X8R (Table 9-1, p. 23) | TDK CGA X8R. **Pick [proposed, Task 7a-2] (C40): 100 nF GCJ188R91H104KA01D**, giving Tss 24.6 / 32 / 39.9 ms (power-path §3.2). Bias ≤ 0.8 V, so only tolerance and temperature apply: 84.6 nF minimum to 125 °C, 80.1 nF at 150 °C. Fallback: TDK CGA3E3X8R1H104K080AB (catalog p. 15) |
-| Feedback divider; MODE/S-CONF; EN divider | 113 kΩ / 24.9 kΩ; 16.9 kΩ (TC ≤ ±200 ppm/°C); 300 kΩ / 100 kΩ, all 1 %, AEC-Q200 | 113 kΩ / 24.9 kΩ for 3.322 V (Table 9-2, p. 24) | ROHM ESR10 EZPF (±1 %, ±100 ppm/°C) or EZPD (±0.5 %). All values are E96 |
-| LM74700-Q1 capacitors | VCAP ≥ 0.1 µF (rated ≥ 25 V), CATHODE ≥ 0.1 µF, ANODE ≥ 22 nF | — | TDK CGA X8R (100 nF 50 V above). **Picks [proposed, Task 7a-2]:** VCAP 2 × GCJ 100 nF per controller (C41–C44), 129–136 nF effective at 13.9 V and 125 °C (one alone is about 65 nF and fails). U3 ANODE GCJ 100 nF (C45), about 80 nF. U4 ANODE (also TPS25940A-Q1 OUT, ≥ 0.1 µF) and both CATHODEs: CGA4J3X8R1C105K125AB 1 µF (C46–C48), 0.83 µF at 6.5 V and 125 °C (A.1 curve). Fallbacks: TDK CGA3E3X8R1H104K080AB for the 100 nF positions; CGA5L3X8R1E225K160AB for the 1 µF positions (power-path §3.6) |
-| TPS25940A-Q1 capacitors (USB-C §5.3) | IN capacitor at the connector, ≤ 10 µF across VBUS (USB 2.0 C(RPB)); dVdT capacitor | IN: "higher than 0.1 μF" when the supply is more than a few inches away (§11, p. 38), which a USB cable is; 0.001–0.1 µF "where acceptable" (§10.2.2.7, p. 31) and for hot-plug damping, sized with Eq. 37 (§11.1, p. 38); "0.1-uF or greater" (§12.1, p. 40). dVdT ≤ 470 nF (p. 5) | **Picks [proposed, Task 7a-2 fix round 1]:** IN at the connector: **TDK CGA6M1X8R1E685K200AC 6.8 µF** 25 V X8R 1210 (C39; catalog p. 15), LCSC C3837954, 0 stock. 5.73 µF at 5 V and 4.24 µF at 18 V, both at 125 °C (TDK served curves, 12.5 V temperature curve), against the 5.44 µF R10 floor; at most 7.6 µF at +10 %, inside USB's 10 µF. The 10 µF CGA6P1X8R1E106K250AC (Task 7a-2's pick, now the fallback) can reach 11.1 µF. dVdT: **Murata GCJ188R91H103KA01D** 10 nF X8R 50 V (C49), same GCJ series as the 100 nF, −55…+150 °C, AEC-Q200 test spec (Murata sheet p. 1–2), LCSC C7197744, only 10 in stock on 2026-12-06. It replaces GCM188R91H103KA37D, so no third class II series is needed. Fallback: TDK CGA3E2X8R1H103K080AA (catalog p. 14; LCSC C5573469, 0 stock). **OVP-pin filter capacitor [proposed, Final review fix, 2026-12-06] (C50): TDK CGA3E2NP01H222J080AA**, 2.2 nF ±5 % C0G/NP0 50 V 0603 (catalog p. 12), the NP0 series of C32–C36; −55…+150 °C, so it meets R12, and class I, so R10 loses nothing to bias. 2.09 nF at tolerance still removes the hot-plug overshoot in every simulated corner (USB-C §5.3 item 4, lockout measure 2). Not found at LCSC; DigiKey 32,570 (2026-12-06) |
+| Input capacitor | **≥ 3 µF effective**, 10 µF nominal, **rated ≥ 25 V**, at up to 6.5 V and 125 °C | CGA6P1X8R1E106K250AE, 10 µF 25 V X8R (Table 9-5, p. 26) | CGA6P1X8R1E106K250AC, same TDK series (TDK catalog p. 15). **Pick [Task 7a-2], approved [user, 2026-12-06, short list] (C38): 8.2 µF effective at 6.5 V and 125 °C** [TDK served curve: bias 0.970 at 6.5 V; 125 °C factor 0.938 from the 12.5 V curve]. 7.1 µF at 150 °C. LCSC C3845949, 0 stock on 2026-12-06. Fallback: CGA6P1X8R1E106K250AE (TI's code, curve not checked) |
+| Soft-start capacitor | by Task 4 | AEC-Q200, 16 V, X8R (Table 9-1, p. 23) | TDK CGA X8R. **Pick [Task 7a-2], approved [user, 2026-12-06, short list] (C40): 100 nF GCJ188R91H104KA01D**, giving Tss 24.6 / 32 / 39.9 ms (power-path §3.2). Bias ≤ 0.8 V, so only tolerance and temperature apply: 84.6 nF minimum to 125 °C, 80.1 nF at 150 °C. Fallback: TDK CGA3E3X8R1H104K080AB (catalog p. 15) |
+| Feedback divider; MODE/S-CONF; EN divider | 113 kΩ / 24.9 kΩ; 16.9 kΩ (TC ≤ ±200 ppm/°C); 300 kΩ / 100 kΩ, all 1 %, AEC-Q200 | 113 kΩ / 24.9 kΩ for 3.322 V (Table 9-2, p. 24) | **Vishay CRCW0805 e3 (…FKEA) [user, 2026-12-06, resistors (a)]:** CRCW0805113KFKEA (R9), CRCW080524K9FKEA (R10), CRCW080516K9FKEA (R11), CRCW0805300KFKEA (R12); R13 stays ESR10EZPF1003. All values are E96. Checks: §5 |
+| LM74700-Q1 capacitors | VCAP ≥ 0.1 µF (rated ≥ 25 V), CATHODE ≥ 0.1 µF, ANODE ≥ 22 nF | — | TDK CGA X8R (100 nF 50 V above). **Picks [Task 7a-2], approved [user, 2026-12-06, short list]:** VCAP 2 × GCJ 100 nF per controller (C41–C44), 129–136 nF effective at 13.9 V and 125 °C (one alone is about 65 nF and fails). U3 ANODE GCJ 100 nF (C45), about 80 nF. U4 ANODE (also TPS25940A-Q1 OUT, ≥ 0.1 µF) and both CATHODEs: CGA4J3X8R1C105K125AB 1 µF (C46–C48), 0.83 µF at 6.5 V and 125 °C (A.1 curve). Fallbacks: TDK CGA3E3X8R1H104K080AB for the 100 nF positions; CGA5L3X8R1E225K160AB for the 1 µF positions (power-path §3.6) |
+| TPS25940A-Q1 capacitors (USB-C §5.3) | IN capacitor at the connector, ≤ 10 µF across VBUS (USB 2.0 C(RPB)); dVdT capacitor | IN: "higher than 0.1 μF" when the supply is more than a few inches away (§11, p. 38), which a USB cable is; 0.001–0.1 µF "where acceptable" (§10.2.2.7, p. 31) and for hot-plug damping, sized with Eq. 37 (§11.1, p. 38); "0.1-uF or greater" (§12.1, p. 40). dVdT ≤ 470 nF (p. 5) | **Picks [Task 7a-2 fix round 1], approved [user, 2026-12-06: C39 D9 (a), C49 short list]:** IN at the connector: **TDK CGA6M1X8R1E685K200AC 6.8 µF** 25 V X8R 1210 (C39; catalog p. 15), LCSC C3837954, 0 stock. 5.73 µF at 5 V and 4.24 µF at 18 V, both at 125 °C (TDK served curves, 12.5 V temperature curve), against the 5.44 µF R10 floor; at most 7.6 µF at +10 %, inside USB's 10 µF. The 10 µF CGA6P1X8R1E106K250AC (Task 7a-2's pick, now the fallback) can reach 11.1 µF. dVdT: **Murata GCJ188R91H103KA01D** 10 nF X8R 50 V (C49), same GCJ series as the 100 nF, −55…+150 °C, AEC-Q200 test spec (Murata sheet p. 1–2), LCSC C7197744, only 10 in stock on 2026-12-06. It replaces GCM188R91H103KA37D, so no third class II series is needed. Fallback: TDK CGA3E2X8R1H103K080AA (catalog p. 14; LCSC C5573469, 0 stock). **OVP-pin filter capacitor [Final review fix, 2026-12-06], approved [user, 2026-12-06] as a non-LCSC exception (C50): TDK CGA3E2NP01H222J080AA**, 2.2 nF ±5 % C0G/NP0 50 V 0603 (catalog p. 12), the NP0 series of C32–C36; −55…+150 °C, so it meets R12, and class I, so R10 loses nothing to bias. 2.09 nF at tolerance still removes the hot-plug overshoot in every simulated corner (USB-C §5.3 item 4, lockout measure 2). Not found at LCSC; DigiKey 32,570 (2026-12-06) |
 
 **Regulator-zone temperature (an owner item; these are limits, not predictions):**
 - Task 2's figures (power-path doc §3.7 item 4) are limits on the board temperature next to the regulator:
@@ -361,21 +400,26 @@ is finished and the picks are in the table below.]
    An 18 V ceiling holds to ≈ 141 °C. **The owner chose 18 V [user, 2026-12-06, D3]** (USB-C doc §0).
 8. **The LSE crystal** (ABS07AIG, +125 °C) sits in the 133–143 °C MCU zone. It is outside this task. **Decided [user, 2026-12-06, D5]:** documented exception (footprint doc §5, §9).
 9. **The 10 µF consolidation departs from the committed B1/B3/B10 values.** **Approved [user, 2026-12-06].**
-10. **ESR10 evidence:** the AEC-Q200 wording is on ROHM's page only. 5101, 47R0 and 1003 have no LCSC code seen.
+10. **ESR10 evidence:** the AEC-Q200 wording is on ROHM's page only. 5101, 47R0 and 1003 have no known LCSC code; LCSC is not checked (search blocks automated lookup), 2026-12-06.
     **Sourcing checked for every resistor code without an LCSC code [Final review fix, 2026-12-06]** (LCSC product API, DigiKey
     product pages; Mouser timed out, Future Electronics and Octopart refused automated requests):
     - stocked at DigiKey: ESR10EZPF47R0 (R1) 9,966; ESR10EZPF1003 (R2, R13, R15) 81,611; ESR10EZPF5101 (R7, R8) 7,899;
-    - **no stocked source:** ESR10EZPF1133 / 2492 / 1692 / 3003 (R9–R12, the regulator's feedback, mode and EN resistors) and
-      ESR10EZPF4222 (R18; LCSC C2107614, 0): DigiKey Active but "not normally stocked", 8-week lead. ESR10EZPD4992 / 1022 (R16, R17):
+    - **no stocked source (the first codes, now replaced):** ESR10EZPF1133 / 2492 / 1692 / 3003 (R9–R12, the regulator's feedback,
+      mode and EN resistors) and ESR10EZPF4222 (R18; LCSC C2107614, 0): DigiKey Active but "not normally stocked", 8-week lead. ESR10EZPD4992 / 1022 (R16, R17):
       "not kept in stock", 9 weeks. ROHM's SDR10 anti-surge series does not help: its sheet says "E96: Build to order".
-    - **Alternative [proposed]: Vishay CRCW0805 e3 (…FKEA)**, AEC-Q200, −55…+155 °C, ±1 %, ±100 ppm/K, 0805 (Vishay document
-      20035). DigiKey: CRCW0805113KFKEA 16,816; CRCW080524K9FKEA stock not shown (LCSC C1511851, 50, as …FKEAC); CRCW080516K9FKEA
-      20,366; CRCW0805300KFKEA 42,742; CRCW080542K2FKEA 9,749. It would take R9–R12 and R18.
-    - **It does not replace the whole ESR10 set**, so it means a second resistor series and an owner exception to the one-series
-      rule: R7/R8 need 64 mW at an 18 V fault at a local 126–136 °C (§5), and CRCW's 0.25 W, derated to 0 at 155 °C, holds that only
-      to about 133 °C; R1 needs 13.6 mW and CRCW gives 14.7 mW at 150 °C; R16/R17 need ≤ 0.5 % (decision D8). The full per-row
-      sourcing list is in footprint doc §9.
-11. **The B9 VBAT diode had no task.** Its default is approved in the blocks doc §6.1 [user, 2026-12-06]. Task 7a picked Nexperia BAS116,215 [proposed] (blocks doc B9).
+    - **Chosen [user, 2026-12-06, resistors (a)]: Vishay CRCW0805 e3 (…FKEA)** for R9–R12 and R18, AEC-Q200, −55…+155 °C, ±1 %,
+      ±100 ppm/K, 0805 (Vishay document 20035; committed sheet `CRCW0805113KFKEA_C4317507.pdf`, revision 05-Aug-2022). Per code,
+      2026-12-06: CRCW0805113KFKEA LCSC C4317507, 6,550, and DigiKey 16,816; CRCW080524K9FKEA LCSC not checked, DigiKey stock not
+      shown (the LCSC listing C1511851, 50, is the commodity line …FKEAC, not AEC-Q200, so R10 has no confirmed stocked source);
+      CRCW080516K9FKEA DigiKey 20,366; CRCW0805300KFKEA DigiKey 42,742; CRCW080542K2FKEA DigiKey 9,749 (the last three: LCSC not
+      checked). The standard-rating checks are in §5.
+    - **It does not replace the whole ESR10 set**, so the owner granted the exception to the one-series rule. At CRCW0805's
+      standard 0.125 W (P70, derated to 0 at 155 °C) R7/R8, which need 64 mW at an 18 V fault at a local 126–136 °C (§5), would
+      fail everywhere in that range (27.9 mW at 136 °C; 64 mW holds only to about 111 °C), and R1's 13.6 mW would hold only to
+      about 146 °C (7.35 mW at 150 °C). [Task 7c correction:
+      this item first used a 0.25 W rating, which is not the committed sheet's standard 0805 rating.] R16/R17 need better than
+      1 %, so they are ERA-6AEB (decision D8). The full per-row sourcing list is in footprint doc §9.
+11. **The B9 VBAT diode had no task.** Its default is approved in the blocks doc §6.1 [user, 2026-12-06]. Task 7a picked Nexperia BAS116,215, approved [user, 2026-12-06, short list] (blocks doc B9).
 12. **Owner to-do: the Molex rating query** (+85 or +105 °C for the 201267-0005; USB-C doc §0, §7 item 4). It does not change any passive.
 
 ### 8.1 Blocks-doc edits
@@ -408,11 +452,15 @@ is finished and the picks are in the table below.]
 | `BLM18KN601EH1D_C3717051.pdf` | Murata BLM18KN_EH AEC-Q200 reference spec JENF243A_9160C-01, 11 pp. Unmodified | VDDA bead |
 | `TFM252012ALMA2R2MTAA_C404804.pdf` | TDK TFM-ALMA series sheet (via LCSC) | SMPS inductor |
 | `ESR10EZPF1002_C510098.pdf` | ROHM ESR10 EZP series datasheet, Rev. ESR10-IA-012E | All ESR10 codes |
+| `CRCW0805113KFKEA_C4317507.pdf` | Vishay D/CRCW e3 series datasheet, document 20035, revision 05-Aug-2022, 10 pp, as LCSC serves it for C4317507. Unmodified [Task 7c, 2026-12-06] | All CRCW0805 e3 codes: R9–R12, R18 |
+| `ERA-6AEB4992V_C491148.pdf` (committed in Task 7a-2) | Panasonic ERA series sheet, as LCSC serves it for C491148 | ERA-6AEB5362V, ERA-6AEB1022V (R16, R17) |
 
 **Checks:**
-- All five start with `%PDF`.
+- All seven start with `%PDF`.
 - `pdftotext -l 2` finds the exact code for the bead and the inductor. The ROHM sheet finds the series name "ESR10
   EZP".
+- The Vishay CRCW sheet [Task 7c, 2026-12-06]: 10 pages; `pdftotext -l 2` finds the series name "CRCW0805", "AEC-Q200", document
+  number 20035 and revision 05-Aug-2022, not the exact code (the codes are built from the sheet's part-numbering key).
 - In the TDK catalog the codes appear in the range tables (pp. 11, 12, 15, 16), not in the first two pages. All eleven
   exact TDK codes on the BOM or in this doc are present (checked 2026-12-06 with `pdftotext`, page by page).
 

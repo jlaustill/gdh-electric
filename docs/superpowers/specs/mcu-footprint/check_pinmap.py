@@ -42,6 +42,22 @@ ANALOG_ONLY_PINS = {"PC2_C", "PC3_C"}
 NON_GPIO_SIGNALS = {"NRST", "BOOT0", "VBAT", "VREF+", "3V3"}
 NO_PACKAGE_PIN = {"GND", "3V3"}  # ground plane and regulator output
 
+# Protection-chip signals broken out to inner-row holes (owner decision, item 9, 2026-12-06). They are not MCU
+# pins: the LQFP144-pin cell names the chip and its pin, the I/O-structure cell the pin type. Each must sit at its
+# hole with exactly these cells and no functions. They replaced inner-row GND holes.
+PROTECTION_CHIP_SIGNALS = {
+    "USB_CURRENT_MONITOR": (("R", "inner", 28), "U5 TPS25940A-Q1 pin 19 (IMON)", "analog current output"),
+    "USB_FAULT": (("R", "inner", 19), "U5 TPS25940A-Q1 pin 20 (FLT)", "open drain, active low"),
+    "USB_POWER_GOOD": (("R", "inner", 10), "U5 TPS25940A-Q1 pin 2 (PGOOD)", "open drain, active high"),
+    "USB_LOW_CURRENT_MODE": (("L", "inner", 28), "U5 TPS25940A-Q1 pin 1 (DEVSLP)",
+                             "input, active high; 10 kΩ pull-down R19"),
+    "3V3_POWER_GOOD": (("L", "inner", 19), "U2 TPS62903-Q1 pin 1 (PG)", "open drain, active high"),
+}
+
+# Non-FT pins whose Note may give a 5 V range: BOOT0 (structure B) is rated 9 V (DS13311 Table 10); the module's
+# ESD diode limits the hole to 0-5 V (circuit-blocks B13, decision D7).
+FIVE_VOLT_NOTE_ALLOWED = {"BOOT0"}
+
 # Interfaces that must sit on the outer (breadboard-reachable) rows, each pin with the function
 # DS13311 must list for it. The script checks that no pin is in two of them.
 OUTER_ROW_INTERFACES = {
@@ -93,7 +109,13 @@ BOOTLOADER_INTERFACES = {
 # edge. Each is routed under the package body on L4 (placement sketch in the doc).
 ROUTING_EXCEPTIONS = {"NRST", "PB3"}
 
-MAXIMUM_SIGNALS_BETWEEN_GROUNDS = 9
+# GND holes per row. The outer rows (the breadboard pins) keep three each, at most 9 signals apart. The inner rows
+# gave five of their six to the protection-chip signals (item 9); L inner 10 stays, beside the ADC3 pins.
+EXPECTED_GROUND_POSITIONS = {("L", "outer"): [5, 14, 20], ("L", "inner"): [10], ("R", "inner"): [],
+                             ("R", "outer"): [9, 16, 26]}
+MAXIMUM_SIGNALS_BETWEEN_GROUNDS = 9  # outer rows only
+EXPECTED_SIGNAL_COUNT = 105  # 100 MCU signals + the 5 protection-chip signals
+EXPECTED_GROUND_COUNT = 7
 FUNCTION_ITEM_PATTERN = re.compile(r"^([A-Z][A-Z0-9_]*)(?: \(AF(\d{1,2})\))?$")
 
 
@@ -531,7 +553,8 @@ def main():
     without_table9 = sorted(gpio_names - set(table9))
     report.check(not without_table9, f"every LQFP144 GPIO has a Table 9 row "
                                      f"(missing: {without_table9 or 'none'})")
-    expected_signals = (gpio_names - CRYSTAL_PINS) | ANALOG_ONLY_PINS | NON_GPIO_SIGNALS
+    expected_signals = ((gpio_names - CRYSTAL_PINS) | ANALOG_ONLY_PINS | NON_GPIO_SIGNALS
+                        | set(PROTECTION_CHIP_SIGNALS))
 
     # Document table.
     document_text = document_path.read_text()
@@ -558,21 +581,30 @@ def main():
     duplicates = sorted({signal for signal in signals if signals.count(signal) > 1})
     missing = sorted(expected_signals - set(signals))
     unexpected = sorted(set(signals) - expected_signals)
-    report.check(len(signals) == 100 and not duplicates,
-                 f"signal holes = {len(signals)} (expected 100), duplicates: "
+    report.check(len(signals) == EXPECTED_SIGNAL_COUNT and not duplicates,
+                 f"signal holes = {len(signals)} (expected {EXPECTED_SIGNAL_COUNT}), duplicates: "
                  f"{duplicates or 'none'}")
     report.check(not missing and not unexpected,
-                 f"signals equal the 100-signal list (93 GPIO + PC2_C, PC3_C + NRST, BOOT0, "
-                 f"VBAT, VREF+, 3V3); missing: {missing or 'none'}, unexpected: "
-                 f"{unexpected or 'none'}")
-    report.check(len(grounds) == 12, f"GND holes = {len(grounds)} (expected 12)")
+                 f"signals equal the {EXPECTED_SIGNAL_COUNT}-signal list (93 GPIO + PC2_C, PC3_C + NRST, BOOT0, "
+                 f"VBAT, VREF+, 3V3 + {len(PROTECTION_CHIP_SIGNALS)} protection-chip signals); missing: "
+                 f"{missing or 'none'}, unexpected: {unexpected or 'none'}")
+    report.check(len(grounds) == EXPECTED_GROUND_COUNT,
+                 f"GND holes = {len(grounds)} (expected {EXPECTED_GROUND_COUNT})")
     report.check(not (set(signals) & CRYSTAL_PINS), "crystal pins PH0/PH1/PC14/PC15 not broken out")
 
     # Pin numbers, I/O structures and functions, looked up in the datasheet.
     wrong_pin_numbers, wrong_structures, unverified_functions = [], [], []
     function_count = 0
+    chip_problems = []
     for row in rows:
         signal = row["signal"]
+        if signal in PROTECTION_CHIP_SIGNALS:
+            hole, chip_pin, pin_type = PROTECTION_CHIP_SIGNALS[signal]
+            found = ((row["side"], row["row"], row["position"]), row["lqfp144"], row["structure"],
+                     row["functions"])
+            if found != (hole, chip_pin, pin_type, "—"):
+                chip_problems.append(f"{signal}: doc {found}, expected {(hole, chip_pin, pin_type, '—')}")
+            continue
         if signal in NO_PACKAGE_PIN:
             if row["lqfp144"] != "—":
                 wrong_pin_numbers.append(signal)
@@ -601,6 +633,9 @@ def main():
                                      table9.get(signal, {}))
             if reason:
                 unverified_functions.append(f"{signal}: {item} {reason}")
+    report.check(not chip_problems, f"the {len(PROTECTION_CHIP_SIGNALS)} protection-chip signals sit at their "
+                 f"inner-row holes, each naming its chip pin and pin type, no functions"
+                 + (f"; wrong: {chip_problems}" if chip_problems else ""))
     report.check(not wrong_pin_numbers, "every LQFP144 pin number matches Table 8"
                  + (f"; wrong: {wrong_pin_numbers}" if wrong_pin_numbers else ""))
     report.check(not wrong_structures, "every I/O structure matches Table 8"
@@ -610,8 +645,9 @@ def main():
                  f"(AF given) or own Table 8 entry (no AF)"
                  + (f"; failed: {unverified_functions}" if unverified_functions else ""))
     false_five_volt = [row["signal"] for row in rows if "5 V" in row["note"]
-                       and not row["structure"].startswith("FT")]
-    report.check(not false_five_volt, "no Note claims 5 V on a pin that is not FT"
+                       and not row["structure"].startswith("FT") and row["signal"] not in FIVE_VOLT_NOTE_ALLOWED]
+    report.check(not false_five_volt, "no Note claims 5 V on a pin that is not FT (BOOT0's rated 0-5 V hole range "
+                                      "excepted)"
                  + (f"; wrong: {false_five_volt}" if false_five_volt else ""))
     tolerant_pins = [row for row in rows if row["structure"].startswith("TT")]
     print(f"INFO  TT holes (4.0 V max, Table 10): "
@@ -693,10 +729,16 @@ def main():
         for row in ordered:
             run = 0 if row["signal"] == "GND" else run + 1
             longest_run = max(longest_run, run)
-        report.check(len(ground_positions) == 3
-                     and longest_run <= MAXIMUM_SIGNALS_BETWEEN_GROUNDS,
-                     f"{side} {row_name}: GND at {ground_positions}, longest run of signals "
-                     f"without GND = {longest_run} (limit {MAXIMUM_SIGNALS_BETWEEN_GROUNDS})")
+        expected_positions = EXPECTED_GROUND_POSITIONS[(side, row_name)]
+        if row_name == "outer":
+            report.check(ground_positions == expected_positions
+                         and longest_run <= MAXIMUM_SIGNALS_BETWEEN_GROUNDS,
+                         f"{side} {row_name}: GND at {ground_positions} (expected {expected_positions}), longest "
+                         f"run of signals without GND = {longest_run} (limit {MAXIMUM_SIGNALS_BETWEEN_GROUNDS})")
+        else:
+            report.check(ground_positions == expected_positions,
+                         f"{side} {row_name}: GND at {ground_positions} (expected {expected_positions}; the inner "
+                         f"rows carry the protection-chip signals, no run limit), longest run = {longest_run}")
 
     # Side against package edge, package order within each row, crossings between rows.
     traced = [row for row in rows if row["lqfp144"].isdigit()]

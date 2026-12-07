@@ -184,9 +184,9 @@ Ranking basis, in order: (1) reaches +125 °C with −40 °C (all six do); (2) f
 |---|---|---|
 | `modules/mcu-stm32h725/v0.0.1/datasheets/KSC623J-LFG_C386734.pdf` | **top pick** (saved in the repo) | starts `%PDF`; 17 pages; `pdftotext -l 2` contains "KSC"; this is the C&K **KSC series** sheet as LCSC serves it for C386734 (the exact code appears as KSC621/631/641 in the p.11 table plus the p.11 how-to-order key, not as "KSC623J") |
 | `1.14.005.101-0000_C29288628.pdf` (session copy, not kept) | runner-up; not in the repo | starts `%PDF`; 8 pages; text contains "1.14.005.101"; page numbers above refer to this copy |
-| `rafi-1141051010000.pdf` (same folder) | MICON 5 SL, near-sibling | starts `%PDF`; 8 pages; contains "1.14.105.101" |
-| `PTS815SJG250SMTRLFS_C411883.pdf` (same folder) | C&K PTS815 near-miss | starts `%PDF`; 2 pages; contains "PTS 815" |
-| `KMR223G-LFG_C221678.pdf`, `KSR223G-LFG_C221786.pdf`, `SKRPABE010_C115360.pdf` (same folder) | LCSC's copies for candidates 6, 5 and the Alps near-miss | start `%PDF`; the Alps file is a scanned image (read by eye, pp. 1 to 3) |
+| `rafi-1141051010000.pdf` (session copy, not kept) | MICON 5 SL, near-sibling | starts `%PDF`; 8 pages; contains "1.14.105.101" |
+| `PTS815SJG250SMTRLFS_C411883.pdf` (session copy, not kept) | C&K PTS815 near-miss | starts `%PDF`; 2 pages; contains "PTS 815" |
+| `KMR223G-LFG_C221678.pdf`, `KSR223G-LFG_C221786.pdf`, `SKRPABE010_C115360.pdf` (session copies, not kept) | LCSC's copies for candidates 6, 5 and the Alps near-miss | start `%PDF`; the Alps file is a scanned image (read by eye, pp. 1 to 3) |
 | `ckswitches-KSC-series-farnell-2706287.pdf`, `ckswitches-tactile-selection-guide-farnell-2631234.pdf`, `rafi-brochure.pdf` | cross-checks | start `%PDF` |
 
 The session copies were not kept; only the KSC sheet is in the repo [Final review fix, 2026-12-06: the session folder path

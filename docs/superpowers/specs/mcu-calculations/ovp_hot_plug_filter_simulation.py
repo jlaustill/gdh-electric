@@ -12,10 +12,11 @@ filter capacitor. The peak is given in VBUS-equivalent volts. R and L are assume
 impedance and the switch's own input capacitance are ignored. Forward Euler, 2 ns step, 400 us.
 
 Inputs:
-- the divider R16 / R17 from modules/mcu-stm32h725/v0.0.1/BOM.csv (49.9 k / 10.2 k, Thevenin 8.47 k);
+- the divider R16 / R17 from modules/mcu-stm32h725/v0.0.1/BOM.csv (ERA-6AEB 53.6 k / 10.2 k, Thevenin 8.57 k, the owner's
+  lockout option 2 [user, 2026-12-06]);
 - C39 effective values from the usb-c doc section 5.3 item 5 (TDK served curves): 6.8 uF part 5.73 uF at 125 C and
   5 V, 6.74 uF at its upper end; 10 uF part 8.36 uF and 9.90 uF;
-- the trip minimums 5.570 V (ESR10 EZPD) and 5.677 V (ERA-6AEB) from `ovp_divider_window.py`.
+- the trip minimum 6.026 V of the BOM divider (ERA-6AEB, 125 C corner) from `ovp_divider_window.py`.
 
 Sections 1 and 2 are the Task 7a-2 scratch script (ovp_filter_sim.py), moved into the repository in the final-review fix
 wave (2026-12-06) with the divider now read from the BOM. Section 3 is new in that wave: it checks the C50 pick
@@ -75,7 +76,7 @@ def main():
             for cf in (0, 1e-9, 2.2e-9, 4.7e-9):
                 pc, pf = peak(r, l, c, cf)
                 row.append(f"{cf*1e9:.1f} nF -> {pf:.2f} V")
-            print(f"{label}, R {r} ohm, L {l*1e6:.0f} uH: " + "; ".join(row) + "   (trip minimum 5.570 V ESR10, 5.677 V ERA)")
+            print(f"{label}, R {r} ohm, L {l*1e6:.0f} uH: " + "; ".join(row) + "   (trip minimum 6.026 V, BOM divider)")
 
     print("\n=== 2. Lockout case: hot-plug of a 5.25 V and a 5.5 V source (filtered peak, 3 decimals)")
     for v in (5.25, 5.5):

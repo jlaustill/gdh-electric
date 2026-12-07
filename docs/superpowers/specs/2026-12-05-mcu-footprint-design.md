@@ -76,8 +76,6 @@ breadboards sharing one rail strip.
 
 ### Count: 28 per row **[user]**
 
-| | Count |
-|---|---|
 Checked pin by pin against DS13311 Table 8 (LQFP144 column):
 
 | | Count |
@@ -88,12 +86,15 @@ Checked pin by pin against DS13311 Table 8 (LQFP144 column):
 | GPIO broken out (PA11/PA12 included) | 93 |
 | + PC2_C, PC3_C (pins 30/31: analog-only ADC inputs, not counted as GPIO) | +2 |
 | + NRST, BOOT0, VBAT, VREF+, 3V3 out | +5 |
-| **Signal holes** | **100** |
+| + protection-chip signals: TPS25940A-Q1 IMON, FLT, PGOOD, DEVSLP and TPS62903-Q1 PG **[user, 2026-12-06, item 9]** (§8) | +5 |
+| **Signal holes** | **105** |
 
 Kept on the module, no hole: PDR_ON (strapped to VDD so the internal reset supervisor stays on), VDDA, the SMPS
 pins, the VCAPs, VDDLDO, and the USB supply pins.
 
-At 28 per row (112 holes), 12 holes remain for GND, about one every 9 pins. At 26 per row, only 4 remain.
+At 28 per row (112 holes), 12 holes remained for GND, about one every 9 pins. Five of the inner-row ones now carry the
+protection-chip signals **[user, 2026-12-06, item 9]**, so **7 GND holes** remain in the rows: three on each outer row and one on
+L inner (§8). At 26 per row, only 4 would have remained.
 VIN and GND from the rail are separate holes, outside these rows.
 
 **Placement [user].** The rail pins sit on the module's center line, which is also where the 22 mm LQFP144
@@ -179,19 +180,22 @@ Research and alternates: `2026-12-05-mcu-crystal-research.md`. Datasheets: `modu
 
 - ~~Pin assignment: which signal goes on which hole.~~ See §8 **[user, 2026-12-06]**.
 - ~~Power-path parts: the 3.3 V regulator, the VIN/VBUS ORing, and reverse-polarity protection (§6).~~ Approved 2026-12-06 (§6).
-- Owner to-dos: ask Molex which rating the 201267-0005 has (+85 or +105 °C); download the TDK per-part PDFs; ask TDK for the TFM252012ALMA2R2MTAA
-  hot Isat (passives doc §8).
+- Owner to-dos: the one list in §9 ("Open owner to-dos") [Task 7c, 2026-12-06].
 - ~~Task 7 (BOM and KiCad libraries): verify the Molex 201267-0005 flat bottom and flush edge from Molex's drawing (fallback 217179-0001).~~
   Closed [Task 7b, 2026-12-06]: flat bottom passes as trimmable flush (assembly step in §9), mating face 0.18 mm proud at Molex's
-  recommended edge position. The fallback is not needed. See `2026-12-05-mcu-usb-c-parts.md` §0.
-- Bench: the mandatory IEC 61000-4-2 ESD test, the 125 °C oven soak and the USB hot-plug and OVP re-enable test (§9).
+  recommended edge position. The fallback is not needed. **Edge position decided [user, 2026-12-06]: Molex's recommended
+  position**, with the drawing's PCB edge (F.Fab on the KiCad footprint) on the module edge; the 0.18 mm inboard alternative is not
+  used. At the far end of a ±0.2 mm edge-cut tolerance the face is at most 0.02 mm behind the cut edge [analysis]. Molex's drawing is
+  committed [user, 2026-12-06]. See `2026-12-05-mcu-usb-c-parts.md` §0.
+- Bench: the mandatory IEC 61000-4-2 ESD test, the 125 °C oven soak, the USB hot-plug and OVP re-enable test and the soft-start
+  check (§9). A no-VBUS PGOOD/FLT check is recommended, not mandatory, and awaits the owner **[proposed]** (§9).
 - ~~Search for a 150 °C 32.768 kHz crystal or an AEC-Q100 MEMS 32 kHz oscillator (§5, D5).~~ Finished: none found, so the ABS07AIG
   stays (§5, §9).
 - **Open check (D5):** does LSEDRV = 11 stay within the ABS07AIG's 0.5 µW drive-level maximum? Verify before firmware uses drive
-  level 11 when hot (`2026-12-05-mcu-crystal-research.md`, firmware notes) [Final review fix, 2026-12-06].
-- Circuit-blocks §6.6 decided **[user, 2026-12-06]**: one ESD diode each on NRST and BOOT0, at the buttons. Picked in Task 7a
-  (circuit-blocks §6.6): the BOM carries option (a), ESDA6V1LY on NRST (D5) and ESDA14V2LY on BOOT0 (D6); the choice between
-  options (a) and (b) is an owner item (§9) [Final review fix, 2026-12-06].
+  level 11 when hot (`2026-12-05-mcu-crystal-research.md`, firmware notes) [Final review fix, 2026-12-06]. It is owner to-do 5 in §9.
+- Circuit-blocks §6.6 decided **[user, 2026-12-06]**: one ESD diode each on NRST and BOOT0, at the buttons. **Part decided [user,
+  2026-12-06, D7 (b)]: ESDA6V1LY on both, D5 on NRST and D6 on BOOT0**, so the BOOT0 hole is limited to 0–5 V (§8 BOOT0 note, §9).
+  The BOM carries option (b) in one row [Task 7c, 2026-12-06]; option (a), ESDA14V2LY on BOOT0, is the record (circuit-blocks §6.6).
 - ~~Spec amendments~~ approved by the owner 2026-12-05 and made in `spec/README.md` (Part 1 §3, Part 2 §1, §5).
 
 ## 8. Pin map **[user, 2026-12-06]**
@@ -236,7 +240,7 @@ pins; the inner rows are the sockets above the channel.
 | 7 | −19.05 | PA6 | PF11 | PD11 | PB12 |
 | 8 | −16.51 | PA5 (TT) | PB2 | PD12 | PB13 |
 | 9 | −13.97 | PA4 (TT) | PF10 | PD13 | **GND** |
-| 10 | −11.43 | PA3 | **GND** | **GND** | PC9 |
+| 10 | −11.43 | PA3 | **GND** | USB_POWER_GOOD | PC9 |
 | 11 | −8.89 | PA2 | PF9 | PD14 | PA8 |
 | 12 | −6.35 | PA1 | PF8 | PD15 | PA9 |
 | 13 | −3.81 | PA0 | VBAT | PG6 | PA10 |
@@ -245,7 +249,7 @@ pins; the inner rows are the sockets above the channel.
 | 16 | 3.81 | PC3_C (TT) | PE4 | PC6 | **GND** |
 | 17 | 6.35 | PC2_C (TT) | PE3 | PC7 | 3V3 |
 | 18 | 8.89 | PC1 | PE2 | PC8 | PA13 |
-| 19 | 11.43 | PC0 | **GND** | **GND** | PA14 |
+| 19 | 11.43 | PC0 | 3V3_POWER_GOOD | USB_FAULT | PA14 |
 | 20 | 13.97 | **GND** | PE1 | PD2 | NRST |
 | 21 | 16.51 | PF7 | PE0 | PD3 | PB3 |
 | 22 | 19.05 | PF6 | PB5 | PD4 | PA15 |
@@ -254,7 +258,7 @@ pins; the inner rows are the sockets above the channel.
 | 25 | 26.67 | PB8 | PG13 | PD7 | PC12 |
 | 26 | 29.21 | BOOT0 | PG12 | PG9 | **GND** |
 | 27 | 31.75 | PB7 | PG11 | PG10 | PD0 |
-| 28 | 34.29 | PB6 | **GND** | **GND** | PD1 |
+| 28 | 34.29 | PB6 | USB_LOW_CURRENT_MODE | USB_CURRENT_MONITOR | PD1 |
 
 ### Pin map table
 
@@ -288,7 +292,7 @@ more.
 | L | outer | 23 | −26.67 | 21.59 | PC13 | 9 | FT | WKUP4, RTC_TS | low drive (±3 mA): suits a button input |
 | L | outer | 24 | −26.67 | 24.13 | PB9 | 137 | FT_fh | I2C1_SDA (AF4), TIM4_CH4 (AF2) | bootloader I2C1 SDA |
 | L | outer | 25 | −26.67 | 26.67 | PB8 | 136 | FT_fh | I2C1_SCL (AF4), TIM4_CH3 (AF2) |  |
-| L | outer | 26 | −26.67 | 29.21 | BOOT0 | 135 | B | — | also the BOOT0 button; high at reset starts the ROM bootloader (B13); 0–9 V |
+| L | outer | 26 | −26.67 | 29.21 | BOOT0 | 135 | B | — | also the BOOT0 button; high at reset starts the ROM bootloader (B13); 0–5 V: the ESD diode D6 conducts above about 5.9 V (circuit-blocks B13, §6.6) **[user, 2026-12-06, D7]** |
 | L | outer | 27 | −26.67 | 31.75 | PB7 | 134 | FT_fa | I2C1_SDA (AF4), TIM4_CH2 (AF2) |  |
 | L | outer | 28 | −26.67 | 34.29 | PB6 | 133 | FT_fh | I2C1_SCL (AF4), TIM4_CH1 (AF2) | bootloader I2C1 SCL |
 | L | inner | 1 | −24.13 | −34.29 | PE10 | 60 | FT_ha | TIM1_CH2N (AF1), UART7_CTS (AF7) |  |
@@ -309,7 +313,7 @@ more.
 | L | inner | 16 | −24.13 | 3.81 | PE4 | 3 | FT_h | SPI4_NSS (AF5), TIM15_CH1N (AF4) |  |
 | L | inner | 17 | −24.13 | 6.35 | PE3 | 2 | FT_h | USART10_TX (AF11) |  |
 | L | inner | 18 | −24.13 | 8.89 | PE2 | 1 | FT_h | SPI4_SCK (AF5), USART10_RX (AF4) |  |
-| L | inner | 19 | −24.13 | 11.43 | GND | — | — | — |  |
+| L | inner | 19 | −24.13 | 11.43 | 3V3_POWER_GOOD | U2 TPS62903-Q1 pin 1 (PG) | open drain, active high | — | high = 3.3 V rail in regulation (low below 88–96 % of the set point); needs a pull-up, at most 1 mA sink (≥ 4.7 kΩ to 3V3): the MCU's internal pull-up works; no ESD (decision 1) |
 | L | inner | 20 | −24.13 | 13.97 | PE1 | 139 | FT_h | UART8_TX (AF8) |  |
 | L | inner | 21 | −24.13 | 16.51 | PE0 | 138 | FT_h | UART8_RX (AF8) |  |
 | L | inner | 22 | −24.13 | 19.05 | PB5 | 132 | FT_h | SPI3_MOSI (AF7), TIM3_CH2 (AF2) |  |
@@ -318,7 +322,7 @@ more.
 | L | inner | 25 | −24.13 | 26.67 | PG13 | 126 | FT_h | SPI6_SCK (AF5), LPTIM1_OUT (AF1) |  |
 | L | inner | 26 | −24.13 | 29.21 | PG12 | 125 | FT_h | SPI6_MISO (AF5), USART10_TX (AF4) |  |
 | L | inner | 27 | −24.13 | 31.75 | PG11 | 124 | FT_h | USART10_RX (AF4), SPI1_SCK (AF5) |  |
-| L | inner | 28 | −24.13 | 34.29 | GND | — | — | — |  |
+| L | inner | 28 | −24.13 | 34.29 | USB_LOW_CURRENT_MODE | U5 TPS25940A-Q1 pin 1 (DEVSLP) | input, active high; 10 kΩ pull-down R19 | — | high cuts the USB current limit to 0.55–0.8 A: brown-out risk with a heavy 3V3-hole load; drive push-pull (an MCU pull-up cannot lift it past R19); R19 holds normal mode; no ESD (decision 1) |
 | R | inner | 1 | 24.13 | −34.29 | PE15 | 65 | FT_h | TIM1_BKIN (AF1) |  |
 | R | inner | 2 | 24.13 | −31.75 | PB14 | 74 | FT_h | SPI2_MISO (AF5), TIM12_CH1 (AF2) |  |
 | R | inner | 3 | 24.13 | −29.21 | PB15 | 75 | FT_h | SPI2_MOSI (AF5), TIM12_CH2 (AF2) |  |
@@ -328,7 +332,7 @@ more.
 | R | inner | 7 | 24.13 | −19.05 | PD11 | 81 | FT_h | I2C4_SMBA (AF4), LPTIM2_IN2 (AF3) |  |
 | R | inner | 8 | 24.13 | −16.51 | PD12 | 82 | FT_fh | TIM4_CH1 (AF2), I2C4_SCL (AF4) |  |
 | R | inner | 9 | 24.13 | −13.97 | PD13 | 83 | FT_fh | TIM4_CH2 (AF2), I2C4_SDA (AF4) |  |
-| R | inner | 10 | 24.13 | −11.43 | GND | — | — | — |  |
+| R | inner | 10 | 24.13 | −11.43 | USB_POWER_GOOD | U5 TPS25940A-Q1 pin 2 (PGOOD) | open drain, active high | — | high = USB power passing through the switch (PGTH tied to OUT); needs a pull-up: the MCU's internal pull-up works; reads high with no VBUS as well (notes on single pins); no ESD (decision 1) |
 | R | inner | 11 | 24.13 | −8.89 | PD14 | 84 | FT_h | TIM4_CH3 (AF2), UART9_RX (AF11) |  |
 | R | inner | 12 | 24.13 | −6.35 | PD15 | 85 | FT_h | TIM4_CH4 (AF2), UART9_TX (AF11) |  |
 | R | inner | 13 | 24.13 | −3.81 | PG6 | 86 | FT_h | TIM17_BKIN (AF1) |  |
@@ -337,7 +341,7 @@ more.
 | R | inner | 16 | 24.13 | 3.81 | PC6 | 93 | FT_h | USART6_TX (AF7), TIM3_CH1 (AF2), TIM8_CH1 (AF3) |  |
 | R | inner | 17 | 24.13 | 6.35 | PC7 | 94 | FT_h | USART6_RX (AF7), TIM3_CH2 (AF2), TIM8_CH2 (AF3) |  |
 | R | inner | 18 | 24.13 | 8.89 | PC8 | 95 | FT_h | TIM3_CH3 (AF2), TIM8_CH3 (AF3), SDMMC1_D0 (AF12) |  |
-| R | inner | 19 | 24.13 | 11.43 | GND | — | — | — |  |
+| R | inner | 19 | 24.13 | 11.43 | USB_FAULT | U5 TPS25940A-Q1 pin 20 (FLT) | open drain, active low | — | low = USB fault: VBUS under- or overvoltage, reverse current or overtemperature; needs a pull-up: the MCU's internal pull-up works; no ESD (decision 1) |
 | R | inner | 20 | 24.13 | 13.97 | PD2 | 114 | FT_h | UART5_RX (AF8), SDMMC1_CMD (AF12) |  |
 | R | inner | 21 | 24.13 | 16.51 | PD3 | 115 | FT_h | USART2_CTS (AF7), SPI2_SCK (AF5) |  |
 | R | inner | 22 | 24.13 | 19.05 | PD4 | 116 | FT_h | USART2_RTS (AF7) |  |
@@ -346,7 +350,7 @@ more.
 | R | inner | 25 | 24.13 | 26.67 | PD7 | 121 | FT_h | SPI1_MOSI (AF5), USART2_CK (AF7) |  |
 | R | inner | 26 | 24.13 | 29.21 | PG9 | 122 | FT_h | FDCAN3_TX (AF2), SPI1_MISO (AF5), USART6_RX (AF7) |  |
 | R | inner | 27 | 24.13 | 31.75 | PG10 | 123 | FT_h | FDCAN3_RX (AF2), SPI1_NSS (AF5) |  |
-| R | inner | 28 | 24.13 | 34.29 | GND | — | — | — |  |
+| R | inner | 28 | 24.13 | 34.29 | USB_CURRENT_MONITOR | U5 TPS25940A-Q1 pin 19 (IMON) | analog current output | — | 52.3 µA per A of VBUS current (47.78–57.23 µA/A); the reader fits a resistor to GND, for example 15.8 kΩ (notes on single pins); no capacitor on the pin; no ESD (decision 1) |
 | R | outer | 1 | 26.67 | −34.29 | PE11 | 61 | FT_ha | SPI4_NSS (AF5), TIM1_CH2 (AF1) | bootloader SPI4 |
 | R | outer | 2 | 26.67 | −31.75 | PE12 | 62 | FT_h | SPI4_SCK (AF5), TIM1_CH3N (AF1) | bootloader SPI4 |
 | R | outer | 3 | 26.67 | −29.21 | PE13 | 63 | FT_h | SPI4_MISO (AF5), TIM1_CH3 (AF1) | bootloader SPI4 |
@@ -448,14 +452,19 @@ The stub is about 17 mm in a straight line, from the leads at (11, 4.75/5.25) to
 (26.67, −1.27/+1.27). That is short for full-speed edges. The larger hazard is the breadboard strip under each
 hole, so keep both strips empty when using the USB-C.
 
-**Sides.** Each side has 50 signals. The left package edge carries only 17 of them and the right edge 26, so
+**Sides.** Each side has 50 MCU-side signals (with the five protection-chip holes, L has 52 and R 53). The left package edge
+carries only 17 of them and the right edge 26, so
 the splits of the bottom and top edges sit off center. The bottom edge splits between pins 60 and 61, and the
 top edge between 123 and 124. So L takes PE7–PE10 and PG11–PG13 from the +x half. The two exceptions are NRST
 (left edge, on R) and PB3 (top edge, on R); both run under the package body on L4 (placement sketch).
 
-**GND.** Three per row: outer at 5/14/20 (L) and 9/16/26 (R), inner at 10/19/28 on both sides. They are mostly
-offset between outer and inner rows, though L outer 20 sits beside L inner 19 and R outer 9 beside R inner 10.
-No row has more than 9 signal holes between grounds or ends.
+**GND [user, 2026-12-06, item 9].** Seven: three per outer row, at 5/14/20 (L) and 9/16/26 (R), and L inner 10, beside the ADC3
+pins PF8–PF10. The inner rows' other five grounds (L inner 19 and 28, R inner 10, 19 and 28) now carry the protection-chip signals
+(notes on single pins). Position 10 is kept as GND on L rather than R **[analysis, Task 7c: the owner left the exact hole to
+placement]**: the USB-C, the TPS25940A-Q1 and the 3V3-hole bus are on +x,
+so R inner 10 is the nearer hole for the switch's PGOOD, and L inner 10 keeps the ADC3 pins' ground. Per row: no outer row has more
+than 9 signal holes between grounds or ends (L outer 8, R outer 9). The inner rows have long runs (L inner 18 after GND 10; R inner
+has no GND), so a carrier using inner-row signals takes its ground from the nearest outer-row GND hole.
 
 ### 5 V
 
@@ -464,7 +473,10 @@ Each hole's I/O structure (Table 8) is in the table. DS13311 Table 10 (p. 114) s
   structure (note 3). So they take 5 V **only while the module is powered**; unpowered, the limit is 4.0 V.
   To sustain more than 4 V, the pin's internal pull-up/pull-down must be off (note 4).
 - **TT pins** take 4.0 V maximum, powered or not.
-- **NRST** (RST) and the supply pins **VREF+** and **VBAT** take 4.0 V maximum. **BOOT0** (B) takes 0–9 V.
+- **NRST** (RST) and the supply pins **VREF+** and **VBAT** take 4.0 V maximum. **BOOT0** (B) takes 0–9 V at the pin, but the
+  BOOT0 hole is limited to 0–5 V by its ESD diode D6 (circuit-blocks B13, §6.6) **[user, 2026-12-06, D7]**.
+- The five protection-chip holes are not MCU pins; their limits come from the TPS25940-Q1 and TPS62903-Q1 sheets (notes on
+  single pins).
 - FT pins drive only 3.3 V levels.
 
 The 11 TT holes:
@@ -485,8 +497,8 @@ the layout starts.
 **Stack-up [user, 2026-12-06]: 4 layers, 1 oz copper on all four (was an assumption).**
 - L1 holds the parts and the outer-row traces.
 - L2 is solid GND.
-- L3 is the 3V3 pour. No signal crosses it (see "3V3 pour"); NRST's RESET-button branch and the 3V3-hole bus
-  run on L3 outside it.
+- L3 is the 3V3 pour. No signal crosses it (see "3V3 pour"); NRST's RESET-button branch, the 3V3-hole bus and the
+  five protection-chip signal routes run on L3 outside it.
 - **Fab note: 1 oz copper on all four layers, inner layers included.** The 3V3-hole bus width below assumes it;
   at 0.5 oz inner copper that bus must be about twice as wide.
 - L4 is the bottom: inner-row traces plus three routes under the package body (NRST, SWO, and the USB pair to
@@ -514,12 +526,13 @@ nets outside it are listed at the end.
 drops through a via inside the pad ring and leaves between two ring vias where no L4 trace leaves. Their order
 around the package keeps them from crossing each other.
 - **NRST** (the R-side exception): pin 27 on the left edge, out under the right edge between pins 96 and 99,
-  then through the R inner row between positions 19 (GND, no trace) and 20, to R outer 20. Pins 96–113 all go to
+  then through the R inner row between positions 19 and 20, to R outer 20. R inner 19 (USB_FAULT, a GND hole before item 9)
+  takes no L4 trace: its route arrives on L3 ("Nets outside the two-layer argument"). Pins 96–113 all go to
   R outer on L1, so no L4 trace leaves that stretch of the right edge.
 - **SWO (PB3)** (the other exception): pin 130 on the top edge, out under the right edge just above NRST, through
   the same inner-row gap, then up between the two rows past R outer 20 to R outer 21. Two traces at 0.15/0.15 mm
   use 0.75 mm of the 0.84 mm gap. Relief if the fab rules are tighter: on L4, gap 18/19 (between PC8's trace into
-  R inner 18 and the GND hole 19) is also free, so NRST can take it alone and SWO keep gap 19/20. NRST leaves below SWO, so it takes the lower hole; that sets the cluster's
+  R inner 18 and R inner 19, whose USB_FAULT route is on L3) is also free, so NRST can take it alone and SWO keep gap 19/20. NRST leaves below SWO, so it takes the lower hole; that sets the cluster's
   NRST-then-SWO order. Routing PB3 here removes the 6 crossings it would make on L1 (with PA15, PC10–PC12, PD0 and PD1).
 - **USB D−/D+ to the USB-C.** The stub from pins 100/101 to R outer 14/15 runs on L1. The run to the USB-C (x
   9.5–18.5, y 28.2–35.6) cannot:
@@ -534,8 +547,22 @@ around the package keeps them from crossing each other.
   traces to R inner 25–27 pass below the connector contacts before rising to their holes, so they do not cross
   the pair. The run is about 37 mm, over the 3V3 pour and then L2: fine for 12 Mbit/s.
 - **Nets outside the two-layer argument:** the buttons (BOOT0 runs about 10 mm on L1; NRST's RESET branch runs
-  on L3, below) and the power nets (VDD and VCAP decoupling at each pin on L1, the 3V3 pour and the 3V3-hole
-  bus on L3, and VIN, VBUS and the power path at the +y end on L1).
+  on L3, below), the power nets (VDD and VCAP decoupling at each pin on L1, the 3V3 pour and the 3V3-hole
+  bus on L3, and VIN, VBUS and the power path at the +y end on L1), and the five protection-chip signals.
+- **Protection-chip signal routes, all on L3 outside the pour [analysis; holes from user, 2026-12-06, item 9].** The five holes
+  that replaced inner-row GND holes are fed from the power group at the +y end, so they add no L1 or L4 crossing. These are
+  sketch routes; the layout confirms them.
+  - **R inner 28, USB_CURRENT_MONITOR (IMON):** the hole nearest the TPS25940A-Q1 beside the USB-C, entered from inboard above
+    the top of the 3V3-hole bus. IMON is the only analog output, so it gets the shortest run.
+  - **R inner 19, USB_FAULT (FLT):** through the R inner gap 27/28 into the strip between the R inner and R outer rows, down that
+    strip, and into the hole from outboard. The strip is free on L3 above the bus entry at positions 16–18 (the bus enters those
+    gaps from inboard), so the L4 NRST/SWO routes and the 18/19 relief gap are untouched.
+  - **R inner 10, USB_POWER_GOOD (PGOOD):** down the 4 mm strip between the pour's right edge (x ≈ 13) and the bus (x ≈ 17.5),
+    then below the bus end (y < 3) outboard to the hole.
+  - **L inner 28, USB_LOW_CURRENT_MODE (DEVSLP):** along the +y board end at y ≈ 34.5, above the rail group, to the hole. It
+    cuts slightly into the L3 ORed-node area proposed below.
+  - **L inner 19, 3V3_POWER_GOOD (TPS62903-Q1 PG):** from the regulator at the centre of the +y end, above the buttons, then down
+    outboard of the RESET branch (x ≈ −20) and into the hole from inboard, so it does not cross the RESET branch.
 
 **3V3 pour (L3).**
 - **Extent:** the package and its decoupling capacitors, out to about ±13 mm, just past the via ring. Signal
@@ -551,7 +578,8 @@ around the package keeps them from crossing each other.
     and the R inner row (x ≈ 23), clear of the USB pair's connector vias. It runs against the inner-row side
     (x ≈ 17.5–22.5), about 4 mm from the pour, and is not joined to the pour on L3. It is **≥ 5 mm wide**: the IPC-2221
     internal-layer formula gives about 20 °C rise at 5.5 A for 5 mm of 1 oz copper (8 mm for 10 °C). L3 carries
-    no signal there, and the strip is about 10 mm wide;
+    no other signal under the bus; the USB_POWER_GOOD route uses the 4 mm between the bus and the pour ("Nets outside the
+    two-layer argument"). The strip is about 10 mm wide;
   - into the hole through the R inner row on L3, by both gaps beside R inner 17 (16/17 and 17/18) in parallel.
     Assumptions: the 1.4 mm holes of `fit-test.scad`, non-functional L3 pads removed, 0.25 mm from copper to an
     unconnected hole. Each gap then gives 2.54 − 1.4 − 2 × 0.25 ≈ 0.64 mm of copper over about 2 mm of length
@@ -560,7 +588,8 @@ around the package keeps them from crossing each other.
     plated hole on the other.
 
   Hole load steps and shorts therefore stay off VDD, VDDA and VREF+.
-- **Heat (constraint 3):** two L3 coppers now leave the power area. The neck is the only one joined to the MCU
+- **Heat (constraint 3):** two L3 coppers now leave the power area (the five protection-chip routes are thin signal traces and
+  carry no heat worth counting). The neck is the only one joined to the MCU
   area. The 3V3-hole bus is wide, but it runs about 4 mm outside the pour's right edge down to y ≈ 6 and ends at
   the hole and its breadboard or carrier pin. Heat in it reaches the MCU area only across that 4 mm through the
   board, which is weaker than a joined pour but not zero.
@@ -606,7 +635,8 @@ around the package keeps them from crossing each other.
 - Constraint 6 asks for about 645 mm² of copper with vias on the ORed node.
 - After the x ±19…±23 corridors, the buttons, the USB-C, the rail holes and the power ICs, about 600–800 mm²
   of L1 remain at the +y end (scoped re-review estimate, not measured).
-- L3 at the +y end carries the 3V3 neck, the RESET branch and the start of the 5 mm 3V3-hole bus. L4 carries the top-edge fan-out and the USB
+- L3 at the +y end carries the 3V3 neck, the RESET branch, the start of the 5 mm 3V3-hole bus and the starts of the five
+  protection-chip routes. L4 carries the top-edge fan-out and the USB
   pair, so it adds nothing.
 - **Proposed allocation:** the ORed node on L1 around the ORing FETs, plus a matching area on L3 at the +y end
   outside the pour and its neck, joined by vias. If the measured area falls short, the owner's lever is the
@@ -625,29 +655,53 @@ tight.
 - **PA13, PA14, PA15, PB3 and PB4** come out of reset as debug pins. Table 8 names them JTMS/SWDIO, JTCK/SWCLK,
   JTDI, JTDO/TRACESWO and NJTRST. Firmware must reassign PA15, PB3 and PB4 before using them as GPIO.
 - **3V3 and GND** have no LQFP144 pin: 3V3 is the regulator output, and GND is the ground plane.
+- **The five protection-chip holes [user, 2026-12-06, item 9]** have no LQFP144 pin either; each is a pin of a power-path chip.
+  Which signal sits on which hole is a Task 7c choice by placement [analysis] (§8 rationale "GND"; routes in the placement sketch).
+  The figures are from the TPS25940-Q1 sheet (SLVSDJ0E) and the TPS62903-Q1 sheet (SLVSG65A); the derivations are [analysis] in
+  `2026-12-05-mcu-usb-c-parts.md` §5.3 item 4 ("Pins", ILIM) and `2026-12-05-mcu-power-path-parts.md` §3.6 (PG pin).
+  - **USB_CURRENT_MONITOR (R inner 28, IMON, pin 19):** a current output, 47.78 / 52.3 / 57.23 µA per A of VBUS current, specified
+    from 1 A (p. 7). The reader fits a resistor to GND of at least 1 kΩ (p. 5) and no capacitor ("This pin must not have a bypass
+    capacitor", p. 22). Example: 15.8 kΩ gives 0.826 V/A typical and at most 2.08 V at the 2.29 A limit, inside the linear range
+    down to VIN 4.4 V. Below 1 A (the module draws ≤ 0.742 A) the reading is indicative only. Fit the resistor before wiring the hole
+    to an MCU pin: the open-circuit voltage is unspecified. Rated −0.3 to 7 V (p. 5). DevSleep turns IMON off (p. 23).
+  - **USB_FAULT (R inner 19, FLT, pin 20) and USB_POWER_GOOD (R inner 10, PGOOD, pin 2):** open drain, rated −0.3 to 20 V, at most
+    10 mA sink (p. 5); the reader fits the pull-up (an MCU internal pull-up works; an external one of ≥ 1 kΩ to 3.3 V sinks at most
+    3.4 mA at the 3.42 V top of the rail window [analysis]). FLT goes low on VBUS under- or
+    overvoltage, reverse current and overtemperature (p. 21). PGOOD is high when the switch is fully on (PGTH tied to OUT on the
+    module, 35 ms deglitch with C49, p. 22). With no VBUS, FLT reads high and PGOOD probably does too (unspecified; recommended bench check [proposed], §9),
+    so neither shows whether USB is plugged in.
+  - **USB_LOW_CURRENT_MODE (L inner 28, DEVSLP, pin 1):** input, rated −0.3 to 20 V (p. 5), 10 kΩ pull-down R19 on the module, so an
+    open hole is normal mode. Driven high (≥ 2.0 V, push-pull: an MCU pull-up alone reaches at most 0.86 V against R19), the switch
+    limits at 0.55–0.8 A (p. 7) and turns off IMON and its reverse comparator (p. 23). That leaves about 260 mA for the 3V3 hole at
+    the MCU's peak: a heavier load browns the module out until a reset releases the pin.
+  - **3V3_POWER_GOOD (L inner 19, TPS62903-Q1 PG, pin 1):** open drain, high when the 3.3 V rail is above 93–99 % of its set point
+    (rising), low below 88–96 % (falling) (p. 6). The reader fits the pull-up, at most 1 mA sink (p. 5): an external one of
+    ≥ 4.7 kΩ to 3.3 V sinks at most 0.73 mA at 3.42 V [analysis]; the MCU's internal pull-up works. Undefined below VIN 1.8 V (p. 18). Rated −0.3 to 19.5 V (p. 5).
 
 ### Verification
 
 `python3 -I mcu-footprint/check_pinmap.py` reads this table and DS13311 itself. By default it uses
 `modules/mcu-stm32h725/v0.0.1/datasheets/STM32H725ZGT3.pdf` through `pdftotext -layout`, or a `.txt` given as the second argument. It checks:
 - the hole set and the x/y coordinates;
-- the 100 signals, each exactly once, against the list derived from Table 8 (97 GPIO, minus the 4 crystal
-  pins, plus PC2_C/PC3_C and the 5 non-GPIO signals);
+- the 105 signals, each exactly once, against the list derived from Table 8 (97 GPIO, minus the 4 crystal
+  pins, plus PC2_C/PC3_C and the 5 non-GPIO signals) plus the 5 protection-chip signals, whose rows are checked exactly
+  against the script's own list (hole, chip pin, pin type, no functions);
 - each LQFP144 pin number and I/O structure against Table 8, and the pin names against the pinout figure for
   pins 1–36 and 73–108;
 - each function with "(AFn)", which must be in cell AFn of that pin's **own** Table 9 row;
 - each function without an AF number, which must be absent from that pin's Table 9 row and present in its own
   Table 8 entry. An alternate function listed without its AF number fails;
-- that no Note claims 5 V on a pin that is not FT;
+- that no Note claims 5 V on a pin that is not FT, except BOOT0's note on its 0–5 V hole range;
 - the 13 outer-row interfaces, and that no pin is in two of them;
 - that the bootloader list covers exactly the pins Table 8 marks "(boot)", and that each bootloader interface
   has one option wholly on the outer rows;
-- the six-hole debug cluster, the adjacent pairs and the GND spacing;
+- the six-hole debug cluster, the adjacent pairs, and the GND holes per row: their positions in every row, and at most 9 signal
+  holes between grounds or ends on the outer rows (the inner rows have no run limit since item 9);
 - each signal's side against its package edge;
 - package order within each row and the crossings between rows;
 - that the board view agrees with the table, signal by signal and "(TT)" mark by mark.
 
-Output (2026-12-05, fix round 3):
+Output (2026-12-06, Task 7c):
 
 ```text
 PASS  DS13311 Table 8: all 144 LQFP144 pins parsed (144 found)
@@ -658,14 +712,15 @@ PASS  every LQFP144 GPIO has a Table 9 row (missing: none)
 PASS  pin map has 112 rows (expected 112)
 PASS  every hole (L/R x outer/inner x positions 1-28) appears exactly once
 PASS  x/y match side, row and y = (position - 14.5) x 2.54 mm
-PASS  signal holes = 100 (expected 100), duplicates: none
-PASS  signals equal the 100-signal list (93 GPIO + PC2_C, PC3_C + NRST, BOOT0, VBAT, VREF+, 3V3); missing: none, unexpected: none
-PASS  GND holes = 12 (expected 12)
+PASS  signal holes = 105 (expected 105), duplicates: none
+PASS  signals equal the 105-signal list (93 GPIO + PC2_C, PC3_C + NRST, BOOT0, VBAT, VREF+, 3V3 + 5 protection-chip signals); missing: none, unexpected: none
+PASS  GND holes = 7 (expected 7)
 PASS  crystal pins PH0/PH1/PC14/PC15 not broken out
+PASS  the 5 protection-chip signals sit at their inner-row holes, each naming its chip pin and pin type, no functions
 PASS  every LQFP144 pin number matches Table 8
 PASS  every I/O structure matches Table 8
 PASS  every function in the map (187) is in the pin's own Table 9 cell (AF given) or own Table 8 entry (no AF)
-PASS  no Note claims 5 V on a pin that is not FT
+PASS  no Note claims 5 V on a pin that is not FT (BOOT0's rated 0-5 V hole range excepted)
 INFO  TT holes (4.0 V max, Table 10): PB0 L outer 2, PC5 L outer 3, PC4 L outer 4, PA7 L outer 6, PA5 L outer 8, PA4 L outer 9, PC3_C L outer 16, PC2_C L outer 17, PE9 L inner 2, PE8 L inner 3, PE7 L inner 4
 PASS  outer row: FDCAN1 (ROM bootloader CAN): PD0=FDCAN1_RX R27, PD1=FDCAN1_TX R28
 PASS  outer row: FDCAN2: PB12=FDCAN2_RX R7, PB13=FDCAN2_TX R8
@@ -695,10 +750,10 @@ PASS  PC9/PA8 side by side in one row
 PASS  a GND hole sits next to the USB D-/D+ pair
 PASS  a GND hole sits next to VREF+
 PASS  a GND hole sits next to 3V3
-PASS  L outer: GND at [5, 14, 20], longest run of signals without GND = 8 (limit 9)
-PASS  L inner: GND at [10, 19, 28], longest run of signals without GND = 9 (limit 9)
-PASS  R inner: GND at [10, 19, 28], longest run of signals without GND = 9 (limit 9)
-PASS  R outer: GND at [9, 16, 26], longest run of signals without GND = 9 (limit 9)
+PASS  L outer: GND at [5, 14, 20] (expected [5, 14, 20]), longest run of signals without GND = 8 (limit 9)
+PASS  L inner: GND at [10] (expected [10]; the inner rows carry the protection-chip signals, no run limit), longest run = 18
+PASS  R inner: GND at [] (expected []; the inner rows carry the protection-chip signals, no run limit), longest run = 28
+PASS  R outer: GND at [9, 16, 26] (expected [9, 16, 26]), longest run of signals without GND = 9 (limit 9)
 PASS  every signal is on the side its package edge faces (bottom and top edges split once); exceptions: NRST, PB3
 PASS  side L: each row in package order (inversions within rows = 0, exceptions excluded)
 PASS  side L: crossings between the two rows = 111; longest mutually crossing set = 2 traces, so two signal layers suffice (outer row on one, inner row on the other)
@@ -728,121 +783,156 @@ ALL CHECKS PASSED
 Where the module does not meet the global rule (Ta −40…+125 °C, AEC-Q grade on the exact code), or carries a condition a user must know,
 it is listed here. Each line points to the doc that holds the evidence. This list feeds the module README.
 
-- **USB-C receptacle: a service port.** Molex 201267-0005, rating per Molex's answer (+85 or +105 °C; owner query open). No receptacle
-  reaching +125 °C exists. For hot sealed installations, the rated path is the header holes PA11/PA12. See `2026-12-05-mcu-usb-c-parts.md` §0, §2.4.
+- **USB-C receptacle: a service port.** Molex 201267-0005, rating per Molex's answer (+85 or +105 °C; owner query open, to-do 4
+  below). No receptacle reaching +125 °C exists. For hot sealed installations, the rated path is the header holes PA11/PA12. J1 sits at
+  Molex's recommended edge position, its mating face 0.18 mm proud of the module edge [user, 2026-12-06]. See
+  `2026-12-05-mcu-usb-c-parts.md` §0, §2.4.
 - **LSE crystal ABS07AIG: +125 °C in a ≈ 133–143 °C zone.** Firmware enables the LSE clock security system fallback and sets LSEDRV = 11 when
   hot. The search for a 150 °C crystal or an AEC-Q100 MEMS oscillator is **finished: none found**, so the ABS07AIG stays
   (`2026-12-05-mcu-crystal-research.md`, "LSE above +125 °C: search result (2026-12-06)"). See also §5. **Open check:** LSEDRV = 11
-  against the ABS07AIG's 0.5 µW drive-level maximum, to verify before firmware uses drive level 11 (§7).
+  against the ABS07AIG's 0.5 µW drive-level maximum, to verify before firmware uses drive level 11 (owner to-do 5 below).
 - **Buttons: no AEC-Q200 tactile switch exists.** C&K KSC623J LFG (gold contacts, −40…+125 °C) is used. See `2026-12-05-mcu-button-parts.md` "Result in four lines" and §7.
+- **BOOT0 hole: 0–5 V [user, 2026-12-06, D7 (b)].** NRST and BOOT0 each carry an ESDA6V1LY (D5, D6). The BOOT0 pin is rated 0–9 V,
+  but D6 conducts above about 5.9 V: a stiff source above that destroys it, probably short, which holds BOOT0 low, and the board still
+  boots from flash. See `2026-12-05-mcu-circuit-blocks.md` B13, §6.6.
 - **3V3 hole current derating (D1).** 500 mA to Ta 120 °C, derated above, published as 225 mA at 125 °C until the oven soak. See
   `2026-12-05-mcu-power-path-parts.md` §0, §3.7.
 - **USB-only ground caveat (D2).** Silkscreen and README text: "USB-only: use the GND holes". With USB-only power and nothing driving the
   + rail row, the rail GND row is not a return path. See `2026-12-05-mcu-power-path-parts.md` §0, §2.5.
+- **GND holes in the rows: 7 [user, 2026-12-06, item 9].** Three on each outer row and one on L inner (position 10). The other five
+  inner-row grounds carry the protection-chip signals, so a carrier that uses inner-row signals takes its ground from the nearest
+  outer-row GND hole (§3, §8 rationale "GND").
+- **Protection-chip holes [user, 2026-12-06, item 9; which signal sits on which hole: analysis, Task 7c].** USB_CURRENT_MONITOR (R inner 28), USB_FAULT (R inner 19), USB_POWER_GOOD
+  (R inner 10), USB_LOW_CURRENT_MODE (L inner 28) and 3V3_POWER_GOOD (L inner 19). The open-drain outputs need the reader's pull-up;
+  IMON needs the reader's resistor and no capacitor; DEVSLP must be driven push-pull; none has ESD protection. FLT and probably PGOOD
+  read high with no VBUS, so neither shows whether USB is plugged in (recommended bench check below, [proposed]). See §8, notes on single pins, and
+  `2026-12-05-mcu-usb-c-parts.md` §5.3 item 4, "Pins".
 - **18 V VBUS ceiling (D3).** TPS25940A-Q1 OVP. The part's absolute maximum is 20 V, so a 20 V (PD) source is not covered. The leadless
-  WQFN package is accepted. A TVS with stand-off above 18 V is fitted at the connector VBUS pin; it covers ESD and hot-plug ringing, not a large surge (clamp about 30 V) **[user, 2026-12-06]**. See `2026-12-05-mcu-usb-c-parts.md` §0, §5.3 item 3.
+  WQFN package is accepted. A TVS with stand-off above 18 V is fitted at the connector VBUS pin; it covers ESD and hot-plug ringing, not a large surge (clamp about 30 V) **[user, 2026-12-06]**. That TVS, SM6T22AY, leaves ringing between 20 V and about 21 V unclamped; the owner accepted that band [user, 2026-12-06, short list]. See `2026-12-05-mcu-usb-c-parts.md` §0, §5.3 item 3.
+- **No USB current limit [user condition, 2026-12-06].** The TPS25940A-Q1 limit, 1.88–2.29 A (R18 42.2 kΩ), is fault protection, not a
+  500/900 mA USB limit. The optional USB_LOW_CURRENT_MODE hole selects a 0.55–0.8 A limit; with it, a 3V3-hole load above about 260 mA at
+  the MCU's peak browns the module out. See `2026-12-05-mcu-usb-c-parts.md` §5.3 item 4 (ILIM) and `2026-12-05-mcu-power-path-parts.md`
+  §6 item 5.
+- **OVP window [user, 2026-12-06, lockout option 2 with D8 (a)].** Trip 6.026–6.360 V, re-enable floor 5.591 V (D2 SM6T7V5AY, R16/R17
+  ERA-6AEB 53.6 kΩ / 10.2 kΩ, C50 2.2 nF). The ORed node and the U4 ANODE take up to 6.5 V DC, 8.36 V and 12.0 V transient. See
+  `2026-12-05-mcu-usb-c-parts.md` §5.3 item 4 and §5.4.
 - **Exceptions the owner granted:**
   - **Second class II capacitor series:** Murata GCJ (GCJ188R91H104KA01D) for the 21 × 100 nF, beside TDK CGA X8R (`2026-12-05-mcu-passives.md` §2).
     Task 7a-2 and its fix round use GCJ at 7 more positions: 6 × 100 nF (C40–C45) and the 10 nF dVdT capacitor GCJ188R91H103KA01D
-    (C49). That wider use is [proposed] and needs the owner's confirmation (open items below).
+    (C49). **The owner widened the grant to all 28 GCJ parts [user, 2026-12-06, short list].**
   - **HSE load capacitors ±0.5 pF:** B14 relaxed from ±0.25 pF; TDK CGA3E2NP01H080D080AA, 8 pF (`2026-12-05-mcu-passives.md` §2.2).
   - **X8L regulator output capacitor:** TI's TDK CGA6P1X8L1C226M250AC is outside the X7R/X8R/C0G list. Accepted with the soak check that the board
     next to the regulator stays ≤ 150 °C (`2026-12-05-mcu-passives.md` §6).
-- **Sourcing exceptions [complete per-row list, Final review fix, 2026-12-06].** Parts not stocked at LCSC go through PCBWay
-  sourcing. Every BOM row with no LCSC code or with 0 LCSC stock is listed below, by BOM ID. Stock was seen on 2026-12-06 (LCSC
-  product API; DigiKey product pages) unless a date is given. Mouser timed out and Future Electronics and Octopart refused
-  automated requests, so neither was checked. Owner status: **approved** gives the owner decision that covers the row; **pending**
-  means no owner yes is recorded yet. Stock changes; recheck at order time.
+  - **Three resistor series [user, 2026-12-06]:** ROHM ESR10 EZPF for most rows, Vishay CRCW0805 e3 (…FKEA) for R9–R12 and R18
+    (resistors (a)), and Panasonic ERA-6AEB for R16 and R17 (D8 (a)), against the one-series rule. Each CRCW row passes at
+    CRCW0805's standard 0.125 W rating at its local worst-case temperature (`2026-12-05-mcu-passives.md` §5).
+  - **Rows sourced outside LCSC:** every row in the sourcing list below, including the DigiKey-only rows R1, R2/R13/R15 and R7/R8
+    and the non-LCSC C50 [user, 2026-12-06].
+- **Sourcing exceptions [complete per-row list, Final review fix, 2026-12-06; renumbered and updated in Task 7c].** Parts not stocked
+  at LCSC go through PCBWay sourcing. Every BOM row with no LCSC code or with 0 LCSC stock is listed below, by BOM ID. Stock was seen
+  on 2026-12-06 (LCSC product API; DigiKey product pages) unless a date is given. "Not checked" in the LCSC column means LCSC search
+  blocks automated lookup and no LCSC code was known; in the other column it means no other supplier was checked. Mouser timed out
+  and Future Electronics and Octopart refused automated requests, so none of them was checked. Owner status names the owner decision
+  that covers the row; **every row is approved** as of batch 2. Stock changes; recheck at order time.
 
   | ID | Designators | Part | LCSC | Other stock seen | Owner status |
   |---|---|---|---|---|---|
   | 1 | U1 | STM32H725ZGT3 | no code (LCSC lists only the 85 °C ZGT6) | DigiKey, ST eStore (selection doc §3) | approved: the MCU and its exemption from the LCSC rule [user, 2026-12-05] |
   | 7 | D1 | SM6T6V8CAY | C1854502, **0** | not checked | approved [user, 2026-12-06] (power-path doc §0 item 5) |
-  | 15 | Y1 | ECS-400-8-33B2Q-JVY-TR3 | not listed | DigiKey (§5) | approved [user] (§5, HSE) |
-  | 18 | SW1, SW2 | KSC623J LFG | C386734, **0** | DigiKey UK 14,901 (2026-12-05, button doc) | approved [user, 2026-12-06] |
-  | 20 | C22–C27 | CGA6P3X8R1C106K250AB | C2168004, **0** | RS and Farnell list it (passives doc §2) | approved [user, 2026-12-06] (TDK 150 °C capacitors, 10 µF consolidation) |
-  | 21 | C28–C30 | CGA5L3X8R1E225K160AB | AB code not listed (AE code C5331033, 0) | Newark 1,124 (2026-12-05) | approved [user, 2026-12-06] (TDK 150 °C capacitors) |
-  | 22 | C31, C46–C48 | CGA4J3X8R1C105K125AB | C2168274, **0** | Newark 210 (2026-12-05) | C31 approved [user, 2026-12-06]; C46–C48 pending (LM74700-Q1 capacitors, batch 2) |
-  | 23 | C32 | CGA3E2NP01H221J080AA | not listed | Future Electronics (BOM supplier) | approved [user, 2026-12-06] (TDK 150 °C capacitors) |
-  | 24 | C33, C34 | CGA3E2NP01H080D080AA | not listed | TDK (BOM supplier) | approved [user, 2026-12-06] (HSE load capacitors) |
-  | 25 | C35, C36 | CGA3E2NP01H050C080AA | not listed | Future Electronics (BOM supplier) | approved [user, 2026-12-06] (TDK 150 °C capacitors) |
-  | 26 | C37 | CGA6P1X8L1C226M250AC (X8L) | C2181897, **0** | not checked | approved [user, 2026-12-06] (TI's X8L output capacitor, with the soak check) |
-  | 27 | R1 | ESR10EZPF47R0 | not listed | DigiKey 9,966 | pending: no owner yes recorded for the resistors |
-  | 28 | R2, R13, R15 | ESR10EZPF1003 | not listed | DigiKey 81,611 | pending (as R1) |
-  | 32 | R7, R8 | ESR10EZPF5101 | not listed | DigiKey 7,899 | pending (as R1) |
-  | 33–36 | R9, R10, R11, R12 | ESR10EZPF1133 / 2492 / 1692 / 3003 | not listed | **none**: DigiKey Active but "not normally stocked", 8-week lead | pending; stocked alternative proposed below |
-  | 38 | C38 | CGA6P1X8R1E106K250AC | C3845949, **0** | not checked | pending (batch 2) |
-  | 40, 41 | R16, R17 | ESR10EZPD4992 / ESR10EZPD1022 | not listed | **none**: DigiKey "not kept in stock", 9-week lead | pending (batch-2 item D8, the divider series) |
-  | 42 | R18 | ESR10EZPF4222 | C2107614, **0** | **none**: DigiKey "not normally stocked" | pending (batch 2; see the USB current-limit item below) |
-  | 43 | C39 | CGA6M1X8R1E685K200AC | C3837954, **0** | not checked | pending (batch-2 item D9) |
-  | 44 | C50 | CGA3E2NP01H222J080AA | not found | DigiKey 32,570 | pending (new in this fix: the OVP-pin filter capacitor) |
+  | 14 | Y1 | ECS-400-8-33B2Q-JVY-TR3 | not listed | DigiKey (§5) | approved [user] (§5, HSE) |
+  | 17 | SW1, SW2 | KSC623J LFG | C386734, **0** | DigiKey UK 14,901 (2026-12-05, button doc) | approved [user, 2026-12-06] |
+  | 19 | C22–C27 | CGA6P3X8R1C106K250AB | C2168004, **0** | RS and Farnell list it (passives doc §2) | approved [user, 2026-12-06] (TDK 150 °C capacitors, 10 µF consolidation) |
+  | 20 | C28–C30 | CGA5L3X8R1E225K160AB | AB code not listed (AE code C5331033, 0) | Newark 1,124 (2026-12-05) | approved [user, 2026-12-06] (TDK 150 °C capacitors) |
+  | 21 | C31, C46–C48 | CGA4J3X8R1C105K125AB | C2168274, **0** | Newark 210 (2026-12-05) | approved [user, 2026-12-06]: C31 (TDK 150 °C capacitors), C46–C48 (LM74700-Q1 capacitors, short list) |
+  | 22 | C32 | CGA3E2NP01H221J080AA | not listed | not checked | approved [user, 2026-12-06] (TDK 150 °C capacitors) |
+  | 23 | C33, C34 | CGA3E2NP01H080D080AA | not listed | not checked | approved [user, 2026-12-06] (HSE load capacitors) |
+  | 24 | C35, C36 | CGA3E2NP01H050C080AA | not listed | not checked | approved [user, 2026-12-06] (TDK 150 °C capacitors) |
+  | 25 | C37 | CGA6P1X8L1C226M250AC (X8L) | C2181897, **0** | not checked | approved [user, 2026-12-06] (TI's X8L output capacitor, with the soak check) |
+  | 26 | R1 | ESR10EZPF47R0 | not checked (LCSC search blocks automated lookup; no C-code known), 2026-12-06 | DigiKey 9,966 | approved [user, 2026-12-06] (DigiKey-only rows accepted) |
+  | 27 | R2, R13, R15 | ESR10EZPF1003 | not checked (LCSC search blocks automated lookup; no C-code known), 2026-12-06 | DigiKey 81,611 | approved [user, 2026-12-06] (as R1) |
+  | 31 | R7, R8 | ESR10EZPF5101 | not checked (LCSC search blocks automated lookup; no C-code known), 2026-12-06 | DigiKey 7,899 | approved [user, 2026-12-06] (as R1) |
+  | 33 | R10 | CRCW080524K9FKEA | not checked; the only listing seen, C1511851 (50), is CRCW080524K9FKEA**C**, Vishay's commodity line without AEC-Q200 | DigiKey stock not shown: **no confirmed stocked source** | approved [user, 2026-12-06, resistors (a)]; confirm a source at order time |
+  | 34 | R11 | CRCW080516K9FKEA | not checked | DigiKey 20,366 | approved [user, 2026-12-06, resistors (a)] |
+  | 35 | R12 | CRCW0805300KFKEA | not checked | DigiKey 42,742 | approved [user, 2026-12-06, resistors (a)] |
+  | 37 | C38 | CGA6P1X8R1E106K250AC | C3845949, **0** | not checked | approved [user, 2026-12-06, short list] |
+  | 39 | R16 | ERA-6AEB5362V | not checked | DigiKey 12,230 | approved [user, 2026-12-06, D8 (a)] |
+  | 40 | R17 | ERA-6AEB1022V | C4131009, **0** | DigiKey not confirmed (the page fetched showed a different part): **no confirmed stocked source** | approved [user, 2026-12-06, D8 (a)] |
+  | 41 | R18 | CRCW080542K2FKEA | not checked | DigiKey 9,749 | approved [user, 2026-12-06, resistors (a)] |
+  | 42 | C39 | CGA6M1X8R1E685K200AC | C3837954, **0** | not checked | approved [user, 2026-12-06, D9 (a)] |
+  | 43 | C50 | CGA3E2NP01H222J080AA | not found | DigiKey 32,570 | approved [user, 2026-12-06] as a non-LCSC exception |
 
-  - **Low stock, not zero:** C49 GCJ188R91H103KA01D has 10 at LCSC (C7197744), U5 TPS25940AQRVCTQ1 has 250 (C2155733).
-  - **Resistors with no stocked source: a stocked alternative [proposed].** Vishay CRCW0805 e3 (…FKEA): AEC-Q200, −55…+155 °C,
-    ±1 %, ±100 ppm/K, 0805 (Vishay document 20035, rev. 14-Apr-2026). DigiKey on 2026-12-06: CRCW0805113KFKEA 16,816,
-    CRCW080524K9FKEA stock not shown (LCSC C1511851 lists it as …FKEAC, 50), CRCW080516K9FKEA 20,366, CRCW0805300KFKEA 42,742,
-    CRCW080542K2FKEA 9,749. It covers R9–R12 and R18. **It cannot replace the whole ESR10 set:** R7/R8 (the 5.1 kΩ CC resistors) must
-    take 64 mW at an 18 V fault at a local 126–136 °C, and CRCW at its 0.25 W rating (derated to 0 at 155 °C) holds that only to
-    about 133 °C, against ESR10's 141 °C; R1 (47 Ω) needs 13.6 mW, and CRCW gives 14.7 mW at 150 °C, a thin margin; R16/R17 need ≤ 0.5 %, which CRCW does not offer (decision D8). So it is a partial re-pick
-    and a second resistor series, which needs an owner exception to the one-series rule. ROHM's own SDR10 anti-surge series is
-    "E96: Build to order" (SDR10 sheet), so it does not solve the E96 codes either. Details: passives doc §8 item 10.
+  - **Low stock, not zero:** D2 SM6T7V5AY has 25 at LCSC (C1975643; DigiKey 1,185), C49 GCJ188R91H103KA01D has 10 (C7197744) and U5
+    TPS25940AQRVCTQ1 has 250 (C2155733). R9 CRCW0805113KFKEA is stocked at LCSC (C4317507, 6,550).
+  - **Resistor series, decided [user, 2026-12-06, resistors (a)]: Vishay CRCW0805 e3 (…FKEA) for R9–R12 and R18**, because their
+    ESR10 codes have no stocked source (DigiKey Active but "not normally stocked", 8-week lead). AEC-Q200, −55…+155 °C, ±1 %,
+    ±100 ppm/K, 0805 (Vishay document 20035, committed sheet `CRCW0805113KFKEA_C4317507.pdf`, revision 05-Aug-2022). Four of the five
+    codes have a stocked source seen (R9 at LCSC; R11, R12 and R18 at DigiKey); **R10 has none confirmed** (row 33). It cannot
+    replace the whole ESR10 set: at CRCW0805's standard 0.125 W rating, derated to 0 at 155 °C, R7/R8's 64 mW at an 18 V fault fails
+    across their local 126–136 °C, and R1's 13.6 mW holds only to about 146 °C; R16/R17 need better than 1 %, so they are ERA-6AEB
+    (D8). [Task 7c correction: an earlier version of this bullet used a 0.25 W rating, which is not the standard 0805 rating.] ROHM's
+    own SDR10 anti-surge series is "E96: Build to order" (SDR10 sheet), so it does not solve the E96 codes either. Details: passives
+    doc §5 and §8 item 10.
   - **History of this list:** Task 7a-2 corrected TPD2E2U06QDBZRQ1 (LCSC C488151), TPS25940AQRVCTQ1 (C2155733) and Molex 2012670005
     (C565324), which earlier lines called "not found". TPS62902-Q1 (LCSC 0) is not on the BOM; TPS62903-Q1 is stocked at LCSC only
-    (2,808).
-- **BOM status: complete as of the final review fix [2026-12-06].** `modules/mcu-stm32h725/v0.0.1/BOM.csv` has 44 rows and
-  92 placements (Task 7a-2 fix round 1 gave C39 its own row; the final review fix added row 44, the OVP-pin filter capacitor C50).
-  Every part the docs require now has a row, including the support parts Task 7a found unpicked:
+    (2,808). Task 7c renumbered the IDs after the D5/D6 merge and dropped the rows the resistor decision moved to stocked or
+    checked codes.
+- **BOM status: complete and decided [Task 7c, 2026-12-06].** `modules/mcu-stm32h725/v0.0.1/BOM.csv` has 43 rows and 93 placements.
+  The D7 (b) decision merged D5 and D6 into one ESDA6V1LY row (the IDs after it moved down by one), and R19, the DEVSLP pull-down,
+  joined the R4/R5 row. (The final review fix had 44 rows and 92 placements.) Every part the docs require has a row, including the
+  support parts Task 7a found unpicked:
   - the regulator inductor (L2);
   - the regulator input capacitor (C38);
   - the SS/TR capacitor (C40);
   - the LM74700-Q1 capacitors (C41–C48);
-  - the TPS25940A-Q1 externals (C39, C49, C50, R16–R18).
+  - the TPS25940A-Q1 externals (C39, C49, C50, R16–R19).
 
-  The picks are recorded in the power-path doc §3.2 and §3.6, the USB-C doc §5.3 item 4 and the passives doc §6. **Complete means
-  every part has a row, not that every row is decided.** These items stay open for the owner:
-  - **Every Task 7a and 7a-2 pick is [proposed]** and needs the owner's yes. The NRST/BOOT0 ESD row is the owner's choice between
-    options (a) and (b) (`2026-12-05-mcu-circuit-blocks.md` §6.6); the BOM carries (a).
-  - **The OUT-side TVS D2, SM6T6V8AY, is [proposed] and an open owner item** [Final review fix, 2026-12-06]. It is a Task 3 pick that
-    no owner decision named. It sets the ceiling of the OVP window, so it is put to the owner together with the lockout (next
-    item).
-  - **Inductor hot Isat.** The Coilcraft derating curves could not be fetched. XAL5030-222MEC (in the BOM) holds 5.6 A unless heat
-    cuts Isat by more than 39 %. The smaller XGL4020-222MEC fallback holds only if the cut is ≤ 9.7 % (power-path §3.6). Its
-    5.4 × 5.2 mm footprint is not the XGL4020's 4 × 4 mm. None of the five Würth datasheets checked in fix round 1 gives a hot Isat
-    either. Of those five, only WE-LHMI 7030HT 7443734648022 (14.7 A typical) meets every requirement, and it is 7.3 × 6.6 mm and not
-    on LCSC (power-path §3.6 lists what was not checked).
-  - **OVP re-enable lockout: one coupled owner decision with D2 and the divider series D8** [Final review fix, 2026-12-06]. After a
-    trip, a source between the re-enable floor and 5.5 V can stay locked out. The floor is 5.168 V with the ESR10 divider on the BOM
-    and 5.267 V with the recommended Panasonic ERA-6AEB pair; ERA needs an owner exception to the one-series resistor rule.
-    - **C50, a 2.2 nF OVP-pin filter capacitor, is now fitted [proposed]**: in the hot-plug simulation it removes the overshoot that
-      makes the first trip likely.
-    - **Option 1** keeps D2 SM6T6V8AY and the divider ratio; the band stays open but needs a real over-voltage first. **Option 2**
-      changes D2 to SM6T7V5AY (LCSC C1975643, 25 in stock) and re-picks R16 (53.6 kΩ with ERA, 54.9 kΩ with ESR10). That closes the
-      band (floor 5.59–5.60 V), keeps the trip below 6.85 V, and raises the §5.4 transient figure from 11.1 V to 12.0 V, which every
-      ORed-node part takes. Recommendation: option 2 whichever way D8 goes (with ESR10 the DC hand-off figure rises to 6.62–6.73 V); option 1 is the fallback if SM6T7V5AY's thin stock is a concern. Numbers and table: USB-C §5.3 item 4,
-      lockout measure 3.
-  - **The connector capacitor C39: 6.8 µF (BOM) or 10 µF.** 6.8 µF stays inside USB's 10 µF CRPB limit at tolerance. 10 µF can
-    reach 11.1 µF, but rings 0.3–0.4 V less on hot-plug. TI recommends more than 0.1 µF when the supply is more than a few inches
-    away (§11, p. 38), so neither TI's advice nor the ringing argues for a small value (same item). The lockout and this capacitor
-    both need a bench hot-plug test (now in the mandatory bench tests below).
-  - **GCJ beyond the 21 × 100 nF.** The owner's GCJ grant covered 21 positions. The BOM now has 28 GCJ parts: 27 × 100 nF and
-    1 × 10 nF (dVdT, which replaced the third-series GCM part in fix round 1). Confirm the wider grant. The 10 nF GCJ had only 10 in
-    stock at LCSC on 2026-12-06.
-  - **USB-only current** is still not limited to 500/900 mA (power-path §6 item 5). The owner (2026-12-06): a 900 mA limit "would be
-    a good bonus, but I wouldn't call it a requirement". Evaluated [analysis, Final review fix, 2026-12-06]: no 1 % ILIM resistor
-    caps the draw at 0.9 A and still carries the module's peak draw (best E96 value 110 kΩ gives 0.711–0.880 A, 31 mA under the
-    0.742 A peak with the 500 mA hole); a 0.1 % part leaves 2 mA, no usable margin. Proposed: document "no USB current limit; fault protection at 1.88–2.29 A" and keep
-    R18 = 42.2 kΩ (USB-C §5.3 item 4, ILIM).
+  The picks are recorded in the power-path doc §3.2 and §3.6, the USB-C doc §5.3 item 4 and the passives doc §5 and §6. What the
+  owner decided in batch 2 [user, 2026-12-06]:
+  - ~~Every Task 7a and 7a-2 pick is [proposed].~~ **Closed:** the short list was approved ("all yes except 9"; item 9 became the five
+    protection-chip holes, "all five"), and D6, D7 (b), D8 (a), D9 (a) and resistors (a) decided the rest. The NRST/BOOT0 ESD row is
+    option (b), ESDA6V1LY on both (`2026-12-05-mcu-circuit-blocks.md` §6.6).
+  - **D2: SM6T7V5AY** (lockout option 2). It replaced the Task 3 pick SM6T6V8AY.
+  - **L2: XAL5030-222MEC approved (D6).** The Coilcraft derating curves could not be fetched, so its hot Isat stays an owner to-do
+    (to-do 1 below). It holds 5.6 A unless heat cuts Isat by more than 39 %. The smaller XGL4020-222MEC fallback holds only if the cut
+    is ≤ 9.7 % (power-path §3.6). Its 5.4 × 5.2 mm footprint is not the XGL4020's 4 × 4 mm. None of the five Würth datasheets checked
+    in fix round 1 gives a hot Isat either. Of those five, only WE-LHMI 7030HT 7443734648022 (14.7 A typical) meets every requirement,
+    and it is 7.3 × 6.6 mm and not on LCSC (power-path §3.6 lists what was not checked).
+  - **OVP re-enable lockout: option 2 with the ERA-6AEB divider (D8 (a)).** D2 SM6T7V5AY, R16 ERA-6AEB5362V 53.6 kΩ, R17
+    ERA-6AEB1022V 10.2 kΩ and C50 2.2 nF (approved as a non-LCSC exception). Trip 6.026–6.360 V and re-enable floor 5.591 V, so the
+    band is closed; the §5.4 hand-off becomes ≥ 6.5 V DC, 8.36 V and 12.0 V transient (USB-C §5.3 item 4, lockout measure 3).
+  - **C39: 6.8 µF (D9 (a)).** 0 in stock at LCSC (sourcing row 42). The lockout and C39's ringing need the bench hot-plug test
+    (mandatory bench tests below).
+  - ~~GCJ beyond the 21 × 100 nF.~~ **Closed (short list):** the grant covers all 28 GCJ parts. The 10 nF GCJ had only 10 in stock
+    at LCSC on 2026-12-06 (low stock, above).
+  - **USB-only current: no USB current limit; fault protection at 1.88–2.29 A [user condition].** The owner's answer to M12: "The
+    module limiting USB current to 900 mA would be a good bonus, but I wouldn't call it a requirement." No 1 % ILIM resistor caps the
+    draw at 0.9 A and still carries the 0.742 A peak (USB-C §5.3 item 4, ILIM), so R18 stays 42.2 kΩ. The optional low-current hole
+    is in the ratings above.
   - **Gate-enable window.** The soft start is sized to cover an estimated 22.5 ms worst case; bench item 3 confirms it
-    (power-path §3.2).
+    (power-path §3.2), and it stays a mandatory bench test (below).
   - **Sourcing.** See the per-row sourcing list above.
 - **Assembly step [Task 7b, 2026-12-06]: trim J1 shell legs flush with the bottom face.** The Molex 201267-0005 shell legs
   reach 2.30 mm below the seating plane, about 0.70 mm proud of the 1.60 mm board. Trimmed flush, they meet the flat-bottom
   constraint. See `2026-12-05-mcu-usb-c-parts.md` §0.
+- **Open owner to-dos, in one list [Task 7c, 2026-12-06]:**
+  1. Coilcraft's hot Isat for L2 XAL5030-222MEC, or a bench measurement (power-path §3.6).
+  2. Download the TDK per-part PDFs for every TDK code (`2026-12-05-mcu-passives.md` §8 item 1).
+  3. TDK's hot Isat for the SMPS inductor L1 TFM252012ALMA2R2MTAA, or a bench measurement (`2026-12-05-mcu-passives.md` §8 item 5).
+  4. Ask Molex which rating the 201267-0005 has, +85 or +105 °C (`2026-12-05-mcu-usb-c-parts.md` §0, §7 item 4).
+  5. Check LSEDRV = 11 against the ABS07AIG's 0.5 µW drive-level maximum before firmware uses drive level 11 when hot (§5;
+     `2026-12-05-mcu-crystal-research.md`, firmware notes).
+  6. Save Coilcraft's XAL5030 land-pattern drawing by hand. Coilcraft's site refuses automated downloads; the KiCad footprint is
+     KiCad's bundled one, which agrees with EasyEDA and a quoted Coilcraft figure.
 - **Mandatory bench tests.**
   - IEC 61000-4-2 ESD on a prototype, at the connector shell, VBUS, D+ and D− (`2026-12-05-mcu-usb-c-parts.md` §4).
   - 125 °C oven soak at 1.2 A out, 3V3 hole loaded (`2026-12-05-mcu-power-path-parts.md` §7 item 4). It decides whether the 225 mA figure
     relaxes. It also checks that the board next to the regulator stays ≤ 150 °C for TI's X8L output capacitor
-    (`2026-12-05-mcu-passives.md` §6).
+    (`2026-12-05-mcu-passives.md` §6) and for the 150 °C passives and 155 °C resistors in the regulator zone (passives doc §5).
   - **USB hot-plug and OVP re-enable** [Final review fix, 2026-12-06]: hot-plug a 5.25 V source and a 5.5 V source through a 1–2 m
     cable and watch OUT and FLT; after a forced OVP trip, check that the switch re-enables at each source voltage. Repeat with C50
     removed. This checks C50's value and the C39 ringing (`2026-12-05-mcu-usb-c-parts.md` §5.3 item 4).
+  - **Soft start and the gate-enable window** (`2026-12-05-mcu-power-path-parts.md` §3.2, bench item 3): it stays mandatory with the
+    approved 100 nF soft-start capacitor [user, 2026-12-06, short list].
+- **Recommended bench check [proposed, Task 7c, 2026-12-06].** It awaits the owner and is not one of the mandatory tests above.
+  - **PGOOD and FLT with VBUS absent:** TI does not specify PGOOD with the chip unpowered; check what the USB_POWER_GOOD and
+    USB_FAULT holes read through a pull-up with no VBUS (`2026-12-05-mcu-usb-c-parts.md` §5.3 item 4, "Pins").

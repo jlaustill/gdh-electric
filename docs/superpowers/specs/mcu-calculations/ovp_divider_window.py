@@ -8,10 +8,11 @@ Needs `pdftotext` (poppler-utils, not the Python standard library) to read the S
 Everything else is the standard library.
 
 Cited by `2026-12-05-mcu-usb-c-parts.md` section 5.3 item 4 (trip and re-enable table, margins, the ESR10 against
-ERA-6AEB table, the lockout measures and the owner decision on the lockout band).
+ERA-6AEB table, the lockout measures and the owner decision on the lockout band) and section 5.4 (hand-off figures).
 
 Inputs read from repository files:
-- the divider values: BOM.csv rows R16 (IN to OVP) and R17 (OVP to GND), modules/mcu-stm32h725/v0.0.1/BOM.csv;
+- the divider values and the OUT-side TVS: BOM.csv rows R16 (IN to OVP), R17 (OVP to GND) and D2,
+  modules/mcu-stm32h725/v0.0.1/BOM.csv;
 - the TVS rows SM6T6V8AY/CAY and SM6T7V5AY/CAY: ST DS6905 Table 2, p. 3,
   modules/mcu-stm32h725/v0.0.1/datasheets/SM6T6V8AY_C2970030.pdf.
 Inputs taken from datasheets by reading (cited, not parsed):
@@ -25,8 +26,10 @@ Method [analysis]: the reference, the OVP pin current and the two resistors are 
 threshold furthest, the resistors in opposite directions. Temperature corners are 25 C, -40 C (65 K from 25 C) and
 125 C (100 K). The TVS breakdown follows ST's note 1: VBR(Tj) = VBR(25 C) x (1 + alpha_T x (Tj - 25)).
 
-Written in the final-review fix wave (2026-12-06). It reproduces the Task 7a-2 figures (same method as the Task 7a-2
-scratch scripts) and adds the SM6T7V5AY option for the owner.
+Written in the final-review fix wave (2026-12-06), from the Task 7a-2 method. Task 7c (2026-12-06) applies the owner's
+decision [user, 2026-12-06]: lockout option 2 with the ERA-6AEB divider (R16 ERA-6AEB5362V 53.6 k, R17 ERA-6AEB1022V
+10.2 k) and D2 SM6T7V5AY. Section 1 gives the decided window, section 3 the margins against the BOM's D2, and
+section 4 how the pair was found (kept as the record of the owner's option 2).
 """
 import csv
 import pathlib
@@ -46,8 +49,8 @@ SAFE_FIVE_VOLT_MAXIMUM = 5.5             # Type-C vSafe5V and the USB 2.0 VBUS M
 DOWNSTREAM_HAND_OFF = 6.5                # USB-C doc section 5.4: downstream parts tolerate >= 6.5 V DC
 
 SERIES = {
-    "ROHM ESR10 EZPD (on the BOM)": dict(tolerance=0.005, temperature_coefficient=100e-6),
-    "Panasonic ERA-6AEB (recommended)": dict(tolerance=0.001, temperature_coefficient=25e-6),
+    "Panasonic ERA-6AEB (on the BOM)": dict(tolerance=0.001, temperature_coefficient=25e-6),
+    "ROHM ESR10 EZPD (comparison only)": dict(tolerance=0.005, temperature_coefficient=100e-6),
 }
 
 E96 = [1.00, 1.02, 1.05, 1.07, 1.10, 1.13, 1.15, 1.18, 1.21, 1.24, 1.27, 1.30, 1.33, 1.37, 1.40, 1.43, 1.47, 1.50,
@@ -69,15 +72,26 @@ def ohms(text):
     return float(match.group(1)) * {"": 1, "k": 1e3, "M": 1e6}[match.group(2)]
 
 
-def bom_divider():
+def bom_rows():
     with open(MODULE / "BOM.csv", encoding="utf-8") as handle:
-        rows = list(csv.DictReader(handle, delimiter="\t"))
+        return list(csv.DictReader(handle, delimiter="\t"))
+
+
+def bom_divider():
     values = {}
-    for row in rows:
+    for row in bom_rows():
         for designator in row["Designator"].split(","):
             if designator in ("R16", "R17"):
                 values[designator] = (ohms(row["Name"]), row["Manufacturer Part"])
     return values["R16"], values["R17"]
+
+
+def bom_out_side_tvs():
+    """D2's Manufacturer Part, as the Table 2 row name (SM6T7V5AY -> SM6T7V5AY)."""
+    for row in bom_rows():
+        if "D2" in row["Designator"].split(","):
+            return row["Manufacturer Part"]
+    raise SystemExit("BOM.csv has no D2 row")
 
 
 def tvs_rows():
@@ -199,15 +213,18 @@ def main():
         print(f"  at 125 C: maximum breakdown {hot_breakdown_maximum:.2f} V; clamp {hot_clamp:.2f} V at {row['current_long']:g} A "
               f"(10/1000 us), {hot_clamp_short:.2f} V at {row['current_short']:g} A (8/20 us)")
 
-    print("\n=== 3. Margins of the BOM divider values against SM6T6V8AY (D2 on the BOM)")
-    old_cold = tvs["SM6T6V8AY"]["cold"]
+    out_side_tvs = bom_out_side_tvs()
+    if out_side_tvs not in tvs:
+        raise SystemExit(f"D2 on the BOM ({out_side_tvs}) is not a Table 2 row read here: {sorted(tvs)}")
+    print(f"\n=== 3. Margins of the BOM divider values against {out_side_tvs} (D2 on the BOM)")
+    old_cold = tvs[out_side_tvs]["cold"]
     for name in SERIES:
         r = results[name]
         print(f"{name}: {1e3*(r['trip_minimum']-SAFE_FIVE_VOLT_MAXIMUM):.0f} mV above 5.5 V; "
               f"{1e3*(old_cold-r['trip_maximum_cold']):.0f} mV below the {old_cold:.3f} V cold TVS minimum; "
               f"{1e3*(DOWNSTREAM_HAND_OFF-r['trip_maximum_hot']):.0f} mV below the 6.5 V hand-off; re-enable floor {r['re_enable_floor']:.3f} V")
 
-    print("\n=== 4. Closing the lockout band (re-enable floor >= 5.5 V at every corner)")
+    print("\n=== 4. Closing the lockout band (re-enable floor >= 5.5 V at every corner): how the decided pair was found")
     print("Continuous ratio (bottom 10 k, top in 10 ohm steps; the Task 7a-2 ceiling method):")
     for name, series in SERIES.items():
         for drift in (0.0, 0.01):

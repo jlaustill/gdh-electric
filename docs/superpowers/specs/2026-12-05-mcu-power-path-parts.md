@@ -125,9 +125,9 @@ decision above wins.
    - Task 3's TPS25940A-Q1 cannot replace the VBUS-side one. It lets about 0.9–3 A flow backwards before its
      −55…−77 mV reverse trip (§2.6).
    - The VBUS stack is in series: **connector → SM6T22AY (D3) + 6.8 µF (C39) at the connector (owner decision B, USB-C doc
-     §5.3 item 3) → TPS25940A-Q1 (OVP) → SM6T6V8AY (D2) + 1 µF (C46) on OUT → LM74700-Q1 + MOSFET → ORed node.**
-     [Final review fix, 2026-12-06: the connector-side parts added. D2 is [proposed] and an open owner item, USB-C doc §5.3
-     item 4, "Coupled owner decision".]
+     §5.3 item 3) → TPS25940A-Q1 (OVP) → SM6T7V5AY (D2) + 1 µF (C46) on OUT → LM74700-Q1 + MOSFET → ORed node.**
+     [Final review fix, 2026-12-06: the connector-side parts added. D2 decided [user, 2026-12-06]: SM6T7V5AY, with lockout
+     option 2 and the ERA-6AEB divider, USB-C doc §5.3 item 4, "Coupled owner decision".]
 4. **MOSFET [user, 2026-12-06]: Diodes DMN3404LQ-7** (AEC-Q101, LCSC C461021, 2,735 in stock) for all four positions: two
    in the ORing and **two in parallel on the low side**. With one low-side FET and the original 10 k gate resistor,
    the stacked corner reaches ≈ 151 °C, over its 150 °C rating (§2.4).
@@ -157,7 +157,7 @@ decision above wins.
 | Reverse polarity | Module turned 180° (VIN and rail GND swapped) survives indefinitely, **including when the module has other ground connections** | footprint doc §6 [user]; Review Focus 3 |
 | Reverse current | none from VIN into VBUS (laptop) or from VBUS into the rail | Review Focus 2 |
 | Output driven | another supply holds the 3V3 hole at up to 3.6 V | Review Focus 4 |
-| Tolerance Task 3 requires of Task 2's input parts | must tolerate **≥ 6.5 V DC and ≥ 11.1 V transient** (125 °C figures) behind the OVP switch (option 2 of the USB-C doc's coupled owner decision, §5.3 item 4, would make the transient figure 12.0 V, and the DC figure 6.62–6.73 V with ESR10 divider resistors); with a TVS only, 15.2 V at 275 A 8/20 µs at 125 °C [analysis: 14.4 V × (1 + 5.7×10⁻⁴ × 100), SM6TY Table 2, p. 3] | USB-C doc §5.3–5.4 |
+| Tolerance Task 3 requires of Task 2's input parts | must tolerate **≥ 6.5 V DC, ≥ 8.36 V (D2's maximum breakdown) and ≥ 12.0 V transient** (125 °C figures) behind the OVP switch [user, 2026-12-06: lockout option 2 with the ERA-6AEB divider and D2 SM6T7V5AY, USB-C doc §5.3 item 4; with the first D2 pick, SM6T6V8AY, the figures were 7.55 V and 11.1 V]; with a TVS only, 15.2 V at 275 A 8/20 µs at 125 °C [analysis: 14.4 V × (1 + 5.7×10⁻⁴ × 100), SM6TY Table 2, p. 3] | USB-C doc §5.3–5.4 |
 | Temperature | Ta −40…+125 °C; AEC-Q100 Grade 1/0 on the orderable code; junction rule in §1.1 | global constraints |
 
 ### 1.1 Junction-temperature rule (applied to every part)
@@ -222,8 +222,9 @@ Series stacks:
 - **VIN pins → SM6T6V8CAY (across VIN and rail GND) → LM74700-Q1 + MOSFET → ORed node.** The rail-GND pins reach
   module ground through the low-side MOSFET (§2.5, option b).
 - **USB-C VBUS → SM6T22AY (D3) + 6.8 µF (C39) at the connector (owner decision B) → TPS25940A-Q1 (Task 3 OVP) →
-  SM6T6V8AY (D2, Task 3; [proposed], an open owner item: USB-C doc §5.3 item 4, "Coupled owner decision") + 1 µF (C46) →
-  LM74700-Q1 + MOSFET → ORed node.** [Final review fix, 2026-12-06: connector-side parts and the D2 status added.]
+  SM6T7V5AY (D2, decided [user, 2026-12-06]: USB-C doc §5.3 item 4, "Coupled owner decision") + 1 µF (C46) →
+  LM74700-Q1 + MOSFET → ORed node.** [Final review fix, 2026-12-06: connector-side parts and the D2 status added; D2 updated in
+  Task 7c.]
 - **ORed node → TPS62903-Q1 → 3.3 V rail.**
 
 ### 2.3 Verification of the top pick (LM74700-Q1 + DMN3404LQ-7)
@@ -238,7 +239,7 @@ Load current in each ORing MOSFET: 0.97 A at 1.2 A out (1.2 A × 3.3 V / 93 % / 
 | Reverse polarity, any second ground path (Focus 3, part 2) | **FAIL as drawn**; options in §2.5 | §2.5 |
 | No reverse current either way (Focus 2) | **Pass.** Details below this table | as cited |
 | Output driven to 3.6 V (Focus 4) | A driven 3V3 that back-feeds the node through the regulator (§3.4) is blocked here: the node is above both ANODEs, so both controllers are in reverse-blocking mode | [analysis] |
-| VBUS node limits | **Pass** with margin: 65 V controller, 30 V MOSFET (DMN3404LQ, p. 1) or 40 V (SQ2318CES), against 11.1 V (OVP case) or 15.2 V (TVS-only). The ORing alone also survives a sustained 24 V; the regulator does not (§3.5) | p. 5 |
+| VBUS node limits | **Pass** with margin: 65 V controller, 30 V MOSFET (DMN3404LQ, p. 1) or 40 V (SQ2318CES), against 12.0 V (OVP case, D2 SM6T7V5AY; 11.1 V with the first D2 pick) or 15.2 V (TVS-only). The ORing alone also survives a sustained 24 V; the regulator does not (§3.5) | p. 5 |
 | Start-up and low input | Details below this table | LM74700-Q1 p. 6, 13 |
 
 **Focus 3 details (module the only ground).**
@@ -471,7 +472,8 @@ Near-misses and rejects:
   - A higher ratio would conflict with a loaded VBUS of about 4.4 V. Task 3's TPS25940 dVdT soft start can shorten
     the window.
   - EN leakage ≤ 310 nA (p. 6) is negligible at these resistor values.
-- **SS/TR capacitor [proposed, Task 7a-2]: 100 nF, Murata GCJ188R91H104KA01D** (C40). This is the BOM's 100 nF X8R part:
+- **SS/TR capacitor [Task 7a-2; approved [user, 2026-12-06, short list]]: 100 nF, Murata GCJ188R91H104KA01D** (C40). The
+  soft-start timing stays a mandatory bench item (bench item 3). This is the BOM's 100 nF X8R part:
   50 V, AEC-Q200, LCSC C437421. Fallback: TDK CGA3E3X8R1H104K080AB, 100 nF X8R 50 V (TDK catalog p. 15). TI asks for an
   AEC-Q200 X8R part rated 16 V (Table 9-1, p. 23).
   - **Soft-start time:** Tss = Css × VREF / ISS (Eq. 18, p. 27), with VREF = VFB / 0.75 = 0.8 V and ISS = 2.25 / 2.5 / 2.75 µA
@@ -555,7 +557,7 @@ The TPS6290x-Q1 passes Focus 4 with no output-OVP low-side turn-on: a grep of th
 |---|---|---|
 | AEC-Q100 on the exact code | **Pass.** TPS62903QRYTRQ1 is Active with op temp "−40 to 165" (p. 47); Grade 1, −40…+125 °C TA | p. 1 |
 | Ta −40…+125 at the required current | **Pass** (§1.1): Tj ≤ 153 °C (JEDEC) / 146 °C (EVM) at 1.2 A, plus the board rise of §3.7, against 165 °C | §3.3 |
-| Input against the VBUS/VIN TVS | **Pass:** 18 V operating, 19.5 V abs. max (p. 5), against 6.5 V DC and 11.1 V transient (OVP case) or 15.2 V (TVS-only). **Fails a sustained 20–24 V** without Task 3's OVP switch (§3.5) | p. 5 |
+| Input against the VBUS/VIN TVS | **Pass:** 18 V operating, 19.5 V abs. max (p. 5), against 6.5 V DC and 12.0 V transient (OVP case, D2 SM6T7V5AY; 11.1 V with the first D2 pick) or 15.2 V (TVS-only). **Fails a sustained 20–24 V** without Task 3's OVP switch (§3.5) | p. 5 |
 | −5.5 V on VIN (Focus 3) | **Pass by construction:** the ORed node never goes below 0 V | §2.3, §2.5 |
 | Output driven to 3.6 V, input present (Focus 4) | **Pass by inference [analysis, bench item 2].** Details below this table | p. 5, 6, 16, 21 |
 | Output driven to 3.6 V, no input (Focus 4) | **[analysis, bench]**. Details below this table | p. 5, 6, 14, 18 |
@@ -607,16 +609,15 @@ The TPS6290x-Q1 passes Focus 4 with no output-OVP low-side turn-on: a grep of th
 |---|---|---|
 | Inductor | Details below this table | TPS62903-Q1 p. 5, 6, 19, 25–26 |
 | Output capacitor | Details below this table | p. 5, 26, 39 |
-| Input capacitor | **≥ 3 µF effective**, 10 µF nominal (p. 5, 26), at up to 6.5 V DC and 125 °C. **Rated ≥ 25 V.** X7R, X7S or X8R; AEC-Q200. TI lists TDK CGA6P1X8R1E106K250AE (Table 9-5, p. 26). **Pick [proposed, Task 7a-2]: TDK CGA6P1X8R1E106K250AC (C38)**, 10 µF ±10 %, 25 V, X8R, 1210, AEC-Q200, −55…+150 °C (TDK catalog p. 3, p. 15). Effective at 6.5 V and 125 °C: **8.2 µF**, against a 3 µF minimum; 7.1 µF at 150 °C [analysis, from TDK's served curves: bias factor 0.970 at 6.5 V; 125 °C factor 0.938 taken from the 12.5 V curve, conservative]. LCSC C3845949, **0 in stock on 2026-12-06**. Fallback: TI's code CGA6P1X8R1E106K250AE (DigiKey lists it; not in either TDK catalog on hand, so its curve was not checked) | p. 5, 26 |
+| Input capacitor | **≥ 3 µF effective**, 10 µF nominal (p. 5, 26), at up to 6.5 V DC and 125 °C. **Rated ≥ 25 V.** X7R, X7S or X8R; AEC-Q200. TI lists TDK CGA6P1X8R1E106K250AE (Table 9-5, p. 26). **Pick [Task 7a-2], approved [user, 2026-12-06, short list]: TDK CGA6P1X8R1E106K250AC (C38)**, 10 µF ±10 %, 25 V, X8R, 1210, AEC-Q200, −55…+150 °C (TDK catalog p. 3, p. 15). Effective at 6.5 V and 125 °C: **8.2 µF**, against a 3 µF minimum; 7.1 µF at 150 °C [analysis, from TDK's served curves: bias factor 0.970 at 6.5 V; 125 °C factor 0.938 taken from the 12.5 V curve, conservative]. LCSC C3845949, **0 in stock on 2026-12-06**. Fallback: TI's code CGA6P1X8R1E106K250AE (DigiKey lists it; not in either TDK catalog on hand, so its curve was not checked) | p. 5, 26 |
 | MODE/S-CONF resistor | 16.9 kΩ, E96 1 %, TC ≤ ±200 ppm/°C (Table 8-1 note 1, p. 14); AEC-Q200 | p. 14 |
 | Feedback divider | 113 kΩ / 24.9 kΩ, 1 %, AEC-Q200 | p. 24 |
 | EN divider | 300 kΩ / 100 kΩ, 1 %, AEC-Q200 [user, 2026-12-06] | §3.2 |
 | Low-side MOSFETs (option b) | **Two DMN3404LQ-7 in parallel**, gates tied. Gate network: **1 kΩ** series from VIN, 100 kΩ gate–source, AEC-Q200 [user, 2026-12-06]. Minimum pad is enough (§2.4) | §2.4, §2.5 |
-| SS/TR capacitor | **100 nF GCJ188R91H104KA01D (C40) [proposed, Task 7a-2]**, Tss 24.6 / 32 / 39.9 ms; reasons in §3.2 | §3.2 |
+| SS/TR capacitor | **100 nF GCJ188R91H104KA01D (C40) [Task 7a-2; approved [user, 2026-12-06, short list]]**, Tss 24.6 / 32 / 39.9 ms; reasons in §3.2 | §3.2 |
 | LM74700-Q1 ×2 | **VCAP ≥ 0.1 µF**, **CATHODE ≥ 0.1 µF**, **ANODE ≥ 22 nF** (p. 5). VCAP rated ≥ 25 V (13.9 V above ANODE, p. 7). The VIN-side ANODE capacitor sees −5.5 V when reversed, which a ceramic capacitor tolerates | LM74700-Q1 p. 5, 7 |
-| ↳ picks [proposed, Task 7a-2] | Effective values are at 125 °C and working bias, tolerance included (passives rulings R10, R13). **VCAP: 2 × GCJ188R91H104KA01D in parallel per controller** (U3: C41, C42; U4: C43, C44), 50 V. One gives only about 65 nF at 13.9 V, so two are needed: 129–136 nF effective [analysis: Murata bias factor about 0.80 at 13.9 V, −5.6 % at 125 °C, and a further 0.952 for the bias–temperature interaction taken from TDK's 100 nF X8R curve]. **ANODE, U3 (VIN side): GCJ188R91H104KA01D (C45)**, about 80 nF at 7.6 V. **ANODE, U4 (VBUS side): TDK CGA4J3X8R1C105K125AB 1 µF (C46).** This node is also the TPS25940A-Q1 OUT, which needs ≥ 0.1 µF (TPS25940-Q1 p. 5). **CATHODE, one per controller: CGA4J3X8R1C105K125AB 1 µF (C47 at U3, C48 at U4)**, 0.83 µF effective at 6.5 V. The ORed node and the U4 ANODE stay at or below about 7.55 V DC and 11.1 V transient. Those are the SM6T6V8 breakdown maximum (7.14 V, §4) and the 57 A clamp, both taken at 125 °C; USB-C doc §5.3 item 2 gives the same two figures. That is inside the 16 V rating; the input capacitor is 25 V only because TI asks for it. (Option 2 of the USB-C doc's coupled
-owner decision, §5.3 item 4, would make the two figures 8.36 V and 12.0 V, still inside 16 V.) **If the owner raises the VIN TVS stand-off (§4: SM6T12CAY clamps 16.7 V), these 1 µF parts must move to 25 V.** All three are BOM series (LCSC C437421 and C2168274; C2168274 shows 0 stock on 2026-12-06). Gate-enable delay with 2 × 100 nF: §3.2. **Fallbacks:** TDK CGA3E3X8R1H104K080AB (2 × 100 nF gives 167 nF) for VCAP and the U3 ANODE; CGA5L3X8R1E225K160AB 2.2 µF 25 V (1.87 µF effective; Newark only) for the CATHODE and U4 ANODE | LM74700-Q1 p. 5, 7, 13 |
-| PG pin | Open-drain; leave open or pull up if the pin map uses it. **Left open [proposed, Task 7a-2]**; the pin map assigns no MCU pin, and TI allows open or GND (p. 18) | p. 18 |
+| ↳ picks [Task 7a-2; approved [user, 2026-12-06, short list]] | Effective values are at 125 °C and working bias, tolerance included (passives rulings R10, R13). **VCAP: 2 × GCJ188R91H104KA01D in parallel per controller** (U3: C41, C42; U4: C43, C44), 50 V. One gives only about 65 nF at 13.9 V, so two are needed: 129–136 nF effective [analysis: Murata bias factor about 0.80 at 13.9 V, −5.6 % at 125 °C, and a further 0.952 for the bias–temperature interaction taken from TDK's 100 nF X8R curve]. **ANODE, U3 (VIN side): GCJ188R91H104KA01D (C45)**, about 80 nF at 7.6 V. **ANODE, U4 (VBUS side): TDK CGA4J3X8R1C105K125AB 1 µF (C46).** This node is also the TPS25940A-Q1 OUT, which needs ≥ 0.1 µF (TPS25940-Q1 p. 5). **CATHODE, one per controller: CGA4J3X8R1C105K125AB 1 µF (C47 at U3, C48 at U4)**, 0.83 µF effective at 6.5 V. The ORed node and the U4 ANODE stay at or below about 8.36 V DC and 12.0 V transient. Those are D2 SM6T7V5AY's breakdown maximum and its 53 A clamp, both taken at 125 °C [user, 2026-12-06: lockout option 2, USB-C doc §5.3 item 4 and §5.4]; with the first D2 pick, SM6T6V8AY, they were 7.55 V and 11.1 V (SM6T6V8 breakdown maximum 7.14 V at 25 °C, §4). That is inside the 16 V rating; the input capacitor is 25 V only because TI asks for it. **If the owner raises the VIN TVS stand-off (§4: SM6T12CAY clamps 16.7 V), these 1 µF parts must move to 25 V.** All three are BOM series (LCSC C437421 and C2168274; C2168274 shows 0 stock on 2026-12-06). Gate-enable delay with 2 × 100 nF: §3.2. **Fallbacks:** TDK CGA3E3X8R1H104K080AB (2 × 100 nF gives 167 nF) for VCAP and the U3 ANODE; CGA5L3X8R1E225K160AB 2.2 µF 25 V (1.87 µF effective; Newark only) for the CATHODE and U4 ANODE | LM74700-Q1 p. 5, 7, 13 |
+| PG pin | Open-drain, pin 1. **Broken out to the 3V3_POWER_GOOD hole, L inner 19 [user, 2026-12-06, item 9; footprint doc §8]**, with no pull-up on the module: the reader fits one (the MCU's internal pull-up works; an external one of at least 4.7 kΩ to 3.3 V sinks at most 0.73 mA at the 3.42 V top of the rail window, within the 1 mA recommended maximum, p. 5 [analysis]). TI allows a pull-up to any voltage up to the recommended VIN (§8.3.6, p. 18); the pin's absolute maximum is 19.5 V (p. 5). PG is high above 93–99 % of the set point (rising) and low below 88–96 % (falling), with VPG,OL ≤ 0.4 V at 1 mA and 25–550 nA leakage at 5 V (p. 6). It is undefined below VIN 1.8 V and low from 1.8 V to UVLO (Table 8-3, p. 18). Task 7a-2 had left it open | p. 5, 6, 18 |
 
 **Inductor requirements.**
 - **2.2 µH** ±20 %.
@@ -627,7 +628,8 @@ owner decision, §5.3 item 4, would make the two figures 8.36 V and 12.0 V, stil
 - **DCR ≤ 40 mΩ at 125 °C.**
 - Shielded, AEC-Q200.
 - TI lists Coilcraft XGL4020-222ME, 6.2 A (Table 9-4, p. 26). The AEC-Q200 code XGL4020-222MEC is the fallback below.
-- **Pick [proposed, Task 7a-2]: Coilcraft XAL5030-222MEC (L2)**, LCSC C920280, 1,258 in stock on 2026-12-06, $8.49 at 1.
+- **Pick [Task 7a-2], approved [user, 2026-12-06, D6]: Coilcraft XAL5030-222MEC (L2)**. Owner to-do: Coilcraft's hot Isat
+  figure or a bench measurement (footprint doc §9). LCSC C920280, 1,258 in stock on 2026-12-06, $8.49 at 1.
   Source: Coilcraft Document 908-1, `XAL5030-222MEC_C920280.pdf`, p. 1:
   - "AEC-Q200 qualified"; ambient −40…+125 °C with the 40 °C-rise Irms current; "Maximum part temperature +165 °C (ambient +
     temp rise)". Shielded composite core.
@@ -739,7 +741,7 @@ The "highest Ta" column uses the pessimistic coupling (h = 10 W/m²K, one face).
 | Rank | Part | Placement | Key numbers (DS6905 Rev 10) | Verdict |
 |---|---|---|---|---|
 | **1** | **ST SM6T6V8CAY** (bidirectional), LCSC **C1854502** | **Across the VIN pins and the rail-GND pins**, ahead of the LM74700-Q1 and the low-side MOSFET, where the two rail groups join | AEC-Q101 (p. 1); VRM 5.8 V; VBR 6.45–7.14 V; VCL 10.5 V at 57 A (10/1000 µs) and 14.4 V at 275 A (8/20 µs); IRM 20 µA at 25 °C, 50 µA at 85 °C (Table 2, p. 3); Tj −55…+150 °C (p. 2) | **[proposed].** Bidirectional, so a reversed module only leaks through it. **0 at LCSC** as seen; a snippet reported 2,290 at JLCPCB [snippet] |
-| 2 | ST SM6T6V8AY (unidirectional), LCSC C2970030, 2,225 | On the ORed node, after both ideal diodes | same row | In-stock fallback. With Task 3's OUT-side 6V8A this makes a third, redundant TVS. VIN surges then reach the ORing parts unclamped (65 V controller, 30 V MOSFET) |
+| 2 | ST SM6T6V8AY (unidirectional), LCSC C2970030, 2,225 | On the ORed node, after both ideal diodes | same row | In-stock fallback. With Task 3's OUT-side TVS (D2, now SM6T7V5AY) this makes a third, redundant TVS. VIN surges then reach the ORing parts unclamped (65 V controller, 30 V MOSFET) |
 | ✗ | Any unidirectional TVS across the VIN port | — | — | **Rejected:** it conducts forward indefinitely in reversal |
 
 **Stand-off: an owner question, framed by the real threats.**
@@ -761,9 +763,9 @@ when the module is turned 180°. With USB-only power and the + row undriven, the
 not a return path, so peripherals must be grounded at the GND holes (owner decision D2, §0: "USB-only: use the GND holes").
 
 USB-C VBUS passes Task 3's connector-side SM6T22AY and 6.8 µF capacitor (owner decision B), the TPS25940A-Q1, and the OUT-side
-SM6T6V8AY with its 1 µF, then its own LM74700-Q1 + DMN3404LQ-7 into the same node. The OUT-side TVS is still **[proposed]** and an
-open owner item, coupled with the OVP re-enable lockout and the divider series (USB-C doc §5.3 item 4, "Coupled owner decision");
-the owner approved only the VIN SM6T6V8CAY. [Final review fix, 2026-12-06: connector-side parts and the D2 status added.]
+SM6T7V5AY with its 1 µF, then its own LM74700-Q1 + DMN3404LQ-7 into the same node. The OUT-side TVS is **decided [user,
+2026-12-06]: SM6T7V5AY**, with lockout option 2 and the ERA-6AEB divider (USB-C doc §5.3 item 4, "Coupled owner decision").
+[Final review fix, 2026-12-06: connector-side parts and the D2 status added; D2 updated in Task 7c.]
 The higher input feeds the node through a MOSFET dropping tens of millivolts. The other input is blocked within
 0.75 µs, with only µA of leakage back into it.
 
@@ -791,11 +793,18 @@ parts sit at the USB-C end, away from the MCU.
    - Options: document it; let firmware read CC with the ADC and limit load; or use the TPS25940's current limit.
    - **[Task 7a-2] The TPS25940A-Q1 limit is set at 1.88–2.29 A** (R(ILIM) 42.2 kΩ ±1 %, ±100 ppm/°C; TI tabulates 1.92–2.25 A for
      the exact value, p. 7; USB-C doc §5.3 item 4). That is fault protection
-     above the 0.97 A budget, not a 500/900 mA USB limit. This item stays open for the owner.
+     above the 0.97 A budget, not a 500/900 mA USB limit.
    - **[Final review fix, 2026-12-06]** The owner: a 900 mA limit "would be a good bonus, but I wouldn't call it a requirement".
      The evaluation (USB-C doc §5.3 item 4, ILIM; `mcu-calculations/usb_current_limit_check.py`) finds that no 1 % ILIM
      resistor caps the draw at 0.9 A and still carries the module's 0.742 A peak draw at the 3.3 V / 93 % / 4.4 V basis used
-     here (a 0.1 % part leaves 2 mA, no usable margin). Proposed: document "no USB current limit; fault protection at 1.88–2.29 A".
+     here (a 0.1 % part leaves 2 mA, no usable margin).
+   - **Decided [user condition, 2026-12-06]: no USB current limit; fault protection at 1.88–2.29 A.** R18 stays 42.2 kΩ (now
+     Vishay CRCW080542K2FKEA).
+   - **Optional low-current mode [user, 2026-12-06, item 9]:** the USB_LOW_CURRENT_MODE hole (L inner 28) drives the TPS25940A-Q1
+     DEVSLP pin. High selects DevSleep, a 0.55–0.8 A limit (TPS25940-Q1 p. 7); open or low is normal mode (10 kΩ pull-down R19).
+     **Caveat: brown-out.** At the 0.55 A minimum about 260 mA remain for the 3V3 hole at the MCU's 0.42 A peak, half the decided
+     500 mA; a heavier load stalls the switch at its limit and the module cycles through restarts until firmware leaves the mode or a
+     reset releases the pin [analysis; USB-C doc §5.3 item 4, ILIM].
 6. **Stock is as seen on 2026-12-05 only.** LCSC search is blocked from this machine. LCSC codes came from web
    searches and were checked on LCSC's product API.
 
@@ -838,6 +847,7 @@ parts sit at the USB-C end, away from the MCU.
 | TPS62902-Q1 | TI SLVSG70, Apr 2023 | `datasheets/TPS62902QRYTRQ1_C22445520.pdf` |
 | DMN3404L / DMN3404LQ | Diodes DS31787 Rev 9-2, Jul 2021 | `datasheets/DMN3404LQ-7_C461021.pdf` |
 | SM6T6V8CAY / SM6T6V8AY | ST DS6905 Rev 10, May 2019 | `datasheets/SM6T6V8CAY_C1854502.pdf` |
+| SM6T7V5AY (D2) | ST DS6905 Rev 11, Table 2 p. 3 (same family sheet) | `datasheets/SM6T6V8AY_C2970030.pdf` |
 | SQ2318CES (alternate) | Vishay S22-1013 Rev A, 12-Dec-2022 | `datasheets/SQ2318CES-T1_GE3_DigiKey.pdf` |
 | TPS25940A-Q1 (Task 3) | TI SLVSDJ0E, Table 7.5 p. 7 | `datasheets/TPS25940AQRVCTQ1_C2155733.pdf` |
 | Others (not kept in the repo; found again by part and document number) | TPS2116 SLVSFG1A; TLV62569 SLVSDG1C; LM66100-Q1 SLVSGD6A; LM74202-Q1 SLVSFD0; LM74703-Q1; LM74701-Q1; LM74700D-Q1; LM76202-Q1; TPS62130A-Q1; TPS6216x-Q1; TPS629210-Q1; LMR33620-Q1 SNVSB27C; LMR33630-Q1; ST A6986 DocID026211 Rev 8; A6983 DS14234 Rev 3; Diodes AP63200Q/01Q/03Q/05Q DS43698 Rev 1-2; Diodes AP64350Q DS42745 Rev 1-2; TPS54340-Q1; LMR36015-Q1; LM61460-Q1; TPS2121; TPS2117; LM66200 | not kept |
@@ -852,6 +862,7 @@ parts sit at the USB-C end, away from the MCU.
 | DMN3404LQ-7 | C461021, **2,735** | not checked |
 | SM6T6V8CAY | C1854502, **0** | not checked |
 | SM6T6V8AY | C2970030, **2,225** | not checked |
+| SM6T7V5AY (D2, decided 2026-12-06) | C1975643, **25** (seen 2026-12-06) | 1,185 (2026-12-06) |
 | SQ2318AES | C145326, **0** (discontinued) | not checked |
 | SQ2318CES-T1_GE3 | not found | **232** |
 

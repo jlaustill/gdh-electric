@@ -5,14 +5,18 @@ Run: python3 -I usb_current_limit_check.py   (standard library only)
 
 Cited by `2026-12-05-mcu-usb-c-parts.md` section 5.3 item 4 (ILIM, the USB current-limit evaluation). Written in the
 final-review fix wave (2026-12-06) after the owner's answer to final-review M12: "The module limiting USB current to 900 mA
-would be a good bonus, but I wouldn't call it a requirement."
+would be a good bonus, but I wouldn't call it a requirement." Owner decision [user condition, 2026-12-06]: no USB
+current limit; fault protection at 1.88-2.29 A, R18 stays 42.2 kilohms (Task 7c records it).
 
 Limit, TPS25940-Q1 datasheet SLVSDJ0E (modules/mcu-stm32h725/v0.0.1/datasheets/TPS25940AQRVCTQ1_C2155733.pdf):
 - Eq. 4, p. 20: I(LIM) = 89 / R(ILIM), with R(ILIM) in kilohms. Recommended R(ILIM) 16.9-150 kilohms (p. 5).
-- Table 7.5, p. 7 (-40...+125 C): 88.7 kilohms gives 0.90 / 0.99 / 1.07 A; 42.2 kilohms gives 1.92 / 2.08 / 2.25 A. The
-  150 kilohm row (0.53-0.63 A) is marked "Only for TPS25940-Q1/TPS25940L-Q1", so for the A version TI tabulates nothing
-  below 0.99 A typical. Larger resistors are scaled from the 88.7 kilohm row (I proportional to 1/R) [analysis; an
-  extrapolation outside what TI tabulates for the A version].
+- Table 7.5, p. 7 (-40...+125 C): 88.7 kilohms gives 0.90 / 0.99 / 1.07 A; 42.2 kilohms gives 1.92 / 2.08 / 2.25 A.
+  Larger resistors are scaled from the 88.7 kilohm row (I proportional to 1/R) [analysis].
+- Correction (Task 7c, 2026-12-06): the orderable TPS25940AQRVCTQ1 is the TPS25940-Q1 variant (device comparison table,
+  p. 3: auto-retry, 0.5 A minimum limit; orderable addendum p. 43, marking 2594AQ). So the 150 kilohm row (0.53-0.63 A),
+  marked "Only for TPS25940-Q1/TPS25940L-Q1", does apply. An earlier version of this docstring said it did not. The
+  scaling above lands on that row (88.7/150 x 0.90-1.07 A = 0.53-0.63 A) and its spread, 0.63 / 0.53 = 1.19, equals
+  the 88.7 kilohm row's, so every figure below and the conclusion are unchanged.
 - Resistor error, applied the way the usb-c doc gets 1.88-2.29 A for R18 today: tolerance + TCR x 100 K, as a factor
   (1 +- error) on the current.
 
@@ -33,8 +37,8 @@ TABLE_42K2 = (1.92, 2.08, 2.25)
 TARGET_MAXIMUM = 0.9
 TEMPERATURE_SPAN = 100  # K from 25 C to 125 C
 SERIES = {
-    "ROHM ESR10 EZPF (1 %, 100 ppm, on the BOM)": 0.01 + 100e-6 * TEMPERATURE_SPAN,
-    "Vishay CRCW0805 e3 (1 %, 100 ppm, the I3 alternative)": 0.01 + 100e-6 * TEMPERATURE_SPAN,
+    "Vishay CRCW0805 e3 (1 %, 100 ppm, on the BOM)": 0.01 + 100e-6 * TEMPERATURE_SPAN,
+    "ROHM ESR10 EZPF (1 %, 100 ppm, the first pick)": 0.01 + 100e-6 * TEMPERATURE_SPAN,
     "ROHM ESR10 EZPD (0.5 %, 100 ppm)": 0.005 + 100e-6 * TEMPERATURE_SPAN,
     "Panasonic ERA-6AEB (0.1 %, 25 ppm)": 0.001 + 25e-6 * TEMPERATURE_SPAN,
 }
@@ -54,7 +58,7 @@ def vbus_current(output_current, output_voltage=3.3, input_voltage=4.4):
 
 
 def main():
-    error = SERIES["ROHM ESR10 EZPF (1 %, 100 ppm, on the BOM)"]
+    error = SERIES["Vishay CRCW0805 e3 (1 %, 100 ppm, on the BOM)"]
     print(f"Today, R18 = 42.2 k: {TABLE_42K2[0]*(1-error):.2f}-{TABLE_42K2[2]*(1+error):.2f} A (table row x (1 -+ {error:.0%}))")
 
     print("\n=== 1. VBUS draw (3.3 V x I / 93 % / VIN)")

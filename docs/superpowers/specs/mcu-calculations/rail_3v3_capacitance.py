@@ -4,7 +4,7 @@
 Run: python3 -I rail_3v3_capacitance.py   (standard library only)
 
 Cited by `2026-12-05-mcu-passives.md` section 2.1, `2026-12-05-mcu-power-path-parts.md` section 3.2 (reason 3, inrush)
-and `2026-12-05-mcu-footprint-design.md` section 7 (bulk capacitance). The one figure those docs quote is the total line.
+and `2026-12-05-mcu-footprint-design.md` section 8 (bulk capacitance). The one figure those docs quote is the total line.
 
 Where each capacitor sits comes from the circuit-blocks doc section 4 (rows B1-B16) and the pick tables of the passives
 doc (section 2 and section 6) and power-path doc (section 3.6). The script checks that the roles listed for each BOM code
