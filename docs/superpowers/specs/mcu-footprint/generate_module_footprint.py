@@ -38,6 +38,7 @@ means every check passed and both files were written.
 """
 
 import argparse
+import math
 import ast
 import importlib.util
 import operator
@@ -453,7 +454,9 @@ def footprint_tree(pads, variables, markings):
 
 PIN_LENGTH = 10.16           # long enough to show a pad number such as L-outer-23
 RAIL_PIN_LENGTH = 20.32      # long enough for half-pitch-rail-GND-3
-BOX_HALF_WIDTH = 6.35       # a row unit: pin names on one side only
+BOX_HALF_WIDTH = 6.35       # a row unit's smallest half width: pin names on one side only
+NAME_CHARACTER_WIDTH = 1.27  # upper bound per character of the 1.27 mm stroke font (capitals measured 1.20 mm)
+PIN_NAME_OFFSET = 1.016
 RAIL_BOX_HALF_WIDTH = 10.16  # the rail unit: VIN names on the left, RAIL_GND names on the right
 GRID = 1.27
 
@@ -479,6 +482,14 @@ def symbol_pin(pad, x, y, angle, length):
 
 def box_top(rows):
     return round((rows + 1) * 2.54 / 2 / GRID) * GRID
+
+
+def row_box_half_width(pads):
+    """Half the row units' body width: room for the longest pin name, its offset from the pin and one grid step of
+    margin, rounded up to the grid, and never less than BOX_HALF_WIDTH. Names wider than the body would run into the
+    next unit on the schematic."""
+    needed = (max(len(pad["name"]) for pad in pads) * NAME_CHARACTER_WIDTH + PIN_NAME_OFFSET + GRID) / 2
+    return max(BOX_HALF_WIDTH, round(math.ceil(needed / GRID - 1e-9) * GRID, 2))
 
 
 def symbol_unit(unit_number, unit_name, left_pads, right_pads, half_width=BOX_HALF_WIDTH, pin_length=PIN_LENGTH):
@@ -507,11 +518,12 @@ def symbol_tree(pads):
                    "inner, right outer row (position 1 at the top, the in line end), rail. Pin number = footprint pad "
                    "number")
     top = box_top(28)
+    half_width = row_box_half_width(row_pads)
     symbol = ["symbol", Quoted(MODULE_NAME),
               ["pin_names", ["offset", 1.016]],
               ["exclude_from_sim", "no"], ["in_bom", "yes"], ["on_board", "yes"],
-              symbol_property("Reference", "A", -BOX_HALF_WIDTH, top + GRID, hidden=False, justify="left"),
-              symbol_property("Value", MODULE_NAME, -BOX_HALF_WIDTH, top + 2 * GRID + GRID, hidden=False,
+              symbol_property("Reference", "A", -half_width, top + GRID, hidden=False, justify="left"),
+              symbol_property("Value", MODULE_NAME, -half_width, top + 2 * GRID + GRID, hidden=False,
                               justify="left"),
               symbol_property("Footprint", f"{LIBRARY_NAME}:{MODULE_NAME}", 0, 0),
               symbol_property("Datasheet", datasheet, 0, 0),
@@ -522,9 +534,9 @@ def symbol_tree(pads):
     for unit_number, key in enumerate(ROW_ORDER, start=1):
         row_pads = sorted((pad for pad in pads if pad["unit"] == unit_number), key=lambda pad: pad["y"])
         if key[0] == "L":
-            symbol.append(symbol_unit(unit_number, ROW_UNIT_NAMES[key], row_pads, []))
+            symbol.append(symbol_unit(unit_number, ROW_UNIT_NAMES[key], row_pads, [], half_width))
         else:
-            symbol.append(symbol_unit(unit_number, ROW_UNIT_NAMES[key], [], row_pads))
+            symbol.append(symbol_unit(unit_number, ROW_UNIT_NAMES[key], [], row_pads, half_width))
     rail_unit = len(ROW_ORDER) + 1
     left, right = [], []
     for group, _ in RAIL_GROUPS:

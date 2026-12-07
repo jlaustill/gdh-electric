@@ -278,6 +278,31 @@ def vdd_pins_from_blocks_document():
     return sorted(int(number) for number in match.group(1).split(","))
 
 
+
+# ---------------------------------------------------------------- check waivers (kicad/check-waivers.csv)
+
+WAIVERS_PATH = KICAD_DIRECTORY / "check-waivers.csv"
+WAIVER_COLUMNS = ["Check", "Rule", "Item", "Justification", "Approved by"]
+WAIVER_CHECKS = ("erc", "drc")
+
+
+def read_waivers(check):
+    """The waiver rows for one check ("erc" or "drc"); none when the file does not exist yet."""
+    if check not in WAIVER_CHECKS:
+        raise ValueError(f"check must be one of {WAIVER_CHECKS}, not {check!r}")
+    if not WAIVERS_PATH.exists():
+        return []
+    with open(WAIVERS_PATH, encoding="utf-8", newline="") as handle:
+        reader = csv.DictReader(handle)
+        if reader.fieldnames != WAIVER_COLUMNS:
+            raise ValueError(f"{WAIVERS_PATH.name} header is {reader.fieldnames}, expected {WAIVER_COLUMNS}")
+        rows = list(reader)
+    empty = [row for row in rows if not all(row[column].strip() for column in WAIVER_COLUMNS)]
+    if empty:
+        raise ValueError(f"{WAIVERS_PATH.name}: every column must be filled (rows {empty[:2]})")
+    return [row for row in rows if row["Check"] == check]
+
+
 class CheckReport:
     """PASS / FAIL / INFO lines in the format check_pinmap.py prints; ALL CHECKS PASSED only without a FAIL."""
 
