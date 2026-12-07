@@ -222,6 +222,62 @@ def mcu_pins_in_pin_map():
     return {row["lqfp144"] for row in read_pin_map() if row["lqfp144"].isdigit()}
 
 
+
+# ---------------------------------------------------------------- connection table (kicad/connections.csv)
+
+BLOCKS_DOCUMENT = REPOSITORY_ROOT / "docs" / "superpowers" / "specs" / "2026-12-05-mcu-circuit-blocks.md"
+CONNECTIONS_PATH = KICAD_DIRECTORY / "connections.csv"
+CONNECTION_COLUMNS = ["Designator", "Block", "Function", "Pin number", "Pin name", "Net", "Source"]
+POWER_GROUP_BLOCKS = ("USB-C port", "VBUS protection", "Power path", "Regulator")
+CONNECTION_BLOCKS = ("MCU decoupling", "MCU core supply", "Analog supply and reference", "Backup supply",
+                     "USB transceiver supply", "Reset and boot", "HSE crystal", "LSE crystal") + POWER_GROUP_BLOCKS
+NO_CONNECT = "no connect"
+POWER_FLAG_PREFIX = "#FLG"
+# Words a net name may use besides the section 8 signal names and the library pin names. HSE and LSE are ST's own names
+# for the high- and low-speed external oscillators (RM0468, RCC chapter); ORED is "ORed", the output of the diode-OR.
+# Add a word only after checking that it is spelled out or universally known.
+ALLOWED_NET_WORDS = frozenset("""
+    ANALOG BACKUP BEAD BUTTON CHARGE CONNECTOR CORE CRYSTAL CURRENT DIODE ENABLE FEEDBACK FILTER GATE GROUND HSE IDEAL
+    INPUT LIMIT LSE MODE NODE ORED OUTPUT OVERVOLTAGE PROTECTED PUMP RAIL RAMP REGULATOR SENSE SET SOFT START SUPPLY
+    SWITCH USB
+""".split())
+
+
+def read_connections(path=None):
+    """kicad/connections.csv rows (Designator, Block, Function, Pin number, Pin name, Net, Source), or another file's."""
+    with open(CONNECTIONS_PATH if path is None else path, encoding="utf-8", newline="") as handle:
+        return list(csv.DictReader(handle))
+
+
+def microcontroller_designator():
+    """The BOM designator of the MCU; its section 8 pins take their nets from that table, not from connections.csv."""
+    designators = [designator for designator, part in read_designator_parts().items()
+                   if part["Manufacturer Part"] == MCU_MANUFACTURER_PART]
+    if len(designators) != 1:
+        raise ValueError(f"expected one {MCU_MANUFACTURER_PART} on the BOM, found {designators}")
+    return designators[0]
+
+
+def derived_pin_nets(pin_map=None):
+    """(designator, pin number, net) for every pin whose net comes from the section 8 table: each module-holes pad, and
+    each MCU pin the table lists. A pad takes its row's Signal; the rail pads, which have no row, take the symbol's pin
+    name (VIN, RAIL_GND)."""
+    pin_map = read_pin_map() if pin_map is None else pin_map
+    signal_by_pad = {f"{row['side']}-{row['row']}-{row['position']}": row["signal"] for row in pin_map}
+    derived = [(MODULE_HOLES_REFERENCE, number, signal_by_pad.get(number, name))
+               for number, name in symbol_pins(MODULE_HOLES_SYMBOL).items()]
+    microcontroller = microcontroller_designator()
+    derived += [(microcontroller, row["lqfp144"], row["signal"]) for row in pin_map if row["lqfp144"].isdigit()]
+    return derived
+
+
+def vdd_pins_from_blocks_document():
+    """The VDD pin numbers in the circuit blocks doc section 9 coverage table."""
+    text = BLOCKS_DOCUMENT.read_text(encoding="utf-8")
+    match = re.search(r"^\| VDD \(\d+\) \| ([\d, ]+) \| B1 \|$", text[text.index("## 9. Coverage check"):], re.MULTILINE)
+    return sorted(int(number) for number in match.group(1).split(","))
+
+
 class CheckReport:
     """PASS / FAIL / INFO lines in the format check_pinmap.py prints; ALL CHECKS PASSED only without a FAIL."""
 
@@ -462,11 +518,79 @@ def self_test():
                      f"joined by same_net rows (joined: {joined or 'none'}), no no_connect pin is in another row "
                      f"(reused: {reused or 'none'})")
 
+
+    def connection_table():
+        rows = read_connections()
+        with open(CONNECTIONS_PATH, encoding="utf-8", newline="") as handle:
+            header = next(csv.reader(handle))
+        report.check(header == CONNECTION_COLUMNS, f"connections.csv header is {','.join(CONNECTION_COLUMNS)} (found {header})")
+        parts = read_designator_parts()
+        microcontroller, derived_mcu_pins = microcontroller_designator(), mcu_pins_in_pin_map()
+        by_designator = {}
+        for row in rows:
+            by_designator.setdefault(row["Designator"], []).append(row)
+        pin_problems = []
+        for designator, part in parts.items():
+            expected = set(symbol_pins(part["Symbol"])) - (derived_mcu_pins if designator == microcontroller else set())
+            given = [row["Pin number"] for row in by_designator.get(designator, [])]
+            if sorted(given) != sorted(expected):
+                repeated = sorted({number for number in given if given.count(number) > 1})
+                pin_problems.append(f"{designator} missing {sorted(expected - set(given))} extra "
+                                    f"{sorted(set(given) - expected)} repeated {repeated}")
+        flags = {designator for designator in by_designator if designator.startswith(POWER_FLAG_PREFIX)}
+        strangers = sorted(set(by_designator) - set(parts) - flags)
+        report.check(not pin_problems and not strangers,
+                     f"one row per symbol pin for each of the {len(parts)} BOM designators, minus the {len(derived_mcu_pins)} "
+                     f"section 8 MCU pins; no other designator but {POWER_FLAG_PREFIX} rows "
+                     f"(problems: {pin_problems[:4] or 'none'}; unknown designators: {strangers or 'none'})")
+        inconsistent = sorted(designator for designator, group in by_designator.items()
+                              if len({row["Function"] for row in group}) != 1 or len({row["Block"] for row in group}) != 1)
+        unknown_blocks = sorted({row["Block"] for row in rows} - set(CONNECTION_BLOCKS))
+        report.check(not inconsistent and not unknown_blocks,
+                     f"Function and Block are constant per designator and every Block is a listed block "
+                     f"(inconsistent: {inconsistent or 'none'}; unknown blocks: {unknown_blocks or 'none'})")
+        wrong_names = sorted(f"{row['Designator']}.{row['Pin number']}" for row in rows
+                             if row["Designator"] in parts
+                             and row["Pin name"] != symbol_pins(parts[row["Designator"]]["Symbol"]).get(row["Pin number"]))
+        flag_problems = sorted(designator for designator in flags for row in by_designator[designator]
+                               if row["Pin number"] != "1" or not row["Function"] or not row["Net"] or not row["Source"])
+        report.check(not wrong_names and not flag_problems,
+                     f"Pin name matches the library symbol; each {POWER_FLAG_PREFIX} row has pin 1, a Function, a net and a "
+                     f"Source (wrong pin names: {wrong_names[:6] or 'none'}; flag problems: {flag_problems or 'none'})")
+        pin_map = read_pin_map()
+        vocabulary = (ALLOWED_NET_WORDS | {row["signal"] for row in pin_map} | set(symbol_pins(MODULE_HOLES_SYMBOL).values())
+                      | {name for part in parts.values() for name in symbol_pins(part["Symbol"]).values()})
+        nets = {row["Net"] for row in rows if row["Net"] != NO_CONNECT}
+        unknown_words = sorted({f"{net}: {word}" for net in nets if net not in vocabulary
+                                for word in net.split("_") if word not in vocabulary})
+        report.check(not unknown_words, f"every net name is made of words from ALLOWED_NET_WORDS, the section 8 signals and "
+                                        f"the library pin names ({len(nets)} nets; unknown: {unknown_words or 'none'})")
+        pin_count = {}
+        for row in rows:
+            if row["Net"] != NO_CONNECT and row["Designator"] not in flags:
+                pin_count[row["Net"]] = pin_count.get(row["Net"], 0) + 1
+        for _, _, net in derived_pin_nets(pin_map):
+            pin_count[net] = pin_count.get(net, 0) + 1
+        lonely = sorted(net for net, count in pin_count.items() if count < 2)
+        stray_flags = sorted(row["Net"] for designator in flags for row in by_designator[designator]
+                             if row["Net"] not in pin_count)
+        report.check(not lonely and not stray_flags,
+                     f"every net has at least two pins, counting the section 8 hole and MCU pins ({len(pin_count)} nets; "
+                     f"single-pin nets: {lonely or 'none'}; flags on a net no part uses: {stray_flags or 'none'})")
+        vdd_pins = vdd_pins_from_blocks_document()
+        decoupled = [int(match.group(1)) for row in rows
+                     if re.search(r"\brow B1\b", row["Source"]) and row["Pin number"] == "1"
+                     for match in [re.search(r"\bat MCU VDD pin (\d+)$", row["Function"])] if match]
+        report.check(len(vdd_pins) == 13 and sorted(decoupled) == vdd_pins,
+                     f"blocks doc B1: one decoupling capacitor per VDD pin of blocks doc section 9 ({len(vdd_pins)} pins; "
+                     f"capacitors at {sorted(decoupled)})")
+
     report.run("coordinates", coordinates)
     report.run("designators", designators)
     report.run("library entries", library_entries)
     report.run("symbol pins", symbol_pin_reader)
     report.run("pin ties", pin_tie_table)
+    report.run("connection table", connection_table)
     return report.finish()
 
 
