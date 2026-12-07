@@ -121,7 +121,9 @@ What they say:
   `check_kicad_library.py`.
 - **Question 6 (rail label):** the module footprint now prints "RAIL GND". The text is left-justified so the longer word
   grows away from the rail holes, and its inner edge mirrors the VIN label's. `generate_module_footprint.py` checks that
-  every silkscreen text stays 0.15 mm off every pad.
+  every silkscreen text stays 0.15 mm off every pad. **Task 8 [user, 2026-12-07]:** printed on two lines, "RAIL" over
+  "GND", 1.8 mm tall, and at the +y end moved up and left so it clears the USB-C receptacle's pads. `check_board.py`
+  (stage placed) checks every module label against every other footprint's pads on KiCad's drawn strokes.
 
 ## Track widths (Task 6)
 
@@ -187,7 +189,7 @@ references the L3 pour through the same prepreg, so it gets the same figures.
 ## Silkscreen (Task 6)
 
 - PCBWay's legend minimums are 0.8 mm character height and 0.15 mm character width (stroke). Every silkscreen text on the
-  board meets both: 1.0 mm text with a 0.15 mm stroke, and the module labels at 2 mm with a 0.3 mm stroke. The rules file's
+  board meets both: 1.0 mm text with a 0.15 mm stroke, and the module labels at 2 mm with a 0.3 mm stroke (the two-line RAIL / GND and "half pitch" / "in line" at 1.8 mm, 0.27 mm). The rules file's
   "silkscreen line width" row is that text stroke.
 - Footprint outlines are 0.12 mm lines. That is the KiCad library convention, and it holds in the footprints copied
   unchanged from KiCad, which must stay byte-identical. PCBWay publishes no minimum for lines, as opposed to characters.

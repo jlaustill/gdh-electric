@@ -48,6 +48,10 @@ MINIMUM_RULE_SETTINGS = {
 }
 
 
+def from_millimeters(value):
+    return int(round(value * 1e6))
+
+
 def millimeters(value):
     return round(value / 1e6, 6)
 
@@ -631,7 +635,7 @@ def check_placed(board, netlist, report):
                     overlaps.append(f"{first_name}/{second_name}")
     report.check(not overlaps, f"no courtyard overlaps another ({len(names)} courtyards; overlapping: {overlaps[:6] or 'none'})")
     module = footprints[design_sources.MODULE_HOLES_REFERENCE]
-    labels = [(str(item.GetText()), document_box(item.GetBoundingBox())) for item in module.GraphicalItems()
+    labels = [(str(item.GetText()).replace("\n", "/"), document_box(item.GetBoundingBox())) for item in module.GraphicalItems()
               if item.GetLayer() == pcbnew.F_SilkS and item.GetClass() == "PCB_TEXT"]
     covered = [f"{designator} on {text}" for text, label in labels for designator in names
                if designator != design_sources.MODULE_HOLES_REFERENCE and boxes_overlap(boxes[designator], label)]
@@ -640,6 +644,19 @@ def check_placed(board, netlist, report):
                  f"no courtyard covers a module label ({', '.join(text for text, _ in labels)}) but those of the parts "
                  f"fit-test.scad and the owner fix in place, {fixed_parts} (Task 8 finding for the owner) "
                  f"(covering: {covered or 'none'})")
+
+    # module labels off every other footprint's pads by the generator's silkscreen margin, on KiCad's drawn strokes
+    # (the fab clips silkscreen on pads) [user, 2026-12-07: move the +y labels clear of the USB-C receptacle]
+    margin = from_millimeters(generate_module_footprint.SILKSCREEN_TO_PAD_MILLIMETERS)
+    on_pads = sorted({f"{str(item.GetText()).replace(chr(10), '/')} / {designator}.{pad.GetNumber()}"
+                      for item in module.GraphicalItems() if item.GetLayer() == pcbnew.F_SilkS
+                      and item.GetClass() == "PCB_TEXT"
+                      for designator, footprint in footprints.items() if footprint is not module
+                      for pad in footprint.Pads() if pad.IsOnLayer(pcbnew.F_Cu)
+                      and item.GetEffectiveShape(pcbnew.F_SilkS).Collide(pad.GetEffectiveShape(pcbnew.F_Cu), margin)})
+    report.check(not on_pads, f"every module label stays {generate_module_footprint.SILKSCREEN_TO_PAD_MILLIMETERS} mm "
+                              f"off every other footprint's pads, on KiCad's drawn strokes (too close: "
+                              f"{on_pads[:6] or 'none'})")
 
     # fiducials: an asymmetric L on the front, clear for twice their radius (fabrication-notes.md "Assembly")
     fiducials = [footprint for footprint in footprints.values() if footprint_identifier(footprint) == FIDUCIAL_FOOTPRINT]

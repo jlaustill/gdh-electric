@@ -854,6 +854,10 @@ it is listed here. Each line points to the doc that holds the evidence. This lis
   + rail row, the rail GND row is not a return path. See `2026-12-05-mcu-power-path-parts.md` §0, §2.5.
 - **Rail ground silkscreen: "RAIL GND" [user, 2026-12-06, KiCad plan question 6].** The rail-ground holes are printed "RAIL GND",
   not "GND", so "USB-only: use the GND holes" points only at module-ground holes. Set in `generate_module_footprint.py`.
+  **On two lines, "RAIL" over "GND" [user, 2026-12-07, Task 8 checkpoint 3],** 1.8 mm tall so it fits beside the USB-C
+  receptacle. At the +y end the VIN and RAIL / GND labels sit half a pitch higher, RAIL / GND 0.6 mm further left, and
+  "half pitch" 1.2 mm higher [user, 2026-12-07: "move up and to left a bit", "up a bit"], so no label touches the
+  receptacle's or the BOOT0 button's pads (`fit-test.scad` top markings; checked on the board by `check_board.py`).
 - **Ground-leg MOSFETs: separate copper [user, 2026-12-06, KiCad plan question 5].** The two rail-ground-leg MOSFETs get their own
   copper and vias, so they do not heat each other. Accepted: a single MOSFET that fails open is not detected (detecting it needs a
   circuit outside this module's scope). See `2026-12-05-mcu-power-path-parts.md` §2.5.

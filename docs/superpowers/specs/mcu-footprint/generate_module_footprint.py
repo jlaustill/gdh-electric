@@ -73,10 +73,14 @@ ROW_UNIT_NAMES = {("L", "outer"): "Left outer row", ("L", "inner"): "Left inner 
                   ("R", "inner"): "Right inner row", ("R", "outer"): "Right outer row"}
 RAIL_GROUPS = [("in-line", "in_line_rail_y"), ("half-pitch", "half_pitch_rail_y")]
 RAIL_NETS = {"VIN": ("VIN", "VIN"), "GND": ("rail-GND", "RAIL_GND")}  # scad label -> (pad part, pin name)
-RAIL_GROUND_SILKSCREEN_WORD = "RAIL GND"  # owner, KiCad plan question 6: fit-test.scad prints "GND" there
+# owner, KiCad plan question 6: fit-test.scad prints "GND" there; on two lines [user, 2026-12-07]
+RAIL_GROUND_SILKSCREEN_WORD = "RAIL\nGND"
 # Left-justified so the longer word grows away from the rail holes; its inner edge mirrors the VIN label's (centre
 # -5.5 mm, about 4.9 mm wide at 2 mm, so its inner edge is at -3.05 mm).
-RAIL_GROUND_LABEL_LEFT_X = 3.05
+# The rail-ground label is left-justified this far left of fit-test.scad's GND centre (5.5 - 2.45 = 3.05 at the -y end),
+# so the longer word grows away from the rail holes and its inner edge mirrors the VIN label's
+RAIL_GROUND_LABEL_INSET = 2.45
+LINE_PITCH = 1.7  # KiCad stroke-font line pitch as a fraction of the text size, an upper bound (KiCad: about 1.62)
 SILKSCREEN_TO_PAD_MILLIMETERS = 0.15  # silkscreen text kept this far off pad copper (the fab clips silkscreen on pads)
 DESCENDER_CHARACTERS = "gjpqy,;"
 DESCENDER_DEPTH = 0.35  # below the baseline, as a fraction of the text size [estimate, generous]
@@ -190,10 +194,9 @@ def read_scad_markings(scad_text, variables, functions):
     """The fit-test top markings that this footprint repeats on the silkscreen."""
     body = scad_module_body(strip_scad_comments(scad_text), "top_markings")
     markings = {"texts": [], "row_one_dots": []}
-    label_loop = re.search(r"for \(label_y = \[([^\]]+)\]\)", body)
-    if label_loop is None:
-        raise GenerationError("fit-test.scad: the VIN / GND label loop was not found")
-    label_ys = [evaluate_scad_expression(item, variables, functions) for item in label_loop.group(1).split(",")]
+    label_loop = re.search(r"for \(label_y = \[([^\]]+)\]\)", body)  # optional: the labels may also be written out
+    label_ys = [] if label_loop is None else [evaluate_scad_expression(item, variables, functions)
+                                              for item in label_loop.group(1).split(",")]
     for x_text, y_text, value, size_text in re.findall(
             r'translate\(\[([^,\]]+),\s*([^\]]+)\]\)\s*text\("([^"]+)",\s*size\s*=\s*([\d.]+)', body):
         size = float(size_text)
@@ -201,7 +204,7 @@ def read_scad_markings(scad_text, variables, functions):
         if y_text.strip() == "label_y":
             for label_y in label_ys:
                 markings["texts"].append((value, x, label_y, size))
-        elif value in ("in line", "half pitch"):
+        elif value in ("VIN", "GND", "in line", "half pitch"):
             markings["texts"].append((value, x, evaluate_scad_expression(y_text, variables, functions), size))
     dot = re.search(r"for \(side = \[-1, 1\]\)\s*translate\(\[side \* \(([^)]+)\),\s*([^\]]+)\]\)\s*"
                     r"circle\(d = ([\d.]+)\)", body)
@@ -342,7 +345,7 @@ def format_number(value):
 
 def atom_text(atom):
     if isinstance(atom, Quoted):
-        return '"' + atom.replace("\\", "\\\\").replace('"', '\\"') + '"'
+        return '"' + atom.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
     if isinstance(atom, (int, float)):
         return format_number(atom)
     return str(atom)
@@ -375,7 +378,8 @@ def parse_sexpression(text):
             node = stack.pop()
             stack[-1].append(node)
         elif token.startswith('"'):
-            stack[-1].append(Quoted(re.sub(r"\\(.)", r"\1", token[1:-1])))
+            stack[-1].append(Quoted(re.sub(r"\\(.)", lambda found: {"n": "\n", "t": "\t"}.get(found.group(1), found.group(1)),
+                                           token[1:-1])))
         else:
             stack[-1].append(token)
     if len(stack) != 1 or len(stack[0]) != 1:
@@ -449,7 +453,7 @@ def footprint_tree(pads, variables, markings):
     for value, x, y, size in markings["texts"]:
         justify = None
         if value == "GND":  # the rail-ground group, printed "RAIL GND" (owner, question 6)
-            value, x, justify = RAIL_GROUND_SILKSCREEN_WORD, RAIL_GROUND_LABEL_LEFT_X, "left"
+            value, x, justify = RAIL_GROUND_SILKSCREEN_WORD, x - RAIL_GROUND_LABEL_INSET, "left"
         tree.append(footprint_text(value, x, kicad_y_from_document_y(y), "F.SilkS", size, round(size * 0.15, 3),
                                    justify))
     for x, y, diameter in markings["row_one_dots"]:
@@ -641,11 +645,13 @@ def silkscreen_text_box(node, stroke_font):
     size = float(child(font, "size")[1])
     thickness = float(child(font, "thickness")[1])
     justify = child(effects, "justify")
-    width = stroke_font.text_width(value, size)
+    lines = value.split("\n")
+    width = max(stroke_font.text_width(line, size) for line in lines)
     left = {"left": x, "right": x - width}.get(justify[1] if justify else None, x - width / 2)
-    descent = DESCENDER_DEPTH * size if any(character in DESCENDER_CHARACTERS for character in value) else 0
+    descent = DESCENDER_DEPTH * size if any(character in DESCENDER_CHARACTERS for character in lines[-1]) else 0
     margin = thickness / 2
-    return value, (left - margin, y - size / 2 - margin, left + width + margin, y + size / 2 + descent + margin)
+    half_block = (size + (len(lines) - 1) * LINE_PITCH * size) / 2  # the block is centred on the anchor
+    return value, (left - margin, y - half_block - margin, left + width + margin, y + half_block + descent + margin)
 
 
 def box_to_circle_gap(box, center_x, center_y, radius):

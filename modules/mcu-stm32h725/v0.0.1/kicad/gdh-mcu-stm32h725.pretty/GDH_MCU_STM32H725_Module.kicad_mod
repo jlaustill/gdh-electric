@@ -88,34 +88,34 @@
 			)
 		)
 	)
-	(fp_text user "VIN"
-		(at -5.5 -30.48 0)
-		(layer "F.SilkS")
-		(effects
-			(font
-				(size 2 2)
-				(thickness 0.3)
-			)
-		)
-	)
-	(fp_text user "RAIL GND"
+	(fp_text user "RAIL\nGND"
 		(at 3.05 31.75 0)
 		(layer "F.SilkS")
 		(effects
 			(font
-				(size 2 2)
-				(thickness 0.3)
+				(size 1.8 1.8)
+				(thickness 0.27)
 			)
 			(justify left)
 		)
 	)
-	(fp_text user "RAIL GND"
-		(at 3.05 -30.48 0)
+	(fp_text user "VIN"
+		(at -5.5 -31.75 0)
 		(layer "F.SilkS")
 		(effects
 			(font
 				(size 2 2)
 				(thickness 0.3)
+			)
+		)
+	)
+	(fp_text user "RAIL\nGND"
+		(at 2.45 -31.75 0)
+		(layer "F.SilkS")
+		(effects
+			(font
+				(size 1.8 1.8)
+				(thickness 0.27)
 			)
 			(justify left)
 		)
@@ -131,7 +131,7 @@
 		)
 	)
 	(fp_text user "half pitch"
-		(at 0 -24.44 0)
+		(at 0 -25.64 0)
 		(layer "F.SilkS")
 		(effects
 			(font

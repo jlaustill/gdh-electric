@@ -103,14 +103,17 @@ module top_markings() {
         for (x = [-8.5, -16.5])
             translate([x, 20]) outline_rectangle(button_size, button_size);
 
-        // VIN / GND labels beside each rail group, and which breadboard style each end suits.
-        for (label_y = [in_line_rail_y(1), half_pitch_rail_y(1)]) {
-            translate([-5.5, label_y]) text("VIN", size = 2, halign = "center", valign = "center");
-            translate([ 5.5, label_y]) text("GND", size = 2, halign = "center", valign = "center");
-        }
+        // VIN / GND labels beside each rail group, and which breadboard style each end suits. At the +y (USB-C) end
+        // the pair sits half a pitch higher and GND 0.6 mm further left, so the rail-ground label clears the USB-C
+        // receptacle's pads, and "half pitch" sits 1.2 mm higher [user, 2026-12-07, KiCad plan Task 8 checkpoint 3].
+        // GND is 1.8 mm tall so the two-line "RAIL / GND" the footprint prints fits beside the USB-C pads.
+        translate([-5.5, in_line_rail_y(1)]) text("VIN", size = 2, halign = "center", valign = "center");
+        translate([ 5.5, in_line_rail_y(1)]) text("GND", size = 1.8, halign = "center", valign = "center");
+        translate([-5.5, half_pitch_rail_y(1) + pitch / 2]) text("VIN", size = 2, halign = "center", valign = "center");
+        translate([ 4.9, half_pitch_rail_y(1) + pitch / 2]) text("GND", size = 1.8, halign = "center", valign = "center");
         translate([0, in_line_rail_y(2) + 3.5])
             text("in line", size = 1.8, halign = "center", valign = "center");
-        translate([0, half_pitch_rail_y(2) - 3.5])
+        translate([0, half_pitch_rail_y(2) - 2.3])
             text("half pitch", size = 1.8, halign = "center", valign = "center");
 
         translate([0, -21])
