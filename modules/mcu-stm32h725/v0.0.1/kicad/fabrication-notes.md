@@ -252,3 +252,31 @@ Freerouting 2.6.0 routes the nets that Task 9 does not route by hand (Task 10, `
     scratch copy of the board. It then copies only the new tracks and vias into the real board.
   - If a later Freerouting or Java setup cannot run without a display, Task 10 Step 3 routes every remaining net with
     explicit functions instead.
+
+## As-built figures (Task 9)
+
+`check_board.py --stage critical` prints these from the routed board (KiCad plan Task 9 Step 4).
+
+- **ORed-node copper: 340 mm² with 12 vias** on L1 and L3, against the 645 mm² (1 in²) of power-path doc §3.7
+  constraint 6. Besides the ORing drains' L1 pads and tracks, the node has two L3 zones. One lies under the power group
+  (x −7.2 to 7.4, y 4.0 to 19.3) and one along the +y end above the 3V3-hole bus (x −13.3 to 7.4, y 27.4 to 34.0). The
+  bus runs between them, so an L4 hop joins them. L2 is the GND plane, and L1 and L4 carry the parts and the remaining
+  routes, so L3 outside the bus is all the room there is. Constraint 6 says 645 mm² takes the ORing MOSFETs from about
+  145 °C to about 141 °C, so 340 mm² buys part of those 4 K. The doc gives no figure between the two.
+- **3V3-hole bus: 7.00 mm along its run, 13.0 K at 5.5 A** (median of 463 cuts; IPC-2221, 1 oz internal). "Track widths"
+  planned 5.5 mm and 19.3 K. Seven vias of other nets pass through the bus: the USB pair's D− join, CC2, VBUS, SWO and
+  three grounds. Each sits on its own line across the bus, so a cut crosses at most one 0.92 mm void and keeps more than
+  5.5 mm of copper. The narrowest cut is 5.70 mm (18.3 K by the same formula), in the node beside the inductor.
+  There six 0.3 mm vias join the bus to L1: four beside the inductor's 3V3 pad and two at the output capacitor, about
+  0.9 A each at 5.5 A. That stretch is about 3 mm long and runs into the 7 mm band, so the long-track formula overstates
+  its rise. Its resistance is about 0.26 mΩ, about 8 mW at 5.5 A.
+- **Passage into R outer 17: 0.52 mm of copper in each gap** beside R inner 17 (1.70 mm pads, 1.00 mm drill), over
+  1.70 mm. The two gaps in parallel are 0.80 mΩ at 20 °C and 1.14 mΩ at 125 °C, so 34 mW at 5.5 A. "Track widths"
+  estimated 0.48 mm per gap. The footprint doc estimated 0.8 and 1.1 mΩ, and 33 mW.
+- **Supply widths.** Outside the pad escapes, the narrowest Supply track is 0.40 mm on 3V3, ORED_SUPPLY, RAIL_GND,
+  VBUS_CONNECTOR and VBUS_PROTECTED. On VIN and the switch node it is 0.60 mm.
+  - The VBUS copper is 0.40 mm, wider than the 0.3 mm J1 contacts and the 0.2 mm U5 pins it joins. At the TPS25940A-Q1's
+    2.29 A fault limit that is about 41 K, for as long as the part's auto-retry leaves it on (see "Fault currents" above).
+  - The check counts 66 narrower 3V3 segments inside the MCU box apart, at 0.25 and 0.3 mm. Each joins one VDD pin to
+    its capacitor or its via to the L3 pour. They carry the MCU's own current, about 0.27 A in all, not the
+    regulator's output.

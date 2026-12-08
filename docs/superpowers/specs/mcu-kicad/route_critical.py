@@ -1,0 +1,1541 @@
+#!/usr/bin/python3
+"""Route the mcu-stm32h725 v0.0.1 board's critical nets and planes (KiCad plan Task 9).
+
+One function per group. Each deletes its own KiCad group `stage:critical:<function>`, adds its tracks, vias and zones in
+that group again and locks them, so the whole script reruns on a board fresh from create_board.py and
+place_components.py. Every coordinate comes from the placed pads at run time (document millimetres, y up, origin at
+the module centre). Dedicated to the public domain under CC0 1.0.
+
+Usage:
+    /usr/bin/python3 -I -B route_critical.py [--only FUNCTION] [--board PATH]
+
+Needs KiCad 9.0.9's pcbnew module (/usr/bin/python3).
+"""
+import argparse
+import math
+import pathlib
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import design_sources  # noqa: E402
+
+BOARD_PATH = design_sources.KICAD_DIRECTORY / (design_sources.PROJECT_NAME + ".kicad_pcb")
+GROUP_PREFIX = "stage:critical:"
+
+
+# ---------------------------------------------------------------- the kit
+
+def to_nm(millimetres):
+    return int(round(millimetres * 1e6))
+
+
+def kicad_point(x, y):
+    import pcbnew
+    kicad_x, kicad_y = design_sources.kicad_position(x, y)
+    return pcbnew.VECTOR2I(to_nm(kicad_x), to_nm(kicad_y))
+
+
+def document_point(vector):
+    return design_sources.document_position(vector.x / 1e6, vector.y / 1e6)
+
+
+class Router:
+    """Adds copper to one group of one board, in document coordinates, and remembers what it added."""
+
+    def __init__(self, board, function_name):
+        import pcbnew
+        self.pcbnew = pcbnew
+        self.board = board
+        self.name = GROUP_PREFIX + function_name
+        self.footprints = {str(footprint.GetReference()): footprint for footprint in board.GetFootprints()}
+        self.items = []
+        self.rules = design_sources.read_fabrication_rules()
+
+    # lookups
+    def pad(self, designator, number):
+        pads = [pad for pad in self.footprints[designator].Pads() if str(pad.GetNumber()) == str(number)]
+        if len(pads) != 1:
+            raise SystemExit(f"{designator}.{number}: {len(pads)} pads")
+        return pads[0]
+
+    def pads_on(self, designator, net):
+        return [pad for pad in self.footprints[designator].Pads() if str(pad.GetNetname()) == net]
+
+    def at(self, pad):
+        return document_point(pad.GetPosition())
+
+    def net(self, name):
+        found = self.board.GetNetInfo().GetNetItem(name)
+        if found is None or str(found.GetNetname()) != name:
+            raise SystemExit(f"no net {name}")
+        return found
+
+    def design(self, rule):
+        return float(self.rules[(design_sources.DESIGN_VALUE, rule)])
+
+    # copper
+    def track(self, net, layer, points, width):
+        """Straight segments through points (document mm) on one layer."""
+        for start, end in zip(points, points[1:]):
+            segment = self.pcbnew.PCB_TRACK(self.board)
+            segment.SetStart(kicad_point(*start))
+            segment.SetEnd(kicad_point(*end))
+            segment.SetWidth(to_nm(width))
+            segment.SetLayer(layer)
+            segment.SetNet(self.net(net))
+            self.board.Add(segment)
+            self.items.append(segment)
+
+    def via(self, net, point, drill=None, diameter=None):
+        via = self.pcbnew.PCB_VIA(self.board)
+        via.SetPosition(kicad_point(*point))
+        via.SetDrill(to_nm(drill or self.design("default via drill")))
+        via.SetWidth(to_nm(diameter or self.design("default via diameter")))
+        via.SetNet(self.net(net))
+        self.board.Add(via)
+        self.items.append(via)
+        return via
+
+    def zone(self, net, layer, outline, priority=0, name="", clearance=None, thermal=True):
+        """A filled copper zone over outline (a list of document points). Its clearance is the board's design clearance
+        unless given: KiCad's default zone clearance (0.5 mm) would close the gaps between the module holes."""
+        zone = self.pcbnew.ZONE(self.board)
+        zone.SetLayer(layer)
+        zone.SetNet(self.net(net))
+        zone.SetAssignedPriority(priority)
+        if name:
+            zone.SetZoneName(name)
+        zone.SetLocalClearance(to_nm(clearance if clearance is not None else self.design("clearance")))
+        zone.SetPadConnection(self.pcbnew.ZONE_CONNECTION_THERMAL if thermal else self.pcbnew.ZONE_CONNECTION_FULL)
+        polygon = zone.Outline()
+        polygon.NewOutline()
+        for point in outline:
+            vector = kicad_point(*point)
+            polygon.Append(vector.x, vector.y)
+        self.board.Add(zone)
+        self.items.append(zone)
+        return zone
+
+    def via_fits(self, point, net, diameter=None, inside=None, avoid=(), ignore_courtyards=()):
+        """True when a via of net at point clears every pad, every other net's copper, every courtyard, the no-via rule
+        areas and the 3V3 hole bus (another net's via would pierce it), and lies inside the outline `inside` if given."""
+        pcbnew = self.pcbnew
+        diameter = diameter or self.design("default via diameter")
+        clearance = to_nm(self.design("clearance"))
+        probe = pcbnew.PCB_VIA(self.board)
+        probe.SetPosition(kicad_point(*point))
+        probe.SetWidth(to_nm(diameter))
+        probe.SetDrill(to_nm(self.design("default via drill")))
+        shape = probe.GetEffectiveShape(pcbnew.F_Cu)
+        reach = to_nm(diameter / 2 + 3.0)
+        centre = probe.GetPosition()
+
+        def near(item):
+            box = item.GetBoundingBox()
+            return (box.GetLeft() - reach < centre.x < box.GetRight() + reach
+                    and box.GetTop() - reach < centre.y < box.GetBottom() + reach)
+
+        if inside is not None and not inside.Contains(centre):
+            return False
+        for footprint in self.board.GetFootprints():
+            if not near(footprint):
+                continue
+            courtyard = footprint.GetCourtyard(pcbnew.F_CrtYd)
+            if str(footprint.GetReference()) not in ignore_courtyards and courtyard.OutlineCount() \
+                    and courtyard.Collide(shape):
+                return False
+            for pad in footprint.Pads():
+                if near(pad) and str(pad.GetNetname()) != net and any(
+                        pad.IsOnLayer(layer) and pad.GetEffectiveShape(layer).Collide(
+                            shape, max(clearance, pad.GetOwnClearance(layer))) for layer in (pcbnew.F_Cu, pcbnew.B_Cu)):
+                    return False
+        for item in self.board.GetTracks():
+            if not near(item):
+                continue
+            if str(item.GetNetname()) != net and any(
+                    item.IsOnLayer(layer) and item.GetEffectiveShape(layer).Collide(
+                        shape, max(clearance, item.GetOwnClearance(layer)))
+                    for layer in (pcbnew.F_Cu, pcbnew.In1_Cu, pcbnew.In2_Cu, pcbnew.B_Cu)):
+                return False
+            if item.GetClass() == "PCB_VIA" and item.GetEffectiveShape(pcbnew.F_Cu).Collide(
+                    shape, to_nm(self.design("hole to hole"))):
+                return False
+        for zone in self.board.Zones():
+            if zone.GetIsRuleArea() and zone.GetDoNotAllowVias() and zone.Outline().Collide(shape):
+                return False
+            if str(zone.GetZoneName()) in avoid and zone.Outline().Collide(shape):
+                return False
+            if zone.GetIsRuleArea() and str(zone.GetZoneName()).startswith(design_sources.CRYSTAL_GUARD_AREA.format("")) \
+                    and net != "GND" and zone.Outline().Collide(shape):
+                return False  # a crystal guard admits only its crystal's nets and GND (the custom rules)
+            if not zone.GetIsRuleArea() and str(zone.GetZoneName()) == BUS_NAME and net != "3V3" \
+                    and zone.Outline().Collide(shape):
+                return False
+        return True
+
+    def stub_fits(self, start, end, net, width, clearance=None):
+        """True when a straight track of net from start to end clears every other net's pads and copper by clearance
+        (the board's design clearance if not given)."""
+        pcbnew = self.pcbnew
+        probe = pcbnew.PCB_TRACK(self.board)
+        probe.SetStart(kicad_point(*start))
+        probe.SetEnd(kicad_point(*end))
+        probe.SetWidth(to_nm(width))
+        probe.SetLayer(pcbnew.F_Cu)
+        shape = probe.GetEffectiveShape(pcbnew.F_Cu)
+        clearance = to_nm(clearance if clearance is not None else self.design("clearance"))
+        for footprint in self.board.GetFootprints():
+            for pad in footprint.Pads():
+                if str(pad.GetNetname()) != net and pad.IsOnLayer(pcbnew.F_Cu) and pad.GetEffectiveShape(
+                        pcbnew.F_Cu).Collide(shape, max(clearance, pad.GetOwnClearance(pcbnew.F_Cu))):
+                    return False
+        for item in self.board.GetTracks():
+            if str(item.GetNetname()) != net and item.IsOnLayer(pcbnew.F_Cu) and item.GetEffectiveShape(
+                    pcbnew.F_Cu).Collide(shape, max(clearance, item.GetOwnClearance(pcbnew.F_Cu))):
+                return False
+        return True
+
+    def free_via(self, near_point, net, inside=None, start=0.8, stop=2.6, avoid=(), stub_from=None, stub_width=0.25,
+                 ignore_courtyards=()):
+        """The nearest spot to near_point, between start and stop mm away, where a via of net fits (and, given stub_from,
+        a straight stub to it clears other nets); None if none."""
+        for step in range(int((stop - start) / 0.1) + 1):
+            radius = start + step * 0.1
+            for index in range(24):
+                angle = 2 * math.pi * index / 24
+                point = (near_point[0] + radius * math.cos(angle), near_point[1] + radius * math.sin(angle))
+                if self.via_fits(point, net, inside=inside, avoid=avoid, ignore_courtyards=ignore_courtyards) and (
+                        stub_from is None or self.stub_fits(stub_from, point, net, stub_width)):
+                    return point
+        return None
+
+    def finish(self):
+        """Group and lock everything this router added."""
+        group = self.pcbnew.PCB_GROUP(self.board)
+        group.SetName(self.name)
+        self.board.Add(group)
+        for item in self.items:
+            group.AddItem(item)
+            item.SetLocked(True)
+        group.SetLocked(True)
+        return len(self.items)
+
+
+def delete_group(board, name):
+    """Delete group `name` and everything in it (BOARD.Delete; see place_components.delete_group)."""
+    for group in [group for group in board.Groups() if str(group.GetName()) == name]:
+        group.SetLocked(False)
+        for item in list(group.GetItems()):
+            item.SetLocked(False)
+            board.Delete(item)
+        board.Delete(group)
+
+
+def distance(first, second):
+    return math.hypot(first[0] - second[0], first[1] - second[1])
+
+
+FREEROUTING = pathlib.Path.home() / ".local/share/freerouting"
+FREEROUTING_COMMAND = [str(FREEROUTING / "jdk-25.0.5.1+2-jre/bin/java"), "-jar", str(FREEROUTING / "freerouting-2.6.0.jar")]
+ALL_COPPER = ("F.Cu", "In1.Cu", "In2.Cu", "B.Cu")
+
+
+def freeroute_joins(router, joins, layers=("F.Cu",), width=0.25, clearance=None, passes=15):
+    """Route joins with Freerouting and add the result to the router's group.
+
+    joins: [(net, [(designator, pad number), ...]), ...]; each becomes its own temporary net in a scratch DSN, every board
+    net keeps its copper as fixed obstacles but loses its pins, and only `layers` are active. The wires come back on
+    their real nets. Returns the joins Freerouting left unrouted. (Task 9 ruling: Freerouting for plain joins inside a
+    group; the scripted waypoints stay for zones, buses, vias and guard rings.)"""
+    import os
+    import re
+    import subprocess
+    import tempfile
+    import s_expression
+    pcbnew = router.pcbnew
+    clearance = clearance if clearance is not None else router.design("clearance")
+    with tempfile.TemporaryDirectory(prefix="gdh-joins-") as scratch:
+        dsn = pathlib.Path(scratch) / "joins.dsn"
+        ses = pathlib.Path(scratch) / "joins.ses"
+        pcbnew.ExportSpecctraDSN(router.board, str(dsn))
+        text = dsn.read_text(encoding="utf-8")
+        start, end = text.index("  (network"), text.index("  (wiring")
+        network = re.sub(r"\(pins [^)]*\)", "(pins)", text[start:end])
+        names = []
+        added = []
+        for index, (net, pins) in enumerate(joins):
+            name = f"JOIN_{index}"
+            names.append(name)
+            listed = " ".join(f'{designator}-"{number}"' if not str(number).isdigit() else f"{designator}-{number}"
+                              for designator, number in pins)
+            added.append(f"    (net {name}\n      (pins {listed})\n    )")
+        added.append(f"    (class Joins {' '.join(names)}\n      (circuit\n        (use_via \"Via[0-3]_600:300_um\")\n"
+                     f"      )\n      (rule\n        (width {width * 1000:g})\n        (clearance {clearance * 1000:g})\n"
+                     f"      )\n    )")
+        network = network.replace("    (class ", "\n".join(added) + "\n    (class ", 1)
+        text = text[:start] + network + text[end:]
+        # KiCad exports the copper-free strip (it forbids fill only) as a keep-out across the board: drop it
+        text = re.sub(r"\n\s*\(keepout \"\" \(polygon (?:F|B)\.Cu 0 [^)]*\)\s*\)",
+                      lambda found: "" if strip_keepout(found.group(0)) else found.group(0), text)
+        off = " ".join(f"(layer_rule {layer} (active off))" for layer in ALL_COPPER if layer not in layers)
+        if off:
+            text = text.replace("    (boundary", f"    (autoroute_settings {off})\n    (boundary", 1)
+        dsn.write_text(text, encoding="utf-8")
+        environment = {key: value for key, value in os.environ.items() if key not in ("DISPLAY", "WAYLAND_DISPLAY")}
+        subprocess.run(FREEROUTING_COMMAND + ["-de", str(dsn), "-do", str(ses), "-mp", str(passes),
+                                              "--gui.enabled=false", "--router.optimizer.enabled=false"],
+                       capture_output=True, text=True, env=environment, timeout=900, check=False)
+        if not ses.exists():
+            raise SystemExit("Freerouting wrote no session file")
+        tree = s_expression.parse(ses.read_text(encoding="utf-8"))
+    resolution = 1.0
+    layer_ids = {"F.Cu": pcbnew.F_Cu, "In1.Cu": pcbnew.In1_Cu, "In2.Cu": pcbnew.In2_Cu, "B.Cu": pcbnew.B_Cu}
+    routed = set()
+
+    def walk(node):
+        nonlocal resolution
+        if isinstance(node, list) and node:
+            if node[0] == "resolution" and len(node) == 3:
+                resolution = float(node[2])
+            if node[0] == "net" and len(node) > 1 and str(node[1]) in names:
+                net = joins[names.index(str(node[1]))][0]
+                for item in node[2:]:
+                    if isinstance(item, list) and item and item[0] == "wire":
+                        path = next(part for part in item[1:] if isinstance(part, list) and part[0] == "path")
+                        layer, line_width, values = str(path[1]), float(path[2]) / resolution / 1000, path[3:]
+                        points = [design_sources.document_position(float(values[index]) / resolution / 1000,
+                                                                   -float(values[index + 1]) / resolution / 1000)
+                                  for index in range(0, len(values) - 1, 2)]
+                        router.track(net, layer_ids[layer], points, line_width)
+                        routed.add(str(node[1]))
+                    if isinstance(item, list) and item and item[0] == "via":
+                        router.via(net, design_sources.document_position(float(item[2]) / resolution / 1000,
+                                                                         -float(item[3]) / resolution / 1000))
+                return
+            for child in node[1:]:
+                walk(child)
+
+    walk(tree)
+    return [joins[index] for index, name in enumerate(names) if name not in routed]
+
+
+def strip_keepout(entry):
+    """True for an exported keep-out polygon as wide as the board: the copper-free strip."""
+    import re
+    numbers = [float(value) for value in re.findall(r"-?\d+(?:\.\d+)?", entry.split("polygon", 1)[1])[2:]]
+    xs = numbers[0::2]
+    return bool(xs) and (max(xs) - min(xs)) / 1000 > 50
+
+
+def designator(function_prefix):
+    """The one designator whose connections.csv function starts with function_prefix."""
+    found = {row["Designator"] for row in design_sources.read_connections()
+             if row["Function"].startswith(function_prefix)}
+    if len(found) != 1:
+        raise SystemExit(f"function {function_prefix!r}: {sorted(found)}")
+    return found.pop()
+
+
+def rectangles_outline(rectangles):
+    """The outline (document points) of the union of (left, right, bottom, top) rectangles; raises unless one piece."""
+    import pcbnew
+    shape = None
+    for left, right, bottom, top in rectangles:
+        piece = pcbnew.SHAPE_POLY_SET()
+        piece.NewOutline()
+        for x, y in ((left, top), (right, top), (right, bottom), (left, bottom)):
+            vector = kicad_point(x, y)
+            piece.Append(vector.x, vector.y)
+        if shape is None:
+            shape = piece
+        else:
+            shape.BooleanAdd(piece)
+    if shape.OutlineCount() != 1:
+        raise SystemExit("rectangles do not join into one outline")
+    corners = shape.COutline(0)
+    return [document_point(corners.CPoint(index)) for index in range(corners.PointCount())]
+
+
+# ---------------------------------------------------------------- the groups (written in Task 9 Steps 2-5)
+
+# mm from the MCU centre to the pour's left, right, bottom and top edges: "the package and its decoupling capacitors, out to
+# about +-13 mm" (doc §8), stretched over the capacitor ring as placed; the top stays below the 3V3-hole bus
+POUR_EXTENT = (14.5, 18.0, 14.5, 13.0)
+BUS_DRAWN_WIDTH = 7.0  # mm: above the 5.5 mm design width, so a via passing through leaves the design width of copper
+BUS_TOP = 26.9  # mm: the bus runs along the +y end below the rail group's pads (bottom edge 27.09)
+BUS_RIGHT = 23.1  # mm: inboard of the R inner row's pads (x 23.28)
+# mm from the output capacitor's 3V3 pad centre: below the pad, between it and the inductor's 3V3 pad (the regulator's
+# output loop sits beside them, so the node cannot spread sideways); the nearer is 1.86 mm from the pad centre
+REGULATOR_NODE_VIAS = ((-0.225, -1.85), (0.625, -1.85))
+NODE_STUB_WIDTH = 0.6  # mm, each node via to the output capacitor's 3V3 pad
+NODE_STUB_INSET = 0.15  # mm, how far inside the pad's edges a node stub ends
+# the hole's fault current (5.5 A, doc §8) leaves the inductor straight into the bus: vias in a column left of the
+# inductor's 3V3 pad, where L1 is empty, each with a stub into the pad. With the two vias at the output capacitor that is
+# six 0.3 mm vias, about 0.9 A each; 1.1 mm apart, so the L2 GND plane keeps a web between their clearances
+INDUCTOR_VIA_COUNT = 4
+INDUCTOR_VIA_PITCH = 1.1  # mm
+INDUCTOR_VIA_OFFSET = 0.6  # mm, via centre left of the inductor pad's edge
+INDUCTOR_VIA_INSET = 0.6  # mm, the column's ends inside the pad's bottom and top edges
+NODE_BLOCK_PIN_GAP = 0.9  # mm, the node's widening stops this short of the regulator's pins (the ORED zone and PG via)
+POUR_NAME, BUS_NAME = "3V3 pour", "3V3 hole bus"
+NECK_FROM_CENTRE = 10.5  # mm left of the MCU centre: inside the pour, right of the RESET branch's climb
+
+
+def route_3v3_pour_neck_and_hole_bus(router):
+    """Footprint doc §8 "3V3 pour": the pour on L3 over the MCU; the 3V3-hole bus on L3 from the regulator's output
+    capacitor along the +y end and down the R side into R outer 17 through both neighbouring gaps; one neck from the
+    regulator node into the pour's top edge."""
+    pcbnew = router.pcbnew
+    microcontroller = router.footprints[design_sources.microcontroller_designator()]
+    centre = document_point(microcontroller.GetPosition())
+    left, right = centre[0] - POUR_EXTENT[0], centre[0] + POUR_EXTENT[1]
+    bottom, top = centre[1] - POUR_EXTENT[2], centre[1] + POUR_EXTENT[3]
+    router.zone("3V3", pcbnew.In2_Cu, [(left, top), (right, top), (right, bottom), (left, bottom)], priority=1,
+                name=POUR_NAME)
+    output_capacitor = designator("Regulator output capacitor")
+    pad = router.pads_on(output_capacitor, "3V3")[0]
+    x0, y0 = router.at(pad)
+    pad_left, pad_right, pad_bottom, _ = pad_box(pad)
+    vias = [(x0 + dx, y0 + dy) for dx, dy in REGULATOR_NODE_VIAS]
+    for via in vias:
+        router.via("3V3", via)
+        landing = (min(max(via[0], pad_left + NODE_STUB_INSET), pad_right - NODE_STUB_INSET), pad_bottom + 2 * NODE_STUB_INSET)
+        router.track("3V3", pcbnew.F_Cu, [via, landing], NODE_STUB_WIDTH)
+    inductor_pad = router.pads_on(designator("Regulator inductor"), "3V3")[0]
+    inductor_left, _, inductor_bottom, inductor_top = pad_box(inductor_pad)
+    inductor_vias = [(inductor_left - INDUCTOR_VIA_OFFSET, inductor_bottom + INDUCTOR_VIA_INSET + index * INDUCTOR_VIA_PITCH)
+                     for index in range(INDUCTOR_VIA_COUNT)]
+    if inductor_vias[-1][1] > inductor_top - INDUCTOR_VIA_INSET + 0.01:
+        raise SystemExit(f"the inductor's 3V3 pad is too short for {INDUCTOR_VIA_COUNT} vias {INDUCTOR_VIA_PITCH} mm apart")
+    for via in inductor_vias:
+        router.via("3V3", via)
+        router.track("3V3", pcbnew.F_Cu, [via, (inductor_left + 2 * NODE_STUB_INSET, via[1])], NODE_STUB_WIDTH)
+    regulator_pins = min(pad_box(regulator_pad)[0] for regulator_pad in router.footprints[designator("TPS62903-Q1 buck regulator")].Pads())
+    hole = router.pad(design_sources.MODULE_HOLES_REFERENCE, "R-outer-17")
+    hole_x, hole_y = router.at(hole)
+    inner_low = router.at(router.pad(design_sources.MODULE_HOLES_REFERENCE, "R-inner-16"))[1]
+    inner_high = router.at(router.pad(design_sources.MODULE_HOLES_REFERENCE, "R-inner-18"))[1]
+    via_radius = router.design("default via diameter") / 2
+    node_left = min(via[0] for via in vias + inductor_vias) - via_radius - 0.15
+    band_bottom = BUS_TOP - BUS_DRAWN_WIDTH
+    rectangles = [
+        (node_left, max(via[0] for via in vias) + via_radius + 0.2, band_bottom,
+         max(via[1] for via in vias) + via_radius + 0.1),                   # up to the regulator node's vias
+        (node_left, regulator_pins - NODE_BLOCK_PIN_GAP, band_bottom,
+         min(via[1] for via in vias) - 2 * via_radius - 0.1),                # widened below them, under the inductor
+        (node_left, BUS_RIGHT, band_bottom, BUS_TOP),                       # along the +y end
+        (BUS_RIGHT - BUS_DRAWN_WIDTH, BUS_RIGHT, inner_low - 0.4, BUS_TOP),  # down the R side
+        (BUS_RIGHT - 0.01, hole_x + 0.9, inner_low, inner_high),            # into R outer 17 past R inner 16-18
+    ]
+    router.zone("3V3", pcbnew.In2_Cu, rectangles_outline(rectangles), priority=2, name=BUS_NAME, thermal=False)
+    neck_width = router.design("3V3 neck width")
+    # the neck leaves the bus band near its regulator end and drops straight into the pour's top edge, right of the RESET
+    # branch's climb at the pour's left side (doc §8: "anywhere to the right of the RESET branch")
+    neck_x = centre[0] - NECK_FROM_CENTRE
+    router.track("3V3", pcbnew.In2_Cu, [(neck_x, band_bottom + 0.5), (neck_x, top - 0.6)], neck_width)
+
+
+STUB_WIDTH = 0.25  # mm, pad to via (onto a 0.3 mm pad: the pad-escape allowance)
+DECOUPLING_WIDTH = 0.3  # mm, pin to capacitor: the pin's pad width, clear of the neighbouring pins at 0.5 mm pitch
+OWN_FUNCTION_CAPACITORS = ("VDDSMPS", "VDDA", "VREF+")  # routed with the SMPS and the analog groups
+
+
+def inward(centre, pad_point, depth):
+    """The point `depth` mm from pad_point toward the package centre, along the pad row's normal."""
+    dx, dy = pad_point[0] - centre[0], pad_point[1] - centre[1]
+    if abs(dx) > abs(dy):  # a negative depth points outward (math.copysign would drop its sign)
+        return (pad_point[0] - depth * (1 if dx > 0 else -1), pad_point[1])
+    return (pad_point[0], pad_point[1] - depth * (1 if dy > 0 else -1))
+
+
+def outward(centre, pad_point, distance):
+    return inward(centre, pad_point, -distance)
+
+
+def pad_half_length(pad):
+    return max(pad.GetSize().x, pad.GetSize().y) / 2e6
+
+
+def inward_via(router, centre, microcontroller, pin_pad, inside=None, offsets=(0.0, 0.25, -0.25, 0.5, -0.5, 0.75, -0.75,
+                                                                        1.0, -1.0), deepest=3.0):
+    """A via for the pin's own net under the package body, inward of the pin: the nearest spot (by depth, then by the
+    sideways offsets in the order given) where the via fits (the MCU's courtyard ignored) and the stub from the pad's inner
+    end to it clears other nets. Draws the stub and the via; returns the via point or None."""
+    net = str(pin_pad.GetNetname())
+    start = router.at(pin_pad)
+    half = pad_half_length(pin_pad)
+    inner_end = inward(centre, start, half)
+    along = (inner_end[0] - start[0], inner_end[1] - start[1])
+    sideways = (-along[1] / half, along[0] / half)  # unit vector along the pad row
+    radius = router.design("default via diameter") / 2
+    first = half + router.design("clearance") + radius
+    for step in range(int((deepest - first) / 0.05) + 1):
+        for offset in offsets:
+            point = inward(centre, start, first + step * 0.05)
+            point = (point[0] + offset * sideways[0], point[1] + offset * sideways[1])
+            if router.via_fits(point, net, inside=inside, ignore_courtyards=(microcontroller,)) \
+                    and router.stub_fits(inner_end, point, net, STUB_WIDTH):
+                router.track(net, router.pcbnew.F_Cu, [start, inner_end, point], STUB_WIDTH)
+                router.via(net, point)
+                return point
+    return None
+
+
+def via_under_body(router, centre, microcontroller, pin_pad, pour):
+    """Fallback when a capacitor's supply pad has no via spot inside the pour (its column is full): the pin's own via,
+    under the package body, inward of the pin, inside the pour. True if drawn."""
+    return inward_via(router, centre, microcontroller, pin_pad, inside=pour.Outline()) is not None
+
+
+def joined_on_l1(router, net, pins):
+    """True when the pads (designator, number) are already joined by L1 tracks of their net (another group drew it)."""
+    pcbnew = router.pcbnew
+    tracks = [item for item in router.board.GetTracks() if str(item.GetNetname()) == net
+              and item.GetClass() in ("PCB_TRACK", "PCB_ARC") and item.GetLayer() == pcbnew.F_Cu]
+    shapes = [router.pad(designator, number).GetEffectiveShape(pcbnew.F_Cu) for designator, number in pins]
+    reached, frontier, seen = {0}, [shapes[0]], set()
+    while frontier:
+        shape = frontier.pop()
+        for index, other in enumerate(shapes):
+            if index not in reached and other.Collide(shape):
+                reached.add(index)
+                frontier.append(other)
+        for track in tracks:
+            key = track.m_Uuid.AsString()
+            if key not in seen and track.GetEffectiveShape(pcbnew.F_Cu).Collide(shape):
+                seen.add(key)
+                frontier.append(track.GetEffectiveShape(pcbnew.F_Cu))
+    return len(reached) == len(pins)
+
+
+def merge_neighbouring_pins(by_pin):
+    """One join per run of consecutive pin numbers on one net (pins 90-92 are all 3V3: kept apart, one pin's join had to
+    go round the others' copper). by_pin: {(net, pin number): [pins]} -> [(net, pins)]."""
+    joins = []
+    for (net, number), pins in sorted(by_pin.items(), key=lambda item: int(item[0][1])):
+        if joins and joins[-1][0] == net and int(number) - joins[-1][2] == 1:
+            joins[-1][1].extend(pins)
+            joins[-1][2] = int(number)
+        else:
+            joins.append([net, list(pins), int(number)])
+    return [(net, pins) for net, pins, _ in joins]
+
+
+def straight_join(router, centre, net, pins):
+    """Join an MCU pin to one pad by two straight segments (out of the pin along its row's normal, then to the pad) when
+    both clear every other net; True if drawn."""
+    (package, number), (other, other_number) = pins
+    pin_pad = router.pad(package, number)
+    start = router.at(pin_pad)
+    tip = outward(centre, start, pad_half_length(pin_pad) + 0.4)
+    end = router.at(router.pad(other, other_number))
+    if router.stub_fits(start, tip, net, DECOUPLING_WIDTH) and router.stub_fits(tip, end, net, DECOUPLING_WIDTH):
+        router.track(net, router.pcbnew.F_Cu, [start, tip, end], DECOUPLING_WIDTH)
+        return True
+    return False
+
+
+def route_decoupling_and_ground_vias(router):
+    """Blocks doc §4 B1, B2, B5 (VCAP), B9, B10, B12: each VSS pin through its own via to L2, inside the pad ring; each
+    capacitor at the pin joined to its pin on L1, its GND pad through a via to L2 and, on 3V3, its supply pad through a via
+    to the L3 pour."""
+    pcbnew = router.pcbnew
+    microcontroller = design_sources.microcontroller_designator()
+    centre = document_point(router.footprints[microcontroller].GetPosition())
+    missing = []
+    for row in design_sources.read_connections():
+        if row["Designator"] == microcontroller and row["Pin name"] == "VSS":
+            if inward_via(router, centre, microcontroller, router.pad(microcontroller, row["Pin number"])) is None:
+                missing.append(f"VSS pin {row['Pin number']}")
+    pour = next(zone for zone in router.board.Zones() if str(zone.GetZoneName()) == POUR_NAME)
+    capacitors = [(capacitor, number) for capacitor, (pin_name, number) in sorted(design_sources.at_pin_capacitors().items())
+                  if pin_name not in OWN_FUNCTION_CAPACITORS]
+    by_pin = {}
+    for capacitor, number in capacitors:  # capacitors on one pin share one join (VBAT has two)
+        net = str(router.pad(microcontroller, number).GetNetname())
+        by_pin.setdefault((net, number), [(microcontroller, number)]).append(
+            (capacitor, str(router.pads_on(capacitor, net)[0].GetNumber())))
+    joins = [(net, pins) for net, pins in merge_neighbouring_pins(by_pin) if not joined_on_l1(router, net, pins)]
+    unrouted = freeroute_joins(router, joins, layers=("F.Cu",), width=DECOUPLING_WIDTH)
+    passives = tuple(designator for designator in router.footprints
+                     if designator != microcontroller and not designator.startswith("Y"))
+    for capacitor, number in capacitors:
+        pin_pad = router.pad(microcontroller, number)
+        net = str(pin_pad.GetNetname())
+        supply_pad = router.pads_on(capacitor, net)[0]
+        ground_pad = router.pads_on(capacitor, "GND")[0]
+        ground = router.free_via(router.at(ground_pad), "GND", stub_from=router.at(ground_pad))
+        if ground is None:  # the left column is full: a neighbouring passive's courtyard, never the MCU's or a crystal's
+            ground = router.free_via(router.at(ground_pad), "GND", start=0.5, stub_from=router.at(ground_pad),
+                                     ignore_courtyards=passives)
+        if ground is None:
+            missing.append(f"{capacitor} GND")
+        else:
+            router.track("GND", pcbnew.F_Cu, [router.at(ground_pad), ground], STUB_WIDTH)
+            router.via("GND", ground)
+        if net == "3V3":
+            supply = router.free_via(router.at(supply_pad), "3V3", inside=pour.Outline(), stop=4.5,
+                                     stub_from=router.at(supply_pad))
+            if supply is not None:
+                router.track("3V3", pcbnew.F_Cu, [router.at(supply_pad), supply], STUB_WIDTH)
+                router.via("3V3", supply)
+            elif not via_under_body(router, centre, microcontroller, pin_pad, pour):
+                missing.append(f"{capacitor} 3V3")
+    still = []
+    for net, pins in unrouted:  # a pin and one capacitor: try the straight path out of the pin, then to the pad
+        if len(pins) != 2 or not straight_join(router, centre, net, pins):
+            still.append((net, pins))
+    if missing or still:
+        print(f"route_decoupling_and_ground_vias: no via spot for {missing}; unrouted joins {still}")
+
+
+CORE_WIDTH = 0.3  # mm, the Core supply class width (fabrication-rules.csv)
+CHANNEL_WIDTH = 0.25  # mm, a track in a 0.6 mm channel between two pads (0.175 mm clearance each side)
+BRIDGE_WIDTH = 0.8  # mm, pad to pad across the 0.58 mm gap of two stacked 1210 capacitors on one net
+SWITCH_PIN, SNUBBER_PIN_NAME = "15", "VLXSMPS"
+
+
+def pad_box(pad):
+    """(left, right, bottom, top) of a pad in document mm."""
+    box = pad.GetBoundingBox()
+    left, top = document_point(box.GetOrigin())
+    right, bottom = document_point(box.GetEnd())
+    return (min(left, right), max(left, right), min(top, bottom), max(top, bottom))
+
+
+def route_microcontroller_switching_supply(router):
+    """Blocks doc §4 B3-B6 and footprint doc §8 SMPS row. The inductor sits in the first column in front of pins 15-19, so
+    on L1 the three SMPS pins escape in order around it [Task 9 ruling]:
+    - the switch node: pin 15 to the inductor's inner pad, then through the channel below the inductor to the 220 pF
+      snubber, all on L1 with no via;
+    - VDDSMPS (pin 16): joined to pin 13 (also 3V3) under the package body, then out through pin 13's capacitor and the
+      channel above the inductor to the input capacitors, which are bridged on L1;
+    - VCORE: from the inductor's outer pad down the gap beside the lower input capacitor, under it, to the output
+      capacitors, which are bridged; VFBSMPS (pin 17), boxed in by the switch-node pad, takes a via under the body and
+      reaches the output capacitors on L4;
+    - VSSSMPS (pin 14): its own GND via, inside the under-body 3V3 bridge; the capacitors' GND pads join in one block with
+      vias above it, and the snubber has its own GND via."""
+    pcbnew = router.pcbnew
+    microcontroller = design_sources.microcontroller_designator()
+    centre = document_point(router.footprints[microcontroller].GetPosition())
+    pin = {number: router.pad(microcontroller, number) for number in ("13", "14", "15", "16", "17")}
+    at = {number: router.at(pad) for number, pad in pin.items()}
+    rows = {row["Designator"]: row for row in design_sources.read_connections()}
+    inductor = next(designator for designator in router.footprints if designator.startswith("L")
+                    and rows.get(designator, {}).get("Block") == "MCU core supply")
+    switch_pad = router.pads_on(inductor, "CORE_SUPPLY_SWITCH_NODE")[0]
+    output_pad = router.pads_on(inductor, "CORE_SUPPLY")[0]
+    capacitors = design_sources.at_pin_capacitors()
+    input_caps = sorted((designator for designator, (name, _) in capacitors.items() if name == "VDDSMPS"),
+                        key=lambda designator: -router.at(router.pads_on(designator, "3V3")[0])[1])  # top first
+    pin13_cap = next(designator for designator, (_, number) in capacitors.items() if number == "13")
+    pin19_cap = next(designator for designator, (_, number) in capacitors.items() if number == "19")
+    output_caps = sorted((designator for designator, row in rows.items() if row["Block"] == "MCU core supply"
+                          and designator.startswith("C") and designator not in capacitors
+                          and router.pads_on(designator, "CORE_SUPPLY")),
+                         key=lambda designator: -router.at(router.pads_on(designator, "CORE_SUPPLY")[0])[1])
+    snubber = next(designator for designator, row in rows.items() if row["Block"] == "MCU core supply"
+                   and designator.startswith("C") and router.pads_on(designator, "CORE_SUPPLY_SWITCH_NODE"))
+    switch_box, output_box = pad_box(switch_pad), pad_box(output_pad)
+    pin13_cap_box = pad_box(router.pads_on(pin13_cap, "3V3")[0])
+    pin19_cap_top = max(pad_box(pad)[3] for pad in router.footprints[pin19_cap].Pads())
+    pin19_cap_left = min(pad_box(pad)[0] for pad in router.footprints[pin19_cap].Pads())
+    lower_input_box = pad_box(router.pads_on(input_caps[-1], "3V3")[0])
+    upper_input_box = pad_box(router.pads_on(input_caps[0], "3V3")[0])
+    clearance = router.design("clearance")
+
+    # switch node: pin 15 to the inductor's inner pad
+    half = pad_half_length(pin[SWITCH_PIN])
+    escape = (at[SWITCH_PIN][0] - (half + 0.35), at[SWITCH_PIN][1])
+    router.track("CORE_SUPPLY_SWITCH_NODE", pcbnew.F_Cu,
+                 [at[SWITCH_PIN], escape, (router.at(switch_pad)[0], switch_box[3] - 0.25)], CORE_WIDTH)
+    # snubber branch: below the inductor, down between the pin-19 capacitor and VCORE, into the snubber's switch pad
+    channel_y = (switch_box[2] + pin19_cap_top) / 2
+    switch_x = pin19_cap_left - clearance - CHANNEL_WIDTH / 2 - 0.005
+    snubber_pad = router.pads_on(snubber, "CORE_SUPPLY_SWITCH_NODE")[0]
+    router.track("CORE_SUPPLY_SWITCH_NODE", pcbnew.F_Cu,
+                 [(router.at(switch_pad)[0], switch_box[2] + 0.25), (router.at(switch_pad)[0], channel_y),
+                  (switch_x, channel_y), (switch_x, router.at(snubber_pad)[1]), router.at(snubber_pad)], CHANNEL_WIDTH)
+
+    # VDDSMPS: pin 16 to pin 13 under the body, out through pin 13's capacitor and the channel above the inductor
+    radius = router.design("default via diameter") / 2
+    # pin 14's via sits just inside its pad; the bridge leaves pins 13 and 16 on diagonals that open away from it
+    bridge_depth = half + clearance + 2 * radius + clearance + CORE_WIDTH / 2 + 0.6
+    row = (at["13"][0] - at["16"][0], at["13"][1] - at["16"][1])
+    unit = (row[0] / math.hypot(*row), row[1] / math.hypot(*row))  # along the pad row, from pin 16 toward pin 13
+
+    def shifted(point, amount):
+        return (point[0] + amount * unit[0], point[1] + amount * unit[1])
+
+    router.track("3V3", pcbnew.F_Cu, [at["16"], inward(centre, at["16"], half),
+                                      shifted(inward(centre, at["16"], bridge_depth), 0.2),
+                                      shifted(inward(centre, at["13"], bridge_depth), 0.4),
+                                      inward(centre, at["13"], half), at["13"]], CORE_WIDTH)
+    pin13_cap_pad = router.at(router.pads_on(pin13_cap, "3V3")[0])
+    router.track("3V3", pcbnew.F_Cu, [at["13"], pin13_cap_pad], CORE_WIDTH)
+    top_channel_y = (pin13_cap_box[2] + switch_box[3]) / 2
+    router.track("3V3", pcbnew.F_Cu, [pin13_cap_pad, (pin13_cap_pad[0], top_channel_y),
+                                      (upper_input_box[1] - 0.3, top_channel_y)], CHANNEL_WIDTH)
+    router.track("3V3", pcbnew.F_Cu, [router.at(router.pads_on(input_caps[0], "3V3")[0]),
+                                      router.at(router.pads_on(input_caps[-1], "3V3")[0])], BRIDGE_WIDTH)
+
+    # VSSSMPS: its own GND via, between the pad and the bridge
+    missing = []
+    if inward_via(router, centre, microcontroller, pin["14"], offsets=(0.0,)) is None:
+        missing.append("VSSSMPS via")
+
+    # VCORE: from the inductor's outer pad down the gap beside the lower input capacitor, under it, to the output caps
+    vcore_x = lower_input_box[1] + clearance + CHANNEL_WIDTH / 2 + 0.005
+    under_y = lower_input_box[2] - 0.41
+    lower_output = router.at(router.pads_on(output_caps[-1], "CORE_SUPPLY")[0])
+    router.track("CORE_SUPPLY", pcbnew.F_Cu, [(router.at(output_pad)[0], output_box[2] + 0.4),
+                                              (vcore_x, output_box[2] + 0.4), (vcore_x, under_y)], CHANNEL_WIDTH)
+    router.track("CORE_SUPPLY", pcbnew.F_Cu, [(vcore_x, under_y), (lower_output[0], under_y), lower_output], CORE_WIDTH)
+    router.track("CORE_SUPPLY", pcbnew.F_Cu, [router.at(router.pads_on(output_caps[0], "CORE_SUPPLY")[0]),
+                                              lower_output], BRIDGE_WIDTH)
+
+    # the capacitors' GND pads in one block
+    grounds = {designator: router.at(router.pads_on(designator, "GND")[0]) for designator in input_caps + output_caps}
+    router.track("GND", pcbnew.F_Cu, [grounds[input_caps[0]], grounds[input_caps[-1]]], BRIDGE_WIDTH)
+    router.track("GND", pcbnew.F_Cu, [grounds[output_caps[0]], grounds[output_caps[-1]]], BRIDGE_WIDTH)
+    router.track("GND", pcbnew.F_Cu, [grounds[input_caps[0]], grounds[output_caps[0]]], BRIDGE_WIDTH)
+    router.track("GND", pcbnew.F_Cu, [grounds[input_caps[-1]], grounds[output_caps[-1]]], BRIDGE_WIDTH)
+    # its vias sit under the capacitors' bodies, between each one's pads: above the block is the LSE guard [Task 9 ruling]
+    placed = 0
+    for designator in input_caps + output_caps:
+        point = document_point(router.footprints[designator].GetPosition())
+        if router.via_fits(point, "GND", ignore_courtyards=tuple(input_caps + output_caps)) \
+                and router.stub_fits(grounds[designator], point, "GND", BRIDGE_WIDTH / 2):
+            router.track("GND", pcbnew.F_Cu, [grounds[designator], point], BRIDGE_WIDTH / 2)
+            router.via("GND", point)
+            placed += 1
+    if placed < 2:
+        missing.append(f"capacitor block GND vias ({placed})")
+    snubber_ground = router.at(router.pads_on(snubber, "GND")[0])
+    point = router.free_via(snubber_ground, "GND", start=0.9, stop=2.0, stub_from=snubber_ground)
+    if point is None:
+        missing.append("snubber GND via")
+    else:
+        router.track("GND", pcbnew.F_Cu, [snubber_ground, point], CHANNEL_WIDTH)
+        router.via("GND", point)
+
+    # VFBSMPS: a via under the body, L4 to a via at the upper output capacitor's outer end
+    feedback = inward_via(router, centre, microcontroller, pin["17"], offsets=(0.0,))  # straight in: leaves pin 18 room
+    upper_output_pad = router.pads_on(output_caps[0], "CORE_SUPPLY")[0]
+    upper_output = router.at(upper_output_pad)
+    landing = router.free_via((upper_output[0], pad_box(upper_output_pad)[3]), "CORE_SUPPLY", start=0.5, stop=1.5,
+                              stub_from=upper_output)
+    if feedback is None or landing is None:
+        missing.append("VFBSMPS vias")
+    else:
+        router.track("CORE_SUPPLY", pcbnew.F_Cu, [upper_output, landing], CORE_WIDTH)
+        router.via("CORE_SUPPLY", landing)
+        router.track("CORE_SUPPLY", pcbnew.B_Cu, [feedback, (landing[0], feedback[1]), landing], CORE_WIDTH)
+    if missing:
+        print(f"route_microcontroller_switching_supply: missing {missing}")
+
+
+GUARD_WIDTH = 0.2  # mm, the crystal guard track
+NARROW_GUARD_WIDTH = 0.15  # mm, the board minimum track: the LSE guard's bottom side, between OUT and C22's 3V3 pad
+FIT_MARGIN = 0.003  # mm added to every computed clearance, so rounding never lands a track exactly on the limit
+GUARD_VIA_SPACING = 1.5  # mm between the guard's vias
+
+
+class Crystal:
+    """A crystal block's parts and pads: the crystal, its two load capacitors, the MCU's two pins; for each crystal net
+    (`input`, `output`) the crystal pad, the capacitor's pad and the pin, and the GND pads of the group."""
+
+    def __init__(self, router, block):
+        rows = design_sources.read_connections()
+        self.members = sorted({row["Designator"] for row in rows if row["Block"] == block})
+        self.crystal = next(designator for designator in self.members if designator.startswith("Y"))
+        nets = sorted({str(pad.GetNetname()) for pad in router.footprints[self.crystal].Pads()} - {"GND", ""})
+        self.input = next(net for net in nets if net.endswith("INPUT"))
+        self.output = next(net for net in nets if net.endswith("OUTPUT"))
+        microcontroller = design_sources.microcontroller_designator()
+        self.pin = {net: next(iter(router.pads_on(microcontroller, net))) for net in nets}
+        self.crystal_pad = {net: router.pads_on(self.crystal, net)[0] for net in nets}
+        self.cap_pad = {net: next(router.pads_on(designator, net)[0] for designator in self.members
+                                  if designator != self.crystal and router.pads_on(designator, net)) for net in nets}
+        self.cap = {net: str(self.cap_pad[net].GetParentFootprint().GetReference()) for net in nets}
+        self.grounds = [pad for designator in self.members for pad in router.pads_on(designator, "GND")]
+
+
+def guard_ring(router, crystal, sides):
+    """The GND guard: each side (width, [points]) drawn on L1; every GND pad of the group joined straight to the nearest
+    side; GND vias to L2 along the ring where they fit (the group's courtyards ignored), at least 1.5 mm apart.
+    Returns the vias placed."""
+    pcbnew = router.pcbnew
+    for width, points in sides:
+        router.track("GND", pcbnew.F_Cu, points, width)
+    segments = [(width, start, end) for width, points in sides for start, end in zip(points, points[1:])]
+
+    def nearest_on(segment, point):
+        _, (x1, y1), (x2, y2) = segment
+        length = (x2 - x1) ** 2 + (y2 - y1) ** 2
+        t = 0.0 if length == 0 else max(0.0, min(1.0, ((point[0] - x1) * (x2 - x1) + (point[1] - y1) * (y2 - y1)) / length))
+        return (x1 + t * (x2 - x1), y1 + t * (y2 - y1))
+
+    for pad in crystal.grounds:
+        point = router.at(pad)
+        foot = min((nearest_on(segment, point) for segment in segments), key=lambda spot: distance(spot, point))
+        router.track("GND", pcbnew.F_Cu, [point, foot], GUARD_WIDTH)
+    vias = []
+    for width, start, end in segments:
+        steps = max(1, int(distance(start, end) / 0.25))
+        for index in range(steps + 1):
+            point = (start[0] + (end[0] - start[0]) * index / steps, start[1] + (end[1] - start[1]) * index / steps)
+            if all(distance(point, other) >= GUARD_VIA_SPACING for other in vias) \
+                    and router.via_fits(point, "GND", ignore_courtyards=tuple(crystal.members)):
+                router.via("GND", point)
+                vias.append(point)
+    return vias
+
+
+def route_high_speed_crystal(router):
+    """Footprint doc §8 HSE row: the crystal nets on L1 with no via, a GND guard, no other L1 trace between the crystal
+    and its pins. As placed [Task 9 ruling]: the crystal is turned so its IN pad faces the lane, the IN capacitor stands
+    beside it toward the lane and the OUT capacitor beyond it. IN (the upper pin) drops into its capacitor and the crystal;
+    OUT (the lower pin) runs down past the IN capacitor, between that capacitor's pads and the crystal's pad rows, to the
+    crystal's OUT pad and its capacitor. The guard runs round the group, open only at the lane mouth."""
+    pcbnew = router.pcbnew
+    crystal = Crystal(router, "HSE crystal")
+    width, gap = router.design("Crystal track width"), router.design("Crystal clearance")
+    near = width / 2 + gap + GUARD_WIDTH / 2 + FIT_MARGIN  # centre of a crystal trace to centre of the guard
+    pin_in, pin_out = router.at(crystal.pin[crystal.input]), router.at(crystal.pin[crystal.output])
+    cap_in = router.at(crystal.cap_pad[crystal.input])
+    cap_in_box = pad_box(crystal.cap_pad[crystal.input])
+    crystal_in, crystal_out = router.at(crystal.crystal_pad[crystal.input]), router.at(crystal.crystal_pad[crystal.output])
+    crystal_in_box, crystal_out_box = pad_box(crystal.crystal_pad[crystal.input]), pad_box(crystal.crystal_pad[crystal.output])
+    cap_out, cap_out_box = router.at(crystal.cap_pad[crystal.output]), pad_box(crystal.cap_pad[crystal.output])
+    knee = 1.0  # mm, the 45-degree drop from the pins' row toward the group
+
+    router.track(crystal.input, pcbnew.F_Cu, [pin_in, (cap_in[0] + knee, pin_in[1]), (cap_in[0], pin_in[1] - knee),
+                                              cap_in, crystal_in], width)
+    riser = cap_in_box[1] + gap + width / 2 + FIT_MARGIN  # beside the IN capacitor, toward the pins
+    channel = (crystal_in_box[2] + crystal_out_box[3]) / 2  # between the crystal's pad rows
+    drop = 0.7  # mm, OUT's 45-degree drop: keeps it 0.4 mm and more from IN's
+    router.track(crystal.output, pcbnew.F_Cu, [pin_out, (riser + drop, pin_out[1]), (riser, pin_out[1] - drop),
+                                               (riser, channel), (crystal_out[0], channel), crystal_out], width)
+    router.track(crystal.output, pcbnew.F_Cu, [crystal_out, cap_out], width)
+
+    top = crystal_in_box[3] + gap + GUARD_WIDTH / 2 + FIT_MARGIN
+    bottom = min(crystal_out_box[2], cap_out_box[2]) - gap - GUARD_WIDTH / 2 - FIT_MARGIN
+    left = cap_out_box[0] - gap - GUARD_WIDTH / 2 - FIT_MARGIN
+    right = riser + near
+    top_end = cap_in[0] - near - 0.05  # short of IN's drop
+    right_top = pin_out[1] - drop - 0.6  # below OUT's knee
+    vias = guard_ring(router, crystal, [(GUARD_WIDTH, [(top_end, top), (left, top), (left, bottom), (right, bottom),
+                                                       (right, right_top)])])
+    if len(vias) < 2:
+        print(f"route_high_speed_crystal: {len(vias)} guard vias")
+
+
+def route_low_speed_crystal(router):
+    """Footprint doc §8 LSE row: the crystal nets on L1 with no via, a GND guard ring, L2 solid under it. As placed
+    [Task 9 ruling]: the lane meets the group under the crystal's OUT pad. OUT (the lower pin) rises into that pad and runs
+    on under the crystal to its capacitor; IN (the upper pin) rises beside the crystal, between OUT and the VBAT and VDD
+    capacitors, and runs over the crystal to its IN pad and its capacitor above. The guard runs round the group, open only
+    at the lane mouth; its bottom side is a board-minimum track between OUT and the SMPS input capacitor's pad."""
+    pcbnew = router.pcbnew
+    crystal = Crystal(router, "LSE crystal")
+    width, gap = router.design("Crystal track width"), router.design("Crystal clearance")
+    near = width / 2 + gap + GUARD_WIDTH / 2 + FIT_MARGIN
+    near_narrow = width / 2 + gap + NARROW_GUARD_WIDTH / 2 + FIT_MARGIN
+    pin_in, pin_out = router.at(crystal.pin[crystal.input]), router.at(crystal.pin[crystal.output])
+    crystal_in, crystal_out = router.at(crystal.crystal_pad[crystal.input]), router.at(crystal.crystal_pad[crystal.output])
+    crystal_in_box, crystal_out_box = pad_box(crystal.crystal_pad[crystal.input]), pad_box(crystal.crystal_pad[crystal.output])
+    cap_in, cap_in_box = router.at(crystal.cap_pad[crystal.input]), pad_box(crystal.cap_pad[crystal.input])
+    cap_out = router.at(crystal.cap_pad[crystal.output])
+    others = [(str(footprint.GetReference()), pad) for footprint in router.board.GetFootprints()
+              if str(footprint.GetReference()) not in crystal.members + [design_sources.microcontroller_designator()]
+              for pad in footprint.Pads() if pad.IsOnLayer(pcbnew.F_Cu)]
+    # below the OUT pad's column, the nearest other pad (the SMPS input capacitor); to its right, the VBAT/VDD caps
+    below = max(pad_box(pad)[1] for _, pad in others if pad_box(pad)[3] < crystal_out_box[2] - 0.5
+                and pad_box(pad)[3] > pin_out[1] - 1.0 and pad_box(pad)[0] < crystal_out_box[1] and pad_box(pad)[1] > crystal_out_box[0])
+    beside = [pad_box(pad) for _, pad in others if pad_box(pad)[0] > crystal_out_box[1]
+              and pad_box(pad)[0] < crystal_out_box[1] + 1.5 and pad_box(pad)[2] < crystal_in_box[3] + 1.0
+              and pad_box(pad)[3] > pin_in[1]]
+    out_riser = below + gap + width / 2 + FIT_MARGIN
+    in_riser = out_riser + width + gap + FIT_MARGIN
+    clear_x = {box: box[0] - gap - width / 2 - FIT_MARGIN for box in beside}
+    if any(in_riser > limit for box, limit in clear_x.items() if box[2] < crystal_out_box[2]):
+        raise SystemExit(f"route_low_speed_crystal: no room for IN between OUT and {beside}")
+    over = crystal_in_box[3] + gap + width / 2 + FIT_MARGIN  # IN's run over the crystal
+    under = crystal_in_box[2] - gap - width / 2 - FIT_MARGIN  # OUT's run under it
+    # IN: up beside the crystal, stepping in where a capacitor beside it reaches farther left, then over the crystal
+    path = [pin_in, (in_riser, pin_in[1])]
+    x = in_riser
+    for box in sorted(beside, key=lambda item: item[2]):
+        limit = min(clear_x[box], x)
+        if limit < x and box[2] > pin_in[1]:
+            step_at = box[2] - gap - width / 2 - 0.1
+            path += [(x, step_at), (limit, step_at + (x - limit))]
+            x = limit
+    if x - width / 2 - gap < crystal_out_box[1]:
+        raise SystemExit("route_low_speed_crystal: IN would pass the OUT pad too closely")
+    path += [(x, over), (cap_in[0], over)]
+    router.track(crystal.input, pcbnew.F_Cu, path, width)
+    router.track(crystal.input, pcbnew.F_Cu, [(crystal_in[0], over), crystal_in], width)
+    router.track(crystal.output, pcbnew.F_Cu, [pin_out, (out_riser, pin_out[1]), (out_riser, crystal_out[1])], width)
+    router.track(crystal.output, pcbnew.F_Cu, [(out_riser, under), (cap_out[0], under), cap_out], width)
+
+    right = in_riser + near
+    right_bottom = pin_in[1] + near
+    top = over + near
+    step_x = cap_in_box[1] + gap + GUARD_WIDTH / 2 + FIT_MARGIN
+    upper = cap_in_box[3] + gap + GUARD_WIDTH / 2 + FIT_MARGIN
+    left = min(pad_box(pad)[0] for pad in crystal.grounds) - 0.3
+    bottom = under - near_narrow
+    bottom_end = out_riser - near_narrow
+    vias = guard_ring(router, crystal, [(GUARD_WIDTH, [(right, right_bottom), (right, top), (step_x, top), (step_x, upper),
+                                                       (left, upper), (left, bottom)]),
+                                        (NARROW_GUARD_WIDTH, [(left, bottom), (bottom_end, bottom)])])
+    if len(vias) < 2:
+        print(f"route_low_speed_crystal: {len(vias)} guard vias")
+
+
+VREF_GUARD_PITCH = 0.45  # mm, the VREF+ trace's centre to each GND guard's centre (0.25 mm copper gap at 0.2/0.2)
+ANALOG_WIDTH = 0.25  # mm, VDDA, the bead link and the 3V3 stub
+VREF_WIDTH = 0.2  # mm, VREF+ and VSSA
+
+
+def guard_vias(router, points, away, wanted_spacing=2.5):
+    """GND vias along a guard polyline, each pushed 0.2 mm off the line on the side `away` (+1 left of the line's direction,
+    -1 right), where they fit, at least wanted_spacing apart; each joined to the guard by a short stub. Returns the vias."""
+    pcbnew = router.pcbnew
+    vias = []
+    for start, end in zip(points, points[1:]):
+        length = distance(start, end)
+        if length == 0:
+            continue
+        normal = (-(end[1] - start[1]) / length * away, (end[0] - start[0]) / length * away)
+        for index in range(int(length / 0.25) + 1):
+            on_line = (start[0] + (end[0] - start[0]) * index * 0.25 / length,
+                       start[1] + (end[1] - start[1]) * index * 0.25 / length)
+            point = (on_line[0] + 0.2 * normal[0], on_line[1] + 0.2 * normal[1])
+            if all(distance(point, other) >= wanted_spacing for other in vias) and router.via_fits(point, "GND"):
+                router.track("GND", pcbnew.F_Cu, [on_line, point], GUARD_WIDTH)
+                router.via("GND", point)
+                vias.append(point)
+    return vias
+
+
+def route_analog_supply_and_reference(router):
+    """Footprint doc §8 VDDA/VREF+ row, blocks doc §4 B7/B8: the VREF+ trace to L outer 15 with a GND guard on both sides
+    over solid L2, its filter capacitors at the pin, VSSA joined to the plane at a VDDA capacitor.
+
+    As placed [Task 9 ruling]: the pin 32 capacitor stands in front of pins 33-35, so VREF+ cannot leave pin 35 outward on
+    L1 without cutting that capacitor from its pin. VREF+ leaves inward, under the body, and comes out at the package
+    corner; VDDA drops off pin 36's underside; VSSA leaves pin 34 outward, down the strip beside the pad tips and through
+    the pin 32 capacitor's pad gap to the GND pad of the VDDA capacitor beyond it. VREF+ then runs down past its two
+    capacitors, left under the VDDA parts, up beside them and under the HSE guard, and up the left corridor between the
+    inner hole row and the SMPS capacitors; the VDDA parts sit inside that loop, so no VDDA copper crosses it. The HSE
+    guard's bottom side is VREF+'s upper guard below the crystal."""
+    pcbnew = router.pcbnew
+    microcontroller = design_sources.microcontroller_designator()
+    rows = [row for row in design_sources.read_connections() if row["Designator"] == microcontroller]
+    pin = {"VSSA": router.pad(microcontroller, next(row["Pin number"] for row in rows if row["Pin name"] == "VSSA")),
+           "VREF+": router.pads_on(microcontroller, "VREF+")[0], "VDDA": router.pads_on(microcontroller, "VDDA")[0]}
+    at_pin = design_sources.at_pin_capacitors()
+    values = {designator: part["Name"] for designator, part in design_sources.read_designator_parts().items()}
+    vdda_caps = sorted(designator for designator, (name, _) in at_pin.items() if name == "VDDA")
+    vref_caps = sorted((designator for designator, (name, _) in at_pin.items() if name == "VREF+"),
+                       key=lambda designator: design_sources.capacitance(values[designator]))  # 100 nF first
+    link = designator("Link from VDDA")
+    damper = designator("Damping resistor")
+    bead = designator("Ferrite bead from 3V3")
+    clearance = router.design("clearance")
+    vssa_at, vref_at, vdda_at = (router.at(pin[name]) for name in ("VSSA", "VREF+", "VDDA"))
+    tip = pad_box(pin["VSSA"])[0]
+    # the capacitor in front of pins 33-35 (pin 32's): nearest other at-pin capacitor to the VSSA pad tip
+    blocker = min((designator for designator in at_pin if designator not in vdda_caps + vref_caps),
+                  key=lambda designator: min(distance(router.at(pad), (tip, vssa_at[1]))
+                                             for pad in router.footprints[designator].Pads()))
+    blocker_supply = pad_box(next(pad for pad in router.footprints[blocker].Pads() if str(pad.GetNetname()) != "GND"))
+    blocker_ground = pad_box(router.pads_on(blocker, "GND")[0])
+    vssa_cap = min(vdda_caps, key=lambda designator: distance(router.at(router.pads_on(designator, "GND")[0]), vssa_at))
+    other_vdda_cap = next(designator for designator in vdda_caps if designator != vssa_cap)
+    near_cap, far_cap = vref_caps  # VREF+ 100 nF at the corner, 1 uF below it
+
+    # VSSA: outward, down the strip between the blocker's pads and the pad tips, through the blocker's pad gap
+    strip_x = (blocker_supply[1] + tip) / 2
+    gap_y = (blocker_supply[2] + blocker_ground[3]) / 2
+    vssa_pad = router.pads_on(vssa_cap, "GND")[0]
+    vssa_box = pad_box(vssa_pad)
+    router.track("GND", pcbnew.F_Cu, [vssa_at, (strip_x, vssa_at[1]), (strip_x, gap_y), (vssa_box[1] - 0.2, gap_y)],
+                 VREF_WIDTH)
+
+    # VREF+: inward past pin 36's inner end, down, then diagonally out at the corner into the 100 nF capacitor's pad,
+    # staying inside the 1.5 mm pad-exit circles of pin 35 and that pad
+    near_pad = router.pads_on(near_cap, "VREF+")[0]
+    near_box = pad_box(near_pad)
+    under_x = pad_box(pin["VDDA"])[1] + clearance + VREF_WIDTH / 2 + 0.125
+    corner_y = pad_box(pin["VDDA"])[2] - 0.04
+    drop_x = (vref_at[0] + router.at(near_pad)[0]) / 2
+    router.track("VREF+", pcbnew.F_Cu, [vref_at, (under_x, vref_at[1]), (under_x, corner_y),
+                                        (drop_x, corner_y - (under_x - drop_x)), (drop_x, near_box[3]),
+                                        router.at(near_pad)], VREF_WIDTH)
+    far_pad = router.pads_on(far_cap, "VREF+")[0]
+    far_box = pad_box(far_pad)
+    column_x = (max(near_box[0], far_box[0]) + min(near_box[1], far_box[1])) / 2
+
+    # VDDA: off pin 36's underside, down, then left under the blocker to both VDDA capacitors, the damper and the link
+    vdda_x = (strip_x + drop_x) / 2
+    near_ground = pad_box(router.pads_on(near_cap, "GND")[0])
+    run_y = (blocker_ground[2] + near_ground[3]) / 2
+    vssa_supply = router.pads_on(vssa_cap, "VDDA")[0]
+    other_supply = pad_box(router.pads_on(other_vdda_cap, "VDDA")[0])
+    router.track("VDDA", pcbnew.F_Cu, [vdda_at, (vdda_x, vdda_at[1]), (vdda_x, run_y), (router.at(vssa_supply)[0], run_y),
+                                       router.at(vssa_supply)], ANALOG_WIDTH)
+    router.track("VDDA", pcbnew.F_Cu, [router.at(vssa_supply), (other_supply[1] - 0.15, run_y)], ANALOG_WIDTH)
+    damper_supply = router.pads_on(damper, "VDDA")[0]
+    riser_x = (max(other_supply[0], pad_box(damper_supply)[0]) + min(other_supply[1], pad_box(damper_supply)[1])) / 2
+    router.track("VDDA", pcbnew.F_Cu, [(riser_x, other_supply[2] + 0.1), (riser_x, pad_box(damper_supply)[3] - 0.1)],
+                 ANALOG_WIDTH)
+    link_supply = router.pads_on(link, "VDDA")[0]
+    router.track("VDDA", pcbnew.F_Cu, [router.at(damper_supply), (router.at(link_supply)[0], router.at(damper_supply)[1])
+                                       if pad_box(link_supply)[2] <= router.at(damper_supply)[1] <= pad_box(link_supply)[3]
+                                       else router.at(link_supply)], ANALOG_WIDTH)
+    # the bead: its output to the damper, its 3V3 pad to a via into the L3 pour
+    bead_out = next(pad for pad in router.footprints[bead].Pads() if str(pad.GetNetname()) not in ("3V3", ""))
+    damper_in = router.pads_on(damper, str(bead_out.GetNetname()))[0]
+    router.track(str(bead_out.GetNetname()), pcbnew.F_Cu, [router.at(damper_in), router.at(bead_out)], ANALOG_WIDTH)
+
+    # GND vias: the two VREF+ capacitors share one between their GND pads; the other VDDA capacitor has its own
+    far_ground = pad_box(router.pads_on(far_cap, "GND")[0])
+    shared = (router.at(router.pads_on(near_cap, "GND")[0])[0], (near_ground[2] + far_ground[3]) / 2)
+    router.track("GND", pcbnew.F_Cu, [router.at(router.pads_on(near_cap, "GND")[0]),
+                                      router.at(router.pads_on(far_cap, "GND")[0])], ANALOG_WIDTH)
+    router.via("GND", shared)
+    other_ground_pad = router.pads_on(other_vdda_cap, "GND")[0]
+    other_ground = pad_box(other_ground_pad)
+    other_via = (other_ground[0] - 0.36, router.at(other_ground_pad)[1])
+    router.track("GND", pcbnew.F_Cu, [router.at(other_ground_pad), other_via], ANALOG_WIDTH)
+    router.via("GND", other_via)
+
+    # the loop: down the column past both capacitors, left under the VDDA parts, up beside them, under the HSE guard
+    inside = [pad for designator in (vssa_cap, other_vdda_cap, near_cap, far_cap, damper, bead)
+              for pad in router.footprints[designator].Pads()]
+    inner_y = min(pad_box(pad)[2] for pad in inside) - clearance - GUARD_WIDTH / 2 - 0.1
+    low_y = inner_y - VREF_GUARD_PITCH
+    far_ground_via = (router.at(router.pads_on(far_cap, "GND")[0])[0], inner_y + 0.15)
+    router.track("GND", pcbnew.F_Cu, [router.at(router.pads_on(far_cap, "GND")[0]), far_ground_via], ANALOG_WIDTH)
+    router.via("GND", far_ground_via)
+    inner_x = other_via[0] - 0.3 + 0.05  # the riser's inner guard runs through the other VDDA capacitor's GND via
+    riser_vref_x = inner_x - VREF_GUARD_PITCH
+    hse_area = next(zone for zone in router.board.Zones()
+                    if str(zone.GetZoneName()) == design_sources.CRYSTAL_GUARD_AREA.format(Crystal(router, "HSE crystal").crystal))
+    area_box = hse_area.Outline().BBox()
+    area_bottom = 100 - area_box.GetBottom() / 1e6
+    hse_leg_y = area_bottom - VREF_WIDTH / 2 - 0.11
+    ring = max((track for track in router.board.GetTracks()
+                if track.GetClass() == "PCB_TRACK" and str(track.GetNetname()) == "GND" and track.GetLayer() == pcbnew.F_Cu
+                and abs(track.GetStart().y - track.GetEnd().y) < 1000
+                and area_bottom < document_point(track.GetStart())[1] < area_bottom + 0.6
+                and min(document_point(track.GetStart())[0], document_point(track.GetEnd())[0]) < inner_x
+                < max(document_point(track.GetStart())[0], document_point(track.GetEnd())[0])),
+               key=lambda track: track.GetLength())
+    ring_y = document_point(ring.GetStart())[1]
+    ring_left = min(document_point(ring.GetStart())[0], document_point(ring.GetEnd())[0])
+    # the corridor: between the inner hole row's pads and the nearest pads on its right, from the HSE leg up to the hole
+    holes = [pad for pad in router.footprints[design_sources.MODULE_HOLES_REFERENCE].Pads()]
+    target = next(pad for pad in holes if str(pad.GetNetname()) == "VREF+")
+    target_at = router.at(target)
+    inner_row = [pad for pad in holes if target_at[0] < router.at(pad)[0] < target_at[0] + 4.0
+                 and router.at(pad)[0] != target_at[0]]
+    corridor_left = max(pad_box(pad)[1] for pad in inner_row)
+    corridor_right = min(pad_box(pad)[0] for footprint in router.board.GetFootprints()
+                         if str(footprint.GetReference()) != design_sources.MODULE_HOLES_REFERENCE
+                         for pad in footprint.Pads() if pad_box(pad)[0] > corridor_left
+                         and pad_box(pad)[2] < target_at[1] and pad_box(pad)[3] > hse_leg_y)
+    climb_x = (corridor_left + corridor_right) / 2
+    if corridor_right - corridor_left < 2 * VREF_GUARD_PITCH + GUARD_WIDTH + 2 * clearance:
+        raise SystemExit(f"route_analog_supply_and_reference: corridor {corridor_left:.2f}..{corridor_right:.2f} too narrow")
+    pitch = target_at[1] - max(router.at(pad)[1] for pad in inner_row if router.at(pad)[1] < target_at[1])
+    turn_y = target_at[1] - pitch / 2  # between the two inner holes beside the target, then straight into it: between
+    # the hole columns there is no room for a guard, and that diagonal stays within the holes' 1.4/1.5 mm allowances
+    inner_row_x = min(router.at(pad)[0] for pad in inner_row)
+    hole_radius = max(pad_box(target)[1] - target_at[0], 0.0)
+    guard_end_x = min(router.at(pad)[0] for pad in inner_row) + math.sqrt(
+        (hole_radius + clearance + GUARD_WIDTH / 2 + 0.06) ** 2 - (pitch / 2 - VREF_GUARD_PITCH) ** 2)
+
+    link_vref = router.pads_on(link, "VREF+")[0]
+    router.track("VREF+", pcbnew.F_Cu, [router.at(near_pad), (column_x, router.at(near_pad)[1]), (column_x, low_y),
+                                        (riser_vref_x, low_y), (riser_vref_x, hse_leg_y), (climb_x, hse_leg_y),
+                                        (climb_x, turn_y), (inner_row_x, turn_y), target_at], VREF_WIDTH)
+    router.track("VREF+", pcbnew.F_Cu, [(router.at(link_vref)[0], low_y), router.at(link_vref)], VREF_WIDTH)
+    router.track("VREF+", pcbnew.F_Cu, [(column_x, router.at(far_pad)[1]), router.at(far_pad)], VREF_WIDTH)
+
+    # guards: the inner side broken where the link's stub crosses it; the outer side one line out to the corridor
+    gap = VREF_WIDTH / 2 + clearance + GUARD_WIDTH / 2 + 0.05
+    link_x = router.at(link_vref)[0]
+    inner_right = [(column_x - VREF_WIDTH / 2 - clearance - GUARD_WIDTH / 2 - 0.05, inner_y), (link_x + gap, inner_y)]
+    inner_left = [(link_x - gap, inner_y), (inner_x, inner_y), (inner_x, ring_y)]
+    upper = [(ring_left, ring_y), (climb_x + VREF_GUARD_PITCH, ring_y), (climb_x + VREF_GUARD_PITCH, turn_y + VREF_GUARD_PITCH),
+             (guard_end_x, turn_y + VREF_GUARD_PITCH)]
+    outer = [(column_x + VREF_GUARD_PITCH, low_y + 0.6), (column_x + VREF_GUARD_PITCH, low_y - VREF_GUARD_PITCH),
+             (riser_vref_x - VREF_GUARD_PITCH, low_y - VREF_GUARD_PITCH),
+             (riser_vref_x - VREF_GUARD_PITCH, hse_leg_y - VREF_GUARD_PITCH),
+             (climb_x - VREF_GUARD_PITCH, hse_leg_y - VREF_GUARD_PITCH),
+             (climb_x - VREF_GUARD_PITCH, turn_y - VREF_GUARD_PITCH), (guard_end_x, turn_y - VREF_GUARD_PITCH)]
+    for points in (inner_right, inner_left, upper, outer):
+        router.track("GND", pcbnew.F_Cu, points, GUARD_WIDTH)
+    # the outer guard to each GND hole of the inner row it passes
+    for pad in inner_row:
+        if str(pad.GetNetname()) == "GND" and hse_leg_y < router.at(pad)[1] < turn_y:
+            router.track("GND", pcbnew.F_Cu, [(climb_x - VREF_GUARD_PITCH, router.at(pad)[1]), router.at(pad)], GUARD_WIDTH)
+    stitched = guard_vias(router, outer, away=+1) + guard_vias(router, upper, away=-1)
+    # last, inside the loop: the bead's 3V3 via into the L3 pour, and the VSSA capacitor's plane via
+    bead_supply = router.pads_on(bead, "3V3")[0]
+    pour = next(zone for zone in router.board.Zones() if str(zone.GetZoneName()) == POUR_NAME)
+    loop_parts = (vssa_cap, other_vdda_cap, near_cap, far_cap, damper, bead, blocker)
+    for pad, net, inside_outline in ((bead_supply, "3V3", pour.Outline()), (vssa_pad, "GND", None)):
+        spot = router.free_via(router.at(pad), net, inside=inside_outline, start=0.6, stop=2.0, stub_from=router.at(pad),
+                               stub_width=ANALOG_WIDTH, ignore_courtyards=loop_parts)
+        if spot is None:
+            raise SystemExit(f"route_analog_supply_and_reference: no {net} via spot for {pad.GetParentFootprint().GetReference()}")
+        router.track(net, pcbnew.F_Cu, [router.at(pad), spot], ANALOG_WIDTH)
+        router.via(net, spot)
+    if len(stitched) < 4:
+        print(f"route_analog_supply_and_reference: {len(stitched)} guard vias")
+
+
+# ---------------------------------------------------------------- Step 4: the supply groups
+
+# Where the parts stood when the supply copper below was laid out by hand (document mm, KiCad angle). The waypoints are
+# coordinates on this placement; if a part moves, the route stops instead of laying copper across pads.
+SUPPLY_PLACEMENT = {
+    "U2": (-12.1, 29.4, 0), "L2": (-16.6, 27.65, 180), "C38": (-8.525, 27.705, 270), "C37": (-16.95, 32.45, 0),
+    "R10": (-11.875, 31.995, 0), "R9": (-11.875, 34.0, 180), "C40": (-8.575, 34.275, 0), "R11": (-5.275, 34.455, 0),
+    "J1": (13.97, 31.59, 180), "C39": (8.8, 24.62, 270), "R8": (12.45, 25.25, 270), "R7": (15.35, 25.213, 270),
+    "U6": (12.25, 20.88, 90),
+    "D3": (16.45, 19.74, 90), "R16": (15.725, 15.029, 0), "U5": (11.151, 15.297, 0), "C46": (8.074, 13.137, 90),
+    "SW1": (-16.5, 20.0, 90), "D5": (-16.6, 13.2, 90), "R19": (8.128, 16.647, 90), "C43": (7.907, 19.911, 90),
+    "D2": (4.836, 19.05, 90), "U4": (5.725, 8.101, 0), "Q1": (-3.0, 11.5, 0), "Q2": (0.825, 11.699, 90),
+    "Q3": (0.532, 15.526, 0), "Q4": (4.55, 13.601, 0), "D1": (-1.2, 19.6, 0), "C47": (-3.2, 14.4, 0),
+    "C48": (0.604, 8.686, 0), "U3": (-7.3, 9.903, 0), "R15": (0.782, 22.902, 0),
+}
+SUPPLY_WIDTH = 0.4  # mm, the Supply class width (fabrication-rules.csv)
+SIGNAL_WIDTH = 0.2  # mm, the Signal class width
+VBUS_OVER_CONTACTS = 30.8  # mm: y of the VBUS track above J1's B row, 0.2 mm clear of the CC2 and D- vias below it
+
+
+def expect_placement(router, designators):
+    """Stop unless each footprint stands where SUPPLY_PLACEMENT says (0.01 mm, 0.1 degree)."""
+    moved = []
+    for name in designators:
+        x, y, angle = SUPPLY_PLACEMENT[name]
+        footprint = router.footprints[name]
+        at = document_point(footprint.GetPosition())
+        if distance(at, (x, y)) > 0.01 or abs((footprint.GetOrientationDegrees() - angle + 180) % 360 - 180) > 0.1:
+            moved.append(f"{name} at ({at[0]:.3f}, {at[1]:.3f}) {footprint.GetOrientationDegrees():g} deg")
+    if moved:
+        raise SystemExit(f"{router.name}: the hand-laid supply copper assumes SUPPLY_PLACEMENT; moved: {moved}")
+
+
+PG_VIA = (-13.85, 30.65)  # the regulator's PG led out to L3, left of the ORed node's upper L3 area
+
+
+def route_regulator_loops(router):
+    """Power-path doc §3.7 constraint 2 and TPS62903-Q1 §9.6.1 (p. 43): the input capacitor beside VIN and GND, a via on
+    each at the pin; the switch node on L1 alone, no via, pin to inductor; the output from the inductor into the output
+    capacitor; VOS and the feedback divider's top sensed at the output capacitor (Kelvin, on L4 to a star via beside it);
+    FB, SS and MODE to their parts; EN and PG led out to vias for Task 10 and route_protection_signals."""
+    pcbnew = router.pcbnew
+    expect_placement(router, ("U2", "L2", "C38", "C37", "R10", "R9", "C40", "R11"))
+    top, inner = pcbnew.F_Cu, pcbnew.B_Cu
+    # switch node: the 0.25 mm pad escape (1.0 mm, ends on the 0.25 mm pin), then pad-wide copper into the inductor
+    router.track("REGULATOR_SWITCH_NODE", top, [(-12.85, 29.15), (-13.85, 29.15)], 0.25)
+    router.track("REGULATOR_SWITCH_NODE", top, [(-13.85, 29.15), (-14.8, 29.15)], 0.6)
+    # VIN: pin 6 to its via in the corner between MODE and the input capacitor (the pad escape, under 1.0 mm), on into
+    # the capacitor; the capacitor's far side to two ORED vias into the L3 ORed-node zone
+    router.track("ORED_SUPPLY", top, [(-11.0, 29.65), (-10.25, 29.85)], 0.3)
+    router.via("ORED_SUPPLY", (-10.25, 29.85))
+    router.track("ORED_SUPPLY", top, [(-10.25, 29.85), (-9.55, 29.5)], 0.6)
+    router.track("ORED_SUPPLY", top, [(-7.5, 29.25), (-6.3, 29.25), (-5.45, 29.25)], 0.6)
+    for via in ((-6.3, 29.25), (-5.45, 29.25)):
+        router.via("ORED_SUPPLY", via)
+    # GND: pin 4 down to a via and on into the input capacitor's GND pad; two more GND vias under the capacitor's body
+    router.track("GND", top, [(-11.6, 28.35), (-11.6, 27.45), (-11.6, 26.23), (-9.5, 26.23)], 0.6)
+    router.via("GND", (-11.6, 27.45))
+    for x in (-9.15, -7.95):
+        router.via("GND", (x, 27.45))
+        router.track("GND", top, [(x, 27.45), (x, 26.5)], 0.5)
+    # EN out between the GND pin and the input capacitor to a via (Task 10 joins it to the enable divider); PG out to a
+    # via beside the feedback pin (route_protection_signals takes it on along L3)
+    router.track("REGULATOR_ENABLE", top, [(-11.1, 29.15), (-10.6, 29.15), (-10.6, 27.6)], SIGNAL_WIDTH)
+    router.via("REGULATOR_ENABLE", (-10.6, 27.6))
+    router.track("3V3_POWER_GOOD", top, [(-13.1, 29.65), (-13.45, 29.65), PG_VIA], SIGNAL_WIDTH)
+    router.via("3V3_POWER_GOOD", PG_VIA)
+    # output: inductor to the output capacitor, pad-wide; the capacitor's GND to two vias
+    router.track("3V3", top, [(-18.3, 29.6), (-18.3, 31.4)], 1.0)
+    router.track("GND", top, [(-15.65, 30.6), (-15.25, 30.6), (-14.8, 30.6)], 0.5)
+    router.track("GND", top, [(-15.25, 30.6), (-15.25, 31.35)], 0.6)
+    for via in ((-15.65, 30.6), (-14.8, 30.6)):
+        router.via("GND", via)
+    # VOS and the divider's top: each its own L4 line to one star via beside the output capacitor, one stub into its pad
+    star = (-16.8, 30.55)
+    router.track("3V3", top, [(-12.6, 28.3), (-12.6, 27.4)], 0.25)
+    router.via("3V3", (-12.6, 27.4))
+    router.track("3V3", inner, [(-12.6, 27.4), (-16.8, 27.4), star], SUPPLY_WIDTH)
+    router.track("3V3", top, [(-10.75, 33.55), (-10.0, 33.05)], SUPPLY_WIDTH)
+    router.via("3V3", (-10.0, 33.05))
+    router.track("3V3", inner, [(-10.0, 33.05), (-16.8, 33.05), star], SUPPLY_WIDTH)
+    router.via("3V3", star)
+    router.track("3V3", top, [star, (-18.1, 31.45)], SUPPLY_WIDTH)
+    # FB through the divider's bottom resistor to its top; SS to its capacitor; MODE to its resistor
+    router.track("REGULATOR_FEEDBACK", top, [(-12.6, 30.5), (-12.6, 32.0), (-12.6, 33.6)], 0.25)
+    router.track("REGULATOR_SOFT_START", top, [(-12.1, 30.55), (-12.1, 30.99), (-9.35, 30.99), (-9.35, 34.1)], SIGNAL_WIDTH)
+    router.track("REGULATOR_MODE", top, [(-11.6, 30.45), (-6.2, 30.45), (-6.2, 34.1)], SIGNAL_WIDTH)
+    # the small parts' GND pads to the plane
+    for via, pad_point in (((-10.05, 32.0), (-10.75, 32.0)), ((-7.8, 33.1), (-7.8, 34.0)), ((-4.36, 33.1), (-4.36, 34.1))):
+        router.via("GND", via)
+        router.track("GND", top, [via, pad_point], SUPPLY_WIDTH)
+
+
+# mm, the ORed-node zones on L3: below the bus band (clear of the neck's left side and of USB_POWER_GOOD's L3 route at
+# x >= 9) and above it (clear of PG's climb at x -13.85 and of the L3 routes along the +y edge)
+ORED_LOWER = (-7.2, 7.4, 4.0, 19.3)
+ORED_UPPER = (-13.3, 7.4, 27.4, 34.0)
+
+
+def route_supply_path(router):
+    """Power-path doc §2.2 "Series stacks" and USB-C doc §5.4 "Stack": VIN holes -> VIN TVS -> VIN ideal diode; J1's four
+    VBUS contacts -> VBUS capacitor and TVS -> over-voltage switch IN; switch OUT -> TVS and capacitor -> USB ideal diode;
+    both ideal-diode drains, their controllers' cathodes and output capacitors on the ORed node: an L3 zone each side of
+    the 3V3 bus band, joined under it on L4 (constraint 6 asks about 645 mm^2; check_supply_path prints what is built)."""
+    pcbnew = router.pcbnew
+    expect_placement(router, ("J1", "C39", "R8", "R7", "D3", "R16", "U5", "C46", "D2", "U4", "Q1", "Q2", "D1", "C47",
+                              "C48", "U3", "C38"))
+    top, inner, layer3 = pcbnew.F_Cu, pcbnew.B_Cu, pcbnew.In2_Cu
+    # VIN: the three half-pitch holes, then down to the TVS, then round SW2 to the ideal diode's source (touching the
+    # controller's pin 6 on the way)
+    router.track("VIN", top, [(-1.27, 33.02), (-1.27, 30.48), (-1.27, 27.94), (-2.6, 26.6), (-2.6, 20.3)], 1.0)
+    router.track("VIN", top, [(-3.6, 18.7), (-5.3, 17.2), (-5.3, 10.7), (-4.2, 10.7)], 0.6)
+    # VBUS_CONNECTOR at J1: each orientation's pair (A9/B4, A4/B9) joined across the contact rows by two 0.3 mm pad
+    # escapes that meet halfway. B4 goes up past the B row to a track over the contacts (under J1's body) that runs left
+    # between the shield legs and down to the capacitor, and right to B9's via; from that via along L4 down the right side
+    # to the TVS. Nothing leaves the A row downward, which leaves the A row's underside to the USB pair and the CC
+    # resistors [Task 9 ruling]
+    for upper, lower, middle in (((12.72, 29.0), (12.47, 27.94), (12.595, 28.47)),
+                                 ((15.22, 29.0), (15.47, 27.94), (15.345, 28.47))):
+        router.track("VBUS_CONNECTOR", top, [upper, middle], 0.3)
+        router.track("VBUS_CONNECTOR", top, [middle, lower], 0.3)
+    over = VBUS_OVER_CONTACTS
+    router.track("VBUS_CONNECTOR", top, [(12.67, 29.6), (12.67, 30.6)], SIGNAL_WIDTH)  # pad escape, 1.0 mm
+    router.track("VBUS_CONNECTOR", top, [(12.67, 30.6), (12.67, over)], SUPPLY_WIDTH)
+    router.track("VBUS_CONNECTOR", top, [(8.7, 26.2), (8.7, over), (12.67, over), (15.22, over), (15.22, 30.25)],
+                 SUPPLY_WIDTH)
+    router.track("GND", top, [(8.8, 22.9), (8.8, 22.0)], SUPPLY_WIDTH)  # the capacitor's ground pad to its via
+    router.via("GND", (8.8, 22.0))
+    router.track("VBUS_CONNECTOR", top, [(15.22, 29.5), (15.22, 30.25)], 0.3)
+    router.via("VBUS_CONNECTOR", (15.22, 30.25))
+    router.track("VBUS_CONNECTOR", inner, [(15.22, 30.25), (16.8, 28.67), (16.8, 18.85), (18.1, 17.55)], SUPPLY_WIDTH)
+    router.via("VBUS_CONNECTOR", (18.1, 17.55))
+    router.track("VBUS_CONNECTOR", top, [(18.1, 17.55), (17.0, 17.55)], SUPPLY_WIDTH)
+    # TVS -> the over-voltage divider's top pad -> the switch's IN pins (a bar along pins 11-14, pins 9-10 under it), all
+    # at the class width: the bars run along the 0.6 mm pin length, clear of the exposed pad
+    router.track("VBUS_CONNECTOR", top, [(15.7, 16.7), (14.8, 15.8), (14.8, 15.0)], 0.6)
+    router.track("VBUS_CONNECTOR", top, [(14.6, 14.8), (12.55, 14.8)], SUPPLY_WIDTH)
+    router.track("VBUS_CONNECTOR", top, [(12.55, 15.55), (12.55, 15.05), (12.55, 14.55), (12.55, 14.05)], SUPPLY_WIDTH)
+    router.track("VBUS_CONNECTOR", top, [(11.45, 13.25), (11.9, 13.25), (12.55, 13.25), (12.55, 14.05)], SUPPLY_WIDTH)
+    # VBUS_PROTECTED: a bar along OUT pins 3-6, pins 7-8 under it; to the output capacitor, the TVS, the ideal diode's
+    # source and the controller's ANODE and EN pins
+    router.track("VBUS_PROTECTED", top, [(9.75, 15.55), (9.75, 15.05), (9.75, 14.55), (9.75, 14.05)], SUPPLY_WIDTH)
+    router.track("VBUS_PROTECTED", top, [(9.75, 14.05), (10.4, 13.45)], SUPPLY_WIDTH)
+    router.track("VBUS_PROTECTED", top, [(10.4, 13.25), (10.85, 13.25)], SUPPLY_WIDTH)  # 0.2 mm short of pins 9-10's link
+    # to the output capacitor from pins 7-8, below pin 6, so USB_POWER_GOOD can pass down from pin 2 to its via
+    router.track("VBUS_PROTECTED", top, [(10.4, 13.25), (9.75, 12.6), (8.4, 12.6)], SUPPLY_WIDTH)
+    router.track("VBUS_PROTECTED", top, [(7.6, 12.2), (6.9, 12.9), (6.9, 15.0), (5.6, 16.3)], SUPPLY_WIDTH)
+    router.track("VBUS_PROTECTED", top, [(7.5, 11.9), (7.0, 11.4), (7.0, 9.75), (7.0, 9.1)], SUPPLY_WIDTH)
+    router.track("VBUS_PROTECTED", top, [(7.0, 9.75), (3.3, 9.75), (2.6, 9.75), (1.9, 10.45)], SUPPLY_WIDTH)
+    router.track("VBUS_PROTECTED", top, [(3.3, 9.75), (3.3, 7.15), (4.2, 7.15)], SUPPLY_WIDTH)
+    # the ORed node: L1 pads to vias, an L3 zone below the bus band and one above, joined on L4 under the band
+    router.track("ORED_SUPPLY", top, [(-1.6, 11.5), (-0.75, 12.55), (0.82, 12.55)], 0.6)
+    router.via("ORED_SUPPLY", (-0.75, 12.55))
+    for via, pad_point in (((-4.15, 15.85), (-4.15, 15.0)), ((-0.35, 7.3), (-0.35, 8.2)), ((-5.0, 8.95), (-5.6, 8.95)),
+                           ((6.86, 6.3), (6.86, 7.15))):
+        router.via("ORED_SUPPLY", via)
+        router.track("ORED_SUPPLY", top, [pad_point, via], SUPPLY_WIDTH)
+    hop = [(2.95, 17.85), (2.95, 18.7), (2.95, 28.0), (3.85, 28.0)]
+    for via in hop:
+        router.via("ORED_SUPPLY", via)
+    router.track("ORED_SUPPLY", inner, hop, 1.0)
+    for name, (left, right, bottom, top_edge) in (("ORed node lower", ORED_LOWER), ("ORed node upper", ORED_UPPER)):
+        router.zone("ORED_SUPPLY", layer3, [(left, top_edge), (right, top_edge), (right, bottom), (left, bottom)],
+                    priority=1, name=name, thermal=False)
+
+
+def route_rail_ground_leg(router):
+    """Review Focus 1 (footprint doc §6 D2; power-path doc §2.5): the three half-pitch rail-GND holes to the VIN TVS's
+    rail side, on to both ground-leg MOSFETs' drains (separate tracks, no shared pour); each MOSFET's source to the GND
+    plane by its own via."""
+    pcbnew = router.pcbnew
+    expect_placement(router, ("D1", "Q3", "Q4", "R15"))
+    top = pcbnew.F_Cu
+    router.track("RAIL_GND", top, [(1.27, 33.02), (1.27, 30.48), (1.27, 27.94), (2.9, 26.3), (2.9, 21.2), (1.9, 20.2)],
+                 0.8)
+    router.track("RAIL_GND", top, [(1.5, 18.6), (1.5, 15.5)], 0.8)
+    # the second MOSFET's drain: between the first one's gate and the second one's pins 1 and 2, at the class width
+    router.track("RAIL_GND", top, [(1.5, 15.5), (2.45, 15.5), (2.45, 13.6), (5.4, 13.6)], SUPPLY_WIDTH)
+    for via, pad_point in (((-0.4, 13.7), (-0.4, 14.5)), ((2.2, 12.3), (3.2, 12.65))):
+        router.via("GND", via)
+        router.track("GND", top, [via, pad_point], SUPPLY_WIDTH)
+
+
+# the USB pair's vias (document mm). D+ joins its two contacts in J1's contact strip; D- cannot, because the contact rows put
+# D+ between A7 and B7, so B7 goes up to a via above the B row, along L4 and up again into A7's track, on the connector
+# side of the ESD array: in either plug orientation the pair runs through the array's pads [Task 9 ruling]
+D_MINUS_CONTACT_VIA = (14.22, 30.0)  # above contact B7, under J1's body
+D_MINUS_JOIN_VIA = (11.3, 23.5)  # on A7's track where it turns down to the ESD array
+ESD_VIAS = {"PA11": (11.3, 18.6), "PA12": (13.2, 18.6)}  # below the ESD array's data pads: the pair flows through them
+RING_VIAS = {"PA11": (11.75, -5.75), "PA12": (11.6, -4.85)}  # inside the pad ring at pins 100 and 101, 0.9 mm apart
+PAIR_CHANNEL = {"PA11": 4.2, "PA12": 4.65}  # x of the L4 run up the 123/124 split, between the top-edge fan-outs
+# above contact B5; between C39's pads, under its body: every via in the 3V3 bus band (D- join, ESD ground, C39's ground,
+# CC2) takes its own column across the band, so no cut across the bus crosses two voids [Task 9 ruling]
+CC2_VIAS = ((13.3, 30.1), (10.05, 24.8))
+ESD_GROUND_VIA = (12.45, 22.9)  # above the ESD array's ground pad, 1.15 mm right of the D- join via's column
+
+
+def route_usb_pair(router):
+    """Footprint doc §8 "Routes under the package body" and USB-C doc §4 (f): from J1 the pair runs down on L1 between the
+    CC resistors and through the ESD array's data pads to a via under each; on L4 west, down the channel between the
+    top-edge fan-outs and under the package body to a via inside the pad ring at each pin; on L1 from each pin to its hole
+    through the R inner gap below the hole. CC1 and CC2 leave J1 here too: their contacts sit between the pair's."""
+    pcbnew = router.pcbnew
+    expect_placement(router, ("J1", "U6", "R7", "R8"))
+    top, inner = pcbnew.F_Cu, pcbnew.B_Cu
+    width = router.design("USB pair track width")
+    # at J1: D+ from B6 straight down, then a diagonal into A6 clear of B7 and A7
+    router.track("PA12", top, [(13.75, 29.1), (13.75, 28.5), (14.47, 27.9)], width)
+    router.track("PA11", top, [(14.22, 29.55), D_MINUS_CONTACT_VIA], width)
+    router.via("PA11", D_MINUS_CONTACT_VIA)
+    upper, lower = CC2_VIAS
+    router.track("CC2", top, [(13.22, 29.55), upper], SIGNAL_WIDTH)
+    router.via("CC2", upper)
+    router.track("CC2", inner, [upper, (13.3, 27.25), lower], SIGNAL_WIDTH)
+    router.via("CC2", lower)
+    router.track("CC2", top, [lower, (11.25, 26.0), (12.0, 26.0)], SIGNAL_WIDTH)
+    router.track("CC1", top, [(14.97, 27.35), (14.97, 26.4)], SIGNAL_WIDTH)
+    # the pair down from the A row between R8 and R7 (D+ steps in beside D- at the pair's gap), D- west below R8, both
+    # into the ESD array's pads from the connector side; each pad's far end leads to the pair's via
+    router.track("PA11", top, [(13.47, 27.35), (13.47, 23.5), D_MINUS_JOIN_VIA, (11.3, 20.4)], width)
+    router.track("PA12", top, [(14.47, 27.35), (14.47, 27.1), (13.92, 26.55), (13.92, 23.2), (13.2, 22.48), (13.2, 20.4)],
+                 width)
+    for net, via in ESD_VIAS.items():
+        router.track(net, top, [(via[0], 19.5), via], width)
+        router.via(net, via)
+    # the ESD array's ground pad, boxed in by the pair: a via into the plane. R8's ground pad joins C39's on L1 (C39's via
+    # takes it to the plane), so it adds no void to the 3V3 bus band
+    router.track("GND", top, [(ESD_GROUND_VIA[0], 22.3), ESD_GROUND_VIA], 0.3)
+    router.via("GND", ESD_GROUND_VIA)
+    router.track("GND", top, [(11.9, 24.15), (10.75, 24.15), (10.1, 23.5)], 0.3)
+    # L4: B7's via down to its join with A7's track; from the ESD array's vias both runs west, down the channel and
+    # under the body
+    minus, plus = PAIR_CHANNEL["PA11"], PAIR_CHANNEL["PA12"]
+    router.track("PA11", inner, [D_MINUS_CONTACT_VIA, (14.22, 24.2), (13.52, 23.5), D_MINUS_JOIN_VIA], width)
+    router.via("PA11", D_MINUS_JOIN_VIA)
+    router.track("PA11", inner, [ESD_VIAS["PA11"], (minus, 18.6), (minus, -5.75), RING_VIAS["PA11"]], width)
+    router.track("PA12", inner, [ESD_VIAS["PA12"], (13.2, 18.0), (plus, 18.0), (plus, -4.85), RING_VIAS["PA12"]], width)
+    # L1 at the MCU: each ring via to its pin; the pin's stub to its hole through the R inner gap below the hole
+    for net, via in RING_VIAS.items():
+        router.via(net, via)
+    router.track("PA11", top, [RING_VIAS["PA11"], (12.6, -5.41)], width)
+    router.track("PA12", top, [RING_VIAS["PA12"], (12.6, -4.91)], width)
+    router.track("PA11", top, [(13.8, -5.41), (22.6, -5.41), (22.6, -2.54), (25.4, -2.54), (26.3, -1.7)], width)
+    router.track("PA12", top, [(13.8, -4.91), (22.15, -4.91), (22.15, 0.0), (25.4, 0.0), (26.3, 0.85)], width)
+
+
+# NRST and SWO under the package body (document mm). Each drops through a via inside the pad ring at its pin, crosses on
+# L4 and leaves under the right edge between pins 96 and 99, NRST below SWO; a short climb under the pad row (pins 96-108
+# fan out on L1 and leave L4 free there), east on a shelf between the at-pin capacitors' vias, and up at x 16-17 to the
+# holes' level. Keeping low and inboard leaves x 17-23 for the L4 traces into R inner 15-18 (from the pins below) and
+# the area above the package for the top edge's L4 fan-out to rise through to R inner 20-27 above both [Task 9 ruling]
+NRST_RING_VIA = (-6.6, -14.41)  # inboard of pin 27, between the at-pin vias at y -10.66 and -16.16
+SWO_RING_VIA = (0.04, -1.15)  # inboard of pin 132: pin 130's stub bends left under pin 131, leaving pin 129's 3V3 via
+# room on its own side (route_under_body_signals runs before route_decoupling_and_ground_vias, which places that via)
+UNDER_BODY_EXIT = {"NRST": -7.0, "PB3": -6.5}  # y where each leaves under the right edge (pins 96-99 span -7.41..-5.91)
+UNDER_BODY_CLIMB = {"NRST": 13.05, "PB3": 12.6}  # x of each short climb, under the right pad row
+UNDER_BODY_SHELF = {"NRST": -5.3, "PB3": -4.85}  # y of each run east, between the vias at y -6.11 and -3.96
+UNDER_BODY_RISE = {"NRST": 16.65, "PB3": 16.2}  # x of each climb to the holes, between the vias at x 15.21 and 17.48
+SWO_WEDGE_VIA = (21.0, 13.4)  # SWO up to L1 where the L1 fan-out leaves the gap between PA14's and PA15's traces
+
+
+def route_under_body_signals(router):
+    """Footprint doc §8 "Routes under the package body": NRST (pin 27) and SWO (PB3, pin 130) on L4 inside the pad ring,
+    out under the right edge between pins 96 and 99; NRST through the R inner gap 19/20 to R outer 20. Two traces at
+    0.2/0.16 mm do not fit that gap, nor the strip between the rows, and PD2's L4 trace lands on R inner 20 from inboard,
+    so SWO rises through one via into the L1 fan-out's free gap and passes the R inner gap 20/21 on L1 to R outer 21
+    [Task 9 ruling]."""
+    pcbnew = router.pcbnew
+    top, inner = pcbnew.F_Cu, pcbnew.B_Cu
+    nrst_exit, swo_exit = UNDER_BODY_EXIT["NRST"], UNDER_BODY_EXIT["PB3"]
+    nrst_climb, swo_climb = UNDER_BODY_CLIMB["NRST"], UNDER_BODY_CLIMB["PB3"]
+    nrst_shelf, swo_shelf = UNDER_BODY_SHELF["NRST"], UNDER_BODY_SHELF["PB3"]
+    nrst_rise, swo_rise = UNDER_BODY_RISE["NRST"], UNDER_BODY_RISE["PB3"]
+    # NRST: pin 27 to its ring via; on L4 east, diagonally up to the exit, out, along the shelf and up, east through the
+    # gap below R inner 20 and into R outer 20 from below
+    router.track("NRST", top, [(-7.6, -14.41), NRST_RING_VIA], SIGNAL_WIDTH)
+    router.via("NRST", NRST_RING_VIA)
+    turn = nrst_exit - NRST_RING_VIA[1]  # the 45 degree climb's run
+    router.track("NRST", inner, [NRST_RING_VIA, (10.41 - turn, NRST_RING_VIA[1]), (10.41, nrst_exit), (nrst_climb, nrst_exit),
+                                 (nrst_climb, nrst_shelf), (nrst_rise, nrst_shelf), (nrst_rise, 12.7), (25.4, 12.7),
+                                 (26.1, 13.4)], SIGNAL_WIDTH)
+    # SWO: pin 130 to its ring via; on L4 south, under the USB pair's corner, out above NRST and up inside it to the
+    # wedge via; on L1 through the gap above R inner 20 into R outer 21 from below
+    router.track("PB3", top, [(0.79, -0.1), (0.79, -0.4), SWO_RING_VIA], SIGNAL_WIDTH)
+    router.via("PB3", SWO_RING_VIA)
+    router.track("PB3", inner, [SWO_RING_VIA, (SWO_RING_VIA[0], swo_exit), (swo_climb, swo_exit), (swo_climb, swo_shelf),
+                                (swo_rise, swo_shelf), (swo_rise, SWO_WEDGE_VIA[1]), SWO_WEDGE_VIA], SIGNAL_WIDTH)
+    router.via("PB3", SWO_WEDGE_VIA)
+    router.track("PB3", top, [SWO_WEDGE_VIA, (22.84, 15.24), (25.4, 15.24), (26.2, 16.04)], SIGNAL_WIDTH)
+
+
+# NRST's RESET branch on L3 (document mm). The doc's climb at x -14..-16 runs into the SMPS block's ground vias (x -14.94
+# and -15.89); x -17.15 passes between the via columns at x -16.39 and -17.92 [Task 9 ruling]
+RESET_CLIMB_X = -17.15
+RESET_BUTTON_VIA = (-18.5, 14.9)  # below the button's lower NRST pad, beside the ESD diode's NRST pin, inboard of x -19
+
+
+def route_reset_branch(router):
+    """Footprint doc §8 "NRST's RESET branch": from NRST's via inside the pad ring, a stub on L3 west out of the 3V3 pour
+    (a dead-end notch), a climb outside the pour, under L2, clear of the neck, to a via at the RESET button; on L1 to the
+    button's NRST pad and to the ESD diode's NRST pin beside it."""
+    pcbnew = router.pcbnew
+    expect_placement(router, ("SW1", "D5"))
+    top, layer3 = pcbnew.F_Cu, pcbnew.In2_Cu
+    turn = RESET_CLIMB_X - RESET_BUTTON_VIA[0]  # the 45 degree jog's run, onto the via
+    router.track("NRST", layer3, [NRST_RING_VIA, (RESET_CLIMB_X, NRST_RING_VIA[1]),
+                                  (RESET_CLIMB_X, RESET_BUTTON_VIA[1] - turn), RESET_BUTTON_VIA], SIGNAL_WIDTH)
+    router.via("NRST", RESET_BUTTON_VIA)
+    router.track("NRST", top, [RESET_BUTTON_VIA, (RESET_BUTTON_VIA[0], 15.9)], SIGNAL_WIDTH)  # the lower pad's bottom end
+    router.track("NRST", top, [RESET_BUTTON_VIA, (-17.55, 13.95), (-17.55, 12.6)], SIGNAL_WIDTH)  # the diode's pin 1
+
+
+# The protection chips' five signals (document mm) [Task 9 ruling]. The TPS25940A-Q1 sits below the L3 3V3-hole bus band
+# (y 19.9-26.9) while IMON's, FLT's and DEVSLP's holes lie above it, so those three hop the band: on L1 from their pins to a
+# via just above the USB pair's L4 run, north on L4 inside the pair's hook (no fan-out runs there), west below J1's left
+# shield legs and up through a via in the column at x 7.9 left of them. West-to-east order is DEVSLP, FLT, IMON at the
+# pins and on L4; in the column FLT is lowest and DEVSLP highest, so nothing crosses. On L3: FLT east just above the band
+# and below J1's lower legs, into the strip between the hole rows through R inner gap 25/26 (the first above the band) and
+# down it into R inner 19 from outboard; IMON east under J1 between its vias and its upper legs, up the corridor into
+# R inner 28; DEVSLP north and west along the +y edge into L inner 28. PGOOD drops to L3 below U5, leaves the pocket the
+# bus, its neck and the pour close round U5 through the slot between the pour's top and the bus's bottom, and runs down
+# beside the pour into R inner 10. PG crosses over the bus's left end and down the left corridor, outboard of the RESET
+# branch, into L inner 19.
+PROTECTION_DOWN_VIAS = {"USB_LOW_CURRENT_MODE": (9.1, 19.6), "USB_FAULT": (9.8, 19.2), "USB_CURRENT_MONITOR": (10.5, 19.6)}
+PROTECTION_UP_VIAS = {"USB_FAULT": (7.9, 27.5), "USB_CURRENT_MONITOR": (7.9, 28.3), "USB_LOW_CURRENT_MODE": (7.9, 29.1)}
+PGOOD_VIA = (9.3, 13.35)  # between OUT pin 6 and the output capacitor's link, in U5's courtyard margin: pin 2 reaches
+# no spot outside it on L1 (DEVSLP's link to its pull-down above, the OUT link below)
+FLT_RUN_Y = 27.1  # just above the bus band (26.9), 0.18 mm below J1's lower shield legs (27.38)
+IMON_RUN_Y = 31.0  # between J1's vias (tops at 30.55) and its upper shield legs (31.49)
+DEVSLP_RUN_Y = 34.6  # above the ORed node's upper L3 area (34.0) and the rail holes, 0.86 mm inside the edge
+PGOOD_RUN_Y = 3.125  # the slot between the 3V3 pour's top (2.84) and the bus's bottom (3.41)
+PGOOD_DOWN_X = 21.9  # between the pour's right edge (20.54) and the R inner pads (23.28)
+PG_RUN_Y, PG_DOWN_X = 31.5, -20.5  # above the bus's left end (31.0); outboard of its left edge (-19.89)
+
+
+def route_protection_signals(router):
+    """Footprint doc §8 "Protection-chip signal routes, all on L3 outside the pour", as far as the placement allows: L3
+    from |x| 19 outward and wherever they meet the fan-out; IMON, FLT and DEVSLP hop the 3V3-hole bus on L4 inside the USB
+    pair's hook [Task 9 ruling]."""
+    pcbnew = router.pcbnew
+    expect_placement(router, ("U5", "R19", "J1", "C39", "C43", "C46", "U6"))
+    top, layer3, inner = pcbnew.F_Cu, pcbnew.In2_Cu, pcbnew.B_Cu
+    width = SIGNAL_WIDTH
+
+    def hole(name):
+        return router.at(router.pad(design_sources.MODULE_HOLES_REFERENCE, name))
+
+    def pin(designator, number):
+        return router.at(router.pad(designator, number))
+
+    down, up = PROTECTION_DOWN_VIAS, PROTECTION_UP_VIAS
+    strip_x = (hole("R-inner-19")[0] + hole("R-outer-19")[0]) / 2
+    gap_y = (hole("R-inner-25")[1] + hole("R-inner-26")[1]) / 2
+    # DEVSLP: the pull-down and the pin, then north beside the pull-down's GND pad to its via
+    devslp, devslp_pin, pull_down = "USB_LOW_CURRENT_MODE", pin("U5", 1), pin("R19", 1)
+    router.track(devslp, top, [pull_down, (pull_down[0], devslp_pin[1]), devslp_pin], width)
+    router.track(devslp, top, [(down[devslp][0], devslp_pin[1]), down[devslp]], width)
+    # FLT and IMON: up and to the left from the top pins, IMON outside FLT
+    flt, flt_pin = "USB_FAULT", pin("U5", 20)
+    router.track(flt, top, [flt_pin, (flt_pin[0], 17.55), (down[flt][0], 17.55 + flt_pin[0] - down[flt][0]), down[flt]],
+                 width)
+    imon, imon_pin = "USB_CURRENT_MONITOR", pin("U5", 19)
+    router.track(imon, top, [imon_pin, (imon_pin[0], 17.6), (down[imon][0], 17.6 + imon_pin[0] - down[imon][0]),
+                             down[imon]], width)
+    for net in (devslp, flt, imon):
+        router.via(net, down[net])
+    # L4: north inside the pair's hook, west below J1's left legs and C39's ground via, up to the column
+    router.track(devslp, inner, [down[devslp], (down[devslp][0], 20.6), (7.3, 20.6), (7.3, up[devslp][1]), up[devslp]],
+                 width)
+    router.track(flt, inner, [down[flt], (down[flt][0], 21.2), (up[flt][0], 21.2), up[flt]], width)
+    router.track(imon, inner, [down[imon], (down[imon][0], 22.7), (8.6, 22.7), (8.6, up[imon][1]), up[imon]], width)
+    for net in (devslp, flt, imon):
+        router.via(net, up[net])
+    # L3 above the band
+    turn = up[flt][1] - FLT_RUN_Y
+    router.track(flt, layer3, [up[flt], (up[flt][0] + turn, FLT_RUN_Y), (hole("R-inner-25")[0] - 0.85 - (gap_y - FLT_RUN_Y),
+                                                                           FLT_RUN_Y),
+                               (hole("R-inner-25")[0] - 0.85, gap_y), (strip_x, gap_y),
+                               (strip_x, hole("R-inner-19")[1] + 0.7), (strip_x - 0.7, hole("R-inner-19")[1])], width)
+    r28 = hole("R-inner-28")
+    router.track(imon, layer3, [up[imon], (8.6, up[imon][1]), (8.6, IMON_RUN_Y), (19.6, IMON_RUN_Y),
+                                (19.6, r28[1] - 0.6), (20.2, r28[1]), r28], width)
+    l28 = hole("L-inner-28")
+    router.track(devslp, layer3, [up[devslp], (up[devslp][0], DEVSLP_RUN_Y),
+                                  (l28[0] + DEVSLP_RUN_Y - l28[1], DEVSLP_RUN_Y), l28], width)
+    # PGOOD: west off the pin, down beside the left pins to its via; on L3 out of the pocket and down to R inner 10
+    pgood, pgood_pin = "USB_POWER_GOOD", pin("U5", 2)
+    router.track(pgood, top, [pgood_pin, (9.15, pgood_pin[1]), (9.15, PGOOD_VIA[1] + 0.15), PGOOD_VIA], width)
+    router.via(pgood, PGOOD_VIA)
+    r10 = hole("R-inner-10")
+    router.track(pgood, layer3, [PGOOD_VIA, (PGOOD_VIA[0], PGOOD_RUN_Y + 0.275), (PGOOD_VIA[0] + 0.275, PGOOD_RUN_Y),
+                                 (PGOOD_DOWN_X, PGOOD_RUN_Y), (PGOOD_DOWN_X, r10[1]), r10], width)
+    # PG: over the bus's left end, down the left corridor and into L inner 19 from inboard
+    l19 = hole("L-inner-19")
+    router.track("3V3_POWER_GOOD", layer3, [PG_VIA, (PG_VIA[0] - (PG_RUN_Y - PG_VIA[1]), PG_RUN_Y), (PG_DOWN_X, PG_RUN_Y),
+                                            (PG_DOWN_X, l19[1]), l19], width)
+
+
+FUNCTIONS = {"route_3v3_pour_neck_and_hole_bus": route_3v3_pour_neck_and_hole_bus,
+             "route_microcontroller_switching_supply": route_microcontroller_switching_supply,
+             "route_high_speed_crystal": route_high_speed_crystal,
+             "route_low_speed_crystal": route_low_speed_crystal,
+             "route_analog_supply_and_reference": route_analog_supply_and_reference,
+             "route_under_body_signals": route_under_body_signals,  # before the at-pin vias: they must leave its path
+             "route_reset_branch": route_reset_branch,
+             "route_decoupling_and_ground_vias": route_decoupling_and_ground_vias,
+             "route_regulator_loops": route_regulator_loops,
+             "route_supply_path": route_supply_path,
+             "route_rail_ground_leg": route_rail_ground_leg,
+             "route_usb_pair": route_usb_pair,
+             "route_protection_signals": route_protection_signals}  # last: it threads between all the others
+
+
+def main(arguments=None):
+    parser = argparse.ArgumentParser(description="Route the critical nets and planes.")
+    parser.add_argument("--only", choices=sorted(FUNCTIONS) or None, help="run one routing function")
+    parser.add_argument("--board", type=pathlib.Path, default=BOARD_PATH)
+    options = parser.parse_args(arguments)
+    import pcbnew
+    board = pcbnew.LoadBoard(str(options.board))
+    names = [options.only] if options.only else list(FUNCTIONS)
+    for name in names:
+        delete_group(board, GROUP_PREFIX + name)
+        router = Router(board, name)
+        FUNCTIONS[name](router)
+        print(f"{name}: {router.finish()} items in {router.name}")
+    filler = pcbnew.ZONE_FILLER(board)
+    filler.Fill(board.Zones())
+    if not pcbnew.SaveBoard(str(options.board), board):
+        raise SystemExit(f"could not save {options.board}")
+    local_settings = options.board.with_suffix(".kicad_prl")
+    if local_settings.exists():
+        local_settings.unlink()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

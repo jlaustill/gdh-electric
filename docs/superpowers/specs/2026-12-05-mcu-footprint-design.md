@@ -674,8 +674,10 @@ around the package keeps them from crossing each other.
   2026-12-07].** The plan above did not fit once the parts had sizes. Thirteen capacitors must sit within 4 mm of their
   left-edge pins (6 mm for those of 1 µF and more), so they take the first column beside the pins, and the 1210 SMPS
   capacitors need the second. So:
-  - PC13, PF6/PF7 and PC0…PC3_C leave on **L4**, each through a via at its pin, like the inner-row traces above.
-    Only VREF+ still climbs the L corridor on L1, with its GND guard, so the corridor narrows to x ≈ −22.0…−23.3.
+  - ~~PC13, PF6/PF7 and PC0…PC3_C leave on L4~~ **Withdrawn [KiCad plan Task 9, 2026-12-07]:** on L4 they would cross
+    the L-side inner-row traces 60 times (the crossing count above, with those seven moved to L4). They stay on L1 under
+    the two-layer argument above. A Freerouting run on the placed board (inner layers off, GND and 3V3 left to the
+    planes) completed every hole net, so the left side still routes with the parts as placed.
   - The crystal traces stay on L1 with no via. Each crystal pair leaves through a lane kept clear in the first
     column. The LSE crystal sits just above its lane and the HSE crystal just below, so the SMPS capacitors fill the
     column between them.

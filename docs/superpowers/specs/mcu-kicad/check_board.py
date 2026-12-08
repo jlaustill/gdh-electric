@@ -15,12 +15,16 @@ import argparse
 import math
 import pathlib
 import re
+import statistics
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import design_sources  # noqa: E402  (also puts ../mcu-footprint on sys.path)
 import check_netlist  # noqa: E402
 import generate_module_footprint  # noqa: E402
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "mcu-calculations"))
+import track_temperature_rise  # noqa: E402
 
 BOARD_PATH = design_sources.KICAD_DIRECTORY / (design_sources.PROJECT_NAME + ".kicad_pcb")
 SCHEMATIC_PATH = design_sources.KICAD_DIRECTORY / (design_sources.PROJECT_NAME + ".kicad_sch")
@@ -286,15 +290,9 @@ TABLE_REACH = 6.0
 AT_PIN_REACH = 4.0  # mm, pad centre to pad centre, below 1 uF [plan decision: the docs give no distance]
 # mm, the same for capacitors of 1 uF and more: bulk charge, not the high-frequency loop [Task 8 ruling, owner grant]
 BULK_AT_PIN_REACH = 6.0
-UNIT_PREFIXES = {"p": 1e-12, "n": 1e-9, "µ": 1e-6, "u": 1e-6, "m": 1e-3}
 
 
-def capacitance(value):
-    """Farads from a BOM Name such as 100nF, 2.2µF or 220pF."""
-    found = re.fullmatch(r"([\d.]+)([pnµum]?)F", value.strip())
-    if found is None:
-        raise ValueError(f"not a capacitance: {value!r}")
-    return float(found.group(1)) * UNIT_PREFIXES.get(found.group(2), 1.0)
+capacitance = design_sources.capacitance
 # Footprint doc §8 "Where the parts go": table row (the start of its Part cell) -> connections.csv Block of its parts
 SECTION_8_GROUPS = {"LSE crystal": "LSE crystal", "SMPS": "MCU core supply", "HSE crystal": "HSE crystal",
                     "VDDA bead": "Analog supply and reference", "VBAT diode": "Backup supply"}
@@ -752,6 +750,1140 @@ def check_rule_areas(board, footprints, connections, power_box, mcu_box, outline
                  f"between the power and MCU boxes ({len(members)} members; problems: {problems or 'none'})")
 
 
+# ---------------------------------------------------------------- stage critical (KiCad plan Task 9)
+
+POINT_TOLERANCE = 0.001  # mm: two copper points closer than this are one point
+
+
+class Copper:
+    """One net's copper as a graph. Nodes: pads ("pad", designator, number), vias ("via", index), track ends
+    ("end", layer, x, y) and filled zones ("zone", index, layer). Edges join what touches, weighted by track length, so a
+    shortest path from a pad orders the pads by copper distance. Coordinates are document millimetres."""
+
+    def __init__(self, board, net):
+        import pcbnew
+        self.pcbnew = pcbnew
+        self.net = net
+        self.tracks = [item for item in board.GetTracks() if str(item.GetNetname()) == net
+                       and item.GetClass() in ("PCB_TRACK", "PCB_ARC")]
+        self.vias = [item for item in board.GetTracks() if str(item.GetNetname()) == net and item.GetClass() == "PCB_VIA"]
+        self.pads = [(str(footprint.GetReference()), pad) for footprint in board.GetFootprints() for pad in footprint.Pads()
+                     if str(pad.GetNetname()) == net]
+        self.zones = [zone for zone in board.Zones() if not zone.GetIsRuleArea() and str(zone.GetNetname()) == net]
+        self.edges = {}
+        self._build()
+
+    def _link(self, first, second, weight=0.0):
+        self.edges.setdefault(first, {})
+        self.edges.setdefault(second, {})
+        if weight < self.edges[first].get(second, math.inf):
+            self.edges[first][second] = self.edges[second][first] = weight
+
+    def _point_nodes(self, layer, point):
+        """Nodes a point on a layer touches: vias, pads and zones under it."""
+        x, y = point
+        vector = self.pcbnew.VECTOR2I(int(round(design_sources.kicad_position(x, y)[0] * 1e6)),
+                                      int(round(design_sources.kicad_position(x, y)[1] * 1e6)))
+        found = []
+        for index, via in enumerate(self.vias):
+            if via.HitTest(vector, 0) and via.IsOnLayer(layer):
+                found.append(("via", index))
+        for designator, pad in self.pads:
+            if pad.IsOnLayer(layer) and pad.HitTest(vector, 0):
+                found.append(("pad", designator, str(pad.GetNumber())))
+        for index, zone in enumerate(self.zones):
+            if zone.IsOnLayer(layer) and zone.GetFilledPolysList(layer).Contains(vector):
+                found.append(("zone", index, layer))
+        return found
+
+    def _build(self):
+        ends = {}
+        for track in self.tracks:
+            layer = track.GetLayer()
+            start, end = (tuple(round(value, 3) for value in document_point_of(track.GetStart())),
+                          tuple(round(value, 3) for value in document_point_of(track.GetEnd())))
+            first, second = ("end", layer, *start), ("end", layer, *end)
+            self._link(first, second, math.dist(start, end))
+            for node, point in ((first, start), (second, end)):
+                ends.setdefault(layer, []).append((node, point))
+                for other in self._point_nodes(layer, point):
+                    self._link(node, other)
+        for layer, points in ends.items():  # an end that lands on another track's end, or on its middle
+            for node, point in points:
+                for track in self.tracks:
+                    if track.GetLayer() != layer:
+                        continue
+                    start, end = document_point_of(track.GetStart()), document_point_of(track.GetEnd())
+                    if distance_to_segment(point, start, end) <= millimeters(track.GetWidth()) / 2:
+                        self._link(node, ("end", layer, *(round(value, 3) for value in start)), math.dist(point, start))
+                        self._link(node, ("end", layer, *(round(value, 3) for value in end)), math.dist(point, end))
+        for index, via in enumerate(self.vias):  # a via joins every layer's items at its spot
+            self.edges.setdefault(("via", index), {})
+            for layer in (self.pcbnew.F_Cu, self.pcbnew.In1_Cu, self.pcbnew.In2_Cu, self.pcbnew.B_Cu):
+                for other in self._point_nodes(layer, document_point_of(via.GetPosition())):
+                    if other != ("via", index):
+                        self._link(("via", index), other)
+        for designator, pad in self.pads:  # a through-hole pad joins zones on every layer it fills into
+            node = ("pad", designator, str(pad.GetNumber()))
+            self.edges.setdefault(node, {})
+            for index, zone in enumerate(self.zones):  # zones here are single-layer
+                layer = zone.GetLayer()
+                if pad.IsOnLayer(layer) and zone.GetFilledPolysList(layer).Collide(pad.GetEffectiveShape(layer)):
+                    self._link(node, ("zone", index, layer))
+
+    def distances(self, sources, skip_kinds=()):
+        """Copper distance from the nearest source node to every node it reaches (Dijkstra); nodes whose kind ("via",
+        "zone") is in skip_kinds are never entered, so ("via", "zone") keeps the walk on the tracks and pads alone."""
+        import heapq
+        best = {source: 0.0 for source in sources if source in self.edges}
+        queue = [(0.0, index, source) for index, source in enumerate(best)]
+        heapq.heapify(queue)
+        counter = len(queue)
+        while queue:
+            reached, _, node = heapq.heappop(queue)
+            if reached > best.get(node, math.inf):
+                continue
+            for other, weight in self.edges.get(node, {}).items():
+                if other[0] in skip_kinds:
+                    continue
+                if reached + weight < best.get(other, math.inf):
+                    best[other] = reached + weight
+                    counter += 1
+                    heapq.heappush(queue, (best[other], counter, other))
+        return best
+
+    def pad_node(self, designator, number):
+        return ("pad", designator, str(number))
+
+    def reaches(self, first, second):
+        return second in self.distances([first])
+
+    def layers(self):
+        return sorted({track.GetLayer() for track in self.tracks})
+
+
+def document_point_of(vector):
+    return design_sources.document_position(millimeters(vector.x), millimeters(vector.y))
+
+
+def distance_to_segment(point, start, end):
+    dx, dy = end[0] - start[0], end[1] - start[1]
+    length = dx * dx + dy * dy
+    if length == 0:
+        return math.dist(point, start)
+    share = max(0.0, min(1.0, ((point[0] - start[0]) * dx + (point[1] - start[1]) * dy) / length))
+    return math.dist(point, (start[0] + share * dx, start[1] + share * dy))
+
+
+CRYSTALS = {"route_high_speed_crystal": "HSE crystal", "route_low_speed_crystal": "LSE crystal"}
+GUARD_RAY_STEP_DEGREES = 10  # the crystal guard is probed by rays this far apart
+GUARD_LANE_MARGIN = 0.2  # mm beyond the crystal pins' pads: place_components.PIN_STRIP_MARGIN, the lane's half-margin
+GUARD_PROBE = 0.8  # mm each side of the VREF+ trace in which a GND guard track must run
+PAD_EXIT_ALLOWANCE = 1.5  # mm from a pad where a trace may leave its guard to reach the pad
+CONSTRAINT_6_AREA = 645.0  # mm^2, power-path doc §3.7 constraint 6 (about 1 in^2 on the ORed node)
+
+
+def net_tracks(board, net, layer=None):
+    return [item for item in board.GetTracks() if str(item.GetNetname()) == net and item.GetClass() in ("PCB_TRACK", "PCB_ARC")
+            and (layer is None or item.GetLayer() == layer)]
+
+
+def net_vias(board, net):
+    return [item for item in board.GetTracks() if str(item.GetNetname()) == net and item.GetClass() == "PCB_VIA"]
+
+
+def track_length(tracks):
+    return sum(math.dist(document_point_of(track.GetStart()), document_point_of(track.GetEnd())) for track in tracks)
+
+
+def pads_by(board):
+    return {(str(footprint.GetReference()), str(pad.GetNumber())): pad
+            for footprint in board.GetFootprints() for pad in footprint.Pads()}
+
+
+def walk_to_vias(board, pad, layer):
+    """The vias a pad reaches over tracks of its own net on one layer, without passing another pad."""
+    net = str(pad.GetNetname())
+    tracks = net_tracks(board, net, layer)
+    vias = net_vias(board, net)
+    shape = pad.GetEffectiveShape(layer)
+    frontier = [track for track in tracks if track.GetEffectiveShape(layer).Collide(shape)]
+    seen, reached = set(), set()
+    others = [other for footprint in board.GetFootprints() for other in footprint.Pads()
+              if str(other.GetNetname()) == net and other is not pad and other.IsOnLayer(layer)]
+    while frontier:
+        track = frontier.pop()
+        if track.m_Uuid.AsString() in seen:
+            continue
+        seen.add(track.m_Uuid.AsString())
+        track_shape = track.GetEffectiveShape(layer)
+        for via in vias:
+            if via.GetEffectiveShape(layer).Collide(track_shape):
+                reached.add(via.m_Uuid.AsString())
+        if any(other.GetEffectiveShape(layer).Collide(track_shape) for other in others):
+            continue
+        frontier.extend(other for other in tracks if other.m_Uuid.AsString() not in seen
+                        and other.GetEffectiveShape(layer).Collide(track_shape))
+    return reached
+
+
+def group_items(board, name):
+    groups = [group for group in board.Groups() if str(group.GetName()) == name]
+    return list(groups[0].GetItems()) if groups else []
+
+
+def check_ground_return(board, netlist, report):
+    """Blocks doc §4 B2: each VSS pin straight to the solid ground plane through its own via."""
+    import pcbnew
+    microcontroller = design_sources.microcontroller_designator()
+    l2_tracks = [item for item in board.GetTracks() if item.GetClass() in ("PCB_TRACK", "PCB_ARC")
+                 and item.GetLayer() == pcbnew.In1_Cu]
+    planes = [zone for zone in board.Zones() if not zone.GetIsRuleArea() and zone.GetLayer() == pcbnew.In1_Cu]
+    pieces = [zone.GetFilledPolysList(pcbnew.In1_Cu).OutlineCount() for zone in planes]
+    report.check(not l2_tracks and pieces == [1], f"L2 holds no track ({len(l2_tracks)}); its GND zone fills as one piece "
+                                                  f"(pieces {pieces}) (footprint doc §8 stack-up)")
+    pads = pads_by(board)
+    vss = [row["Pin number"] for row in design_sources.read_connections()
+           if row["Designator"] == microcontroller and row["Pin name"] == "VSS"]
+    own, shared, missing = {}, [], []
+    for number in vss:
+        reached = walk_to_vias(board, pads[(microcontroller, number)], pcbnew.F_Cu)
+        if not reached:
+            missing.append(number)
+        for via in reached:
+            if via in own:
+                shared.append(f"{own[via]}/{number}")
+            own[via] = number
+    report.check(vss and not missing and not shared, f"each of the {len(vss)} VSS pins reaches its own GND via on L1 "
+                                                     f"(blocks doc §4 B2) (no via: {missing or 'none'}; shared: "
+                                                     f"{shared or 'none'})")
+    crystals = [footprint for footprint in board.GetFootprints() if str(footprint.GetReference()).startswith("Y")]
+    under = [str(crystal.GetReference()) for crystal in crystals for via in board.GetTracks() if via.GetClass() == "PCB_VIA"
+             and crystal.GetCourtyard(pcbnew.F_CrtYd).Collide(via.GetEffectiveShape(pcbnew.F_Cu))]
+    report.check(not under, f"no via under a crystal (under: {under or 'none'})")
+
+
+# Routed copper from an at-the-pin capacitor's pad to its pin, on L1 tracks alone: at most this many times its placement
+# reach (AT_PIN_REACH, BULK_AT_PIN_REACH) [Task 9 ruling: the docs give no length; 1.5x lets a join leave the pad row
+# and turn once, and stops one that detours around the package]
+JOIN_REACH_FACTOR = 1.5
+OWN_GROUP_PINS = ("VDDSMPS", "VDDA", "VREF+")  # their capacitors are routed and checked with the SMPS and analog groups
+
+
+def decoupling_join_check(pin_names=None):
+    def check(board, netlist, report):
+        """Blocks doc §4: each capacitor at the pin joined to its pin on L1 by a short trace."""
+        microcontroller = design_sources.microcontroller_designator()
+        values = {designator: part["Name"] for designator, part in design_sources.read_designator_parts().items()}
+        long, unjoined, lengths = [], [], []
+        copper_by_net = {}
+        for capacitor, (pin_name, number) in sorted(design_sources.at_pin_capacitors().items()):
+            if (pin_names is None and pin_name in OWN_GROUP_PINS) or (pin_names is not None and pin_name not in pin_names):
+                continue
+            pin = pads_by(board)[(microcontroller, number)]
+            net = str(pin.GetNetname())
+            copper = copper_by_net.setdefault(net, Copper(board, net))
+            supply = next(str(pad.GetNumber()) for designator, pad in copper.pads if designator == capacitor)
+            reached = copper.distances([("pad", capacitor, supply)], skip_kinds=("via", "zone"))
+            length = reached.get(("pad", microcontroller, number))
+            reach = BULK_AT_PIN_REACH if capacitance(values[capacitor]) >= 1e-6 else AT_PIN_REACH
+            if length is None:
+                unjoined.append(capacitor)
+            elif length > JOIN_REACH_FACTOR * reach:
+                long.append(f"{capacitor} {length:.1f} mm")
+            else:
+                lengths.append(length)
+        report.check(lengths and not long and not unjoined,
+                     f"each capacitor at the pin joins its pin on L1 within {JOIN_REACH_FACTOR}x its placement reach "
+                     f"(blocks doc §4) ({len(lengths)} joined, longest {max(lengths, default=0):.1f} mm; too long: "
+                     f"{long or 'none'}; not joined on L1: {unjoined or 'none'})")
+    check.__name__ = "check_decoupling_joins"
+    return check
+
+
+VSSSMPS_PIN, VDDSMPS_PIN, VFBSMPS_PIN = "14", "16", "17"  # blocks doc §4 B6, B3, B5
+
+
+def check_switching_supply(board, netlist, report):
+    """Blocks doc §4 B3-B6, footprint doc §8: the MCU's SMPS loop small, its switch node on L1 with no via."""
+    import pcbnew
+    microcontroller = design_sources.microcontroller_designator()
+    node = "CORE_SUPPLY_SWITCH_NODE"
+    copper = Copper(board, node)
+    tracks = net_tracks(board, node)
+    joined = copper.distances([("pad", microcontroller, "15")])
+    pads = [("pad", designator, str(pad.GetNumber())) for designator, pad in copper.pads]
+    unjoined = [pad for pad in pads if pad not in joined]
+    report.check(tracks and not net_vias(board, node) and copper.layers() == [pcbnew.F_Cu] and not unjoined,
+                 f"switch node {node}: on L1 only, no via, every pad joined ({len(tracks)} tracks, "
+                 f"{track_length(tracks):.2f} mm; unjoined: {unjoined or 'none'})")
+    pads = pads_by(board)
+    own = walk_to_vias(board, pads[(microcontroller, VSSSMPS_PIN)], pcbnew.F_Cu)
+    report.check(bool(own), f"VSSSMPS (pin {VSSSMPS_PIN}) reaches its own GND via on L1 (blocks doc §4 B6) "
+                            f"({len(own)} vias)")
+    input_caps = sorted(designator for designator, (name, _) in design_sources.at_pin_capacitors().items()
+                        if name == "VDDSMPS")
+    supply = Copper(board, "3V3")
+    reached = supply.distances([("pad", microcontroller, VDDSMPS_PIN)], skip_kinds=("via", "zone"))
+    lengths = {capacitor: next((value for node, value in reached.items() if node[:2] == ("pad", capacitor)), None)
+               for capacitor in input_caps}
+    report.check(input_caps and all(value is not None for value in lengths.values()),
+                 f"VDDSMPS (pin {VDDSMPS_PIN}) joins its input capacitors on L1 tracks, no via or plane (blocks doc §4 B3) "
+                 f"({', '.join(f'{key} ' + (f'{value:.1f} mm' if value is not None else 'not joined') for key, value in lengths.items())})")
+    core = Copper(board, "CORE_SUPPLY")
+    output_caps = sorted(designator for designator, row in connections_by_designator().items()
+                         if row["Block"] == "MCU core supply" and designator.startswith("C")
+                         and any(str(pad.GetNetname()) == "CORE_SUPPLY" for pad in pads_by_designator(board, designator))
+                         and designator not in design_sources.at_pin_capacitors())
+    inductor_output = [("pad", designator, str(pad.GetNumber())) for designator, pad in core.pads
+                       if designator.startswith("L")]
+    reached = core.distances([("pad", microcontroller, VFBSMPS_PIN)])
+    missing = [node[1] for node in inductor_output if node not in reached] + \
+              [capacitor for capacitor in output_caps if not any(node[:2] == ("pad", capacitor) for node in reached)]
+    report.check(output_caps and inductor_output and not missing,
+                 f"VFBSMPS (pin {VFBSMPS_PIN}) joins the inductor's output and the output capacitors {output_caps} "
+                 f"(blocks doc §4 B5) (not joined: {missing or 'none'})")
+    loop = [designator for designator, row in connections_by_designator().items() if row["Block"] == "MCU core supply"
+            and expected_zone(designator, row["Block"], row["Function"]) == "SMPS"]
+    box = union_box(courtyard_box(footprint) for footprint in board.GetFootprints()
+                    if str(footprint.GetReference()) in loop)
+    report.info(f"SMPS loop parts {sorted(loop)}: box x {box[0]:.2f}..{box[1]:.2f}, y {box[2]:.2f}..{box[3]:.2f} "
+                f"({box[1] - box[0]:.2f} x {box[3] - box[2]:.2f} mm)")
+
+
+def connections_by_designator():
+    found = {}
+    for row in design_sources.read_connections():
+        if not row["Designator"].startswith(design_sources.POWER_FLAG_PREFIX):
+            found.setdefault(row["Designator"], row)
+    return found
+
+
+def crystal_check(block):
+    def check(board, netlist, report):
+        """Footprint doc §8: each crystal net on L1 only with no via, enclosed by a GND guard track with at least two vias
+        to L2; nothing else crosses the guard area."""
+        import pcbnew
+        rows = connections_by_designator()
+        group = [designator for designator, row in rows.items() if row["Block"] == block]
+        crystal = next(designator for designator in group if designator.startswith("Y"))
+        footprints = {str(footprint.GetReference()): footprint for footprint in board.GetFootprints()}
+        nets = sorted({str(pad.GetNetname()) for pad in footprints[crystal].Pads()} - {"GND", ""})
+        problems = []
+        for net in nets:
+            copper = Copper(board, net)
+            joined = copper.distances([copper.pad_node(*copper.pads[0][:1], str(copper.pads[0][1].GetNumber()))])
+            unjoined = [f"{designator}.{pad.GetNumber()}" for designator, pad in copper.pads
+                        if ("pad", designator, str(pad.GetNumber())) not in joined]
+            if not net_tracks(board, net) or net_vias(board, net) or copper.layers() != [pcbnew.F_Cu] or unjoined:
+                problems.append(f"{net}: layers {copper.layers()}, {len(net_vias(board, net))} vias, unjoined {unjoined}")
+        area = next((zone for zone in board.Zones() if zone.GetIsRuleArea()
+                     and str(zone.GetZoneName()) == design_sources.CRYSTAL_GUARD_AREA.format(crystal)), None)
+        if area is None:
+            report.check(False, f"{crystal}: guard area missing")
+            return
+        outline = area.Outline()
+        guard = [track for track in net_tracks(board, "GND", pcbnew.F_Cu)
+                 if outline.Collide(track.GetEffectiveShape(pcbnew.F_Cu))]
+        guard_vias = [via for via in net_vias(board, "GND")
+                      if any(via.GetEffectiveShape(pcbnew.F_Cu).Collide(track.GetEffectiveShape(pcbnew.F_Cu))
+                             for track in guard)]
+        center = footprint_center(footprints[crystal])
+        open_rays = []
+        segments = [(document_point_of(track.GetStart()), document_point_of(track.GetEnd())) for track in guard]
+        box = document_box(area.GetBoundingBox())
+        reach = math.hypot(box[1] - box[0], box[3] - box[2])
+        microcontroller = footprints[design_sources.microcontroller_designator()]
+        pins = [pad for pad in microcontroller.Pads() if str(pad.GetNetname()) in nets]
+        pin_box = union_box(document_box(pad.GetBoundingBox()) for pad in pins)
+        # the guard's one opening is the lane mouth: the arm of the guard area from the group's edge facing the pins to
+        # the pins (place_components.add_rule_areas), which holds no other net [Task 9 ruling]
+        group_box = union_box(courtyard_box(footprints[designator]) for designator in group)
+        across = (group_box[1], pin_box[0]) if group_box[1] <= pin_box[0] else (pin_box[1], group_box[0])
+        lane = (across[0], across[1], pin_box[2] - GUARD_LANE_MARGIN, pin_box[3] + GUARD_LANE_MARGIN)
+        for step in range(0, 360, GUARD_RAY_STEP_DEGREES):
+            angle = math.radians(step)
+            end = (center[0] + reach * math.cos(angle), center[1] + reach * math.sin(angle))
+            hits = [first_hit(center, end, start, stop) for start, stop in segments]
+            hits = [hit for hit in hits if hit is not None]
+            towards_pins = segment_hits_box(center, end, lane)
+            if not hits and not towards_pins:
+                open_rays.append(step)
+        others = [f"{item.GetNetname()}" for item in board.GetTracks()
+                  if str(item.GetNetname()) not in nets + ["GND"]
+                  and (item.GetClass() == "PCB_VIA" or item.GetLayer() == pcbnew.F_Cu)
+                  and outline.Collide(item.GetEffectiveShape(pcbnew.F_Cu))]
+        report.check(not problems and guard and len(guard_vias) >= 2 and not open_rays and not others,
+                     f"{crystal}: nets {nets} on L1 only with no via, all pads joined (problems: {problems or 'none'}); "
+                     f"GND guard of {len(guard)} tracks with {len(guard_vias)} vias encloses it (open toward "
+                     f"{open_rays or 'nothing'} degrees, the pins excepted); nothing else crosses the guard area "
+                     f"({sorted(set(others)) or 'nothing'})")
+    return check
+
+
+def first_hit(start, end, segment_start, segment_end):
+    """Fraction along start-end where it crosses the segment, or None."""
+    (x1, y1), (x2, y2), (x3, y3), (x4, y4) = start, end, segment_start, segment_end
+    denominator = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4)
+    if abs(denominator) < 1e-12:
+        return None
+    along = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / denominator
+    across = -((x1 - x2) * (y1 - y3) - (y1 - y2) * (x1 - x3)) / denominator
+    return along if 0 <= along <= 1 and 0 <= across <= 1 else None
+
+
+def segment_hits_box(start, end, box):
+    corners = [(box[0], box[2]), (box[1], box[2]), (box[1], box[3]), (box[0], box[3])]
+    if box[0] <= end[0] <= box[1] and box[2] <= end[1] <= box[3]:
+        return True
+    return any(first_hit(start, end, corners[index], corners[(index + 1) % 4]) is not None for index in range(4))
+
+
+def check_analog(board, netlist, report):
+    """Footprint doc §8 VDDA/VREF+ row: the VREF+ trace has GND on both sides; blocks doc §4 B7: VSSA joins the plane at the
+    VDDA capacitors."""
+    import pcbnew
+    microcontroller = design_sources.microcontroller_designator()
+    tracks = net_tracks(board, "VREF+", pcbnew.F_Cu)
+    ground = [(document_point_of(track.GetStart()), document_point_of(track.GetEnd()), millimeters(track.GetWidth()))
+              for track in net_tracks(board, "GND", pcbnew.F_Cu)]
+    pad_centres = [pad_center(pad) for footprint in board.GetFootprints() for pad in footprint.Pads()
+                   if str(pad.GetNetname()) == "VREF+"]
+    unguarded = 0
+    samples = 0
+    for track in tracks:
+        start, end = document_point_of(track.GetStart()), document_point_of(track.GetEnd())
+        length = math.dist(start, end)
+        if length == 0:
+            continue
+        normal = (-(end[1] - start[1]) / length, (end[0] - start[0]) / length)
+        for index in range(int(length / 0.5) + 1):
+            point = (start[0] + (end[0] - start[0]) * index * 0.5 / length, start[1] + (end[1] - start[1]) * index * 0.5 / length)
+            if min(math.dist(point, centre) for centre in pad_centres) < PAD_EXIT_ALLOWANCE or near_hole(board, point):
+                continue
+            samples += 1
+            sides = [any(distance_to_segment((point[0] + sign * GUARD_PROBE * normal[0], point[1] + sign * GUARD_PROBE * normal[1]),
+                                             gstart, gend) <= GUARD_PROBE / 2 + width / 2
+                         for gstart, gend, width in ground) for sign in (-1, 1)]
+            if not all(sides):
+                unguarded += 1
+    report.check(tracks and samples and not unguarded,
+                 f"VREF+ on L1 with a GND track on both sides ({samples} points sampled every 0.5 mm away from pads and "
+                 f"holes; unguarded: {unguarded})")
+    vssa = pads_by(board)[(microcontroller, "34")]
+    caps = [designator for designator, (name, _) in design_sources.at_pin_capacitors().items() if name == "VDDA"]
+    ground_pads = [pad for designator in caps for pad in pads_by_designator(board, designator) if str(pad.GetNetname()) == "GND"]
+    copper = Copper(board, "GND")
+    reached = copper.distances([("pad", microcontroller, "34")])
+    at_caps = [pad for pad in ground_pads if ("pad", str(pad.GetParentFootprint().GetReference()), str(pad.GetNumber())) in reached]
+    own_via = walk_to_vias(board, vssa, pcbnew.F_Cu) - set().union(*[walk_to_vias(board, pad, pcbnew.F_Cu) for pad in ground_pads]) \
+        if ground_pads else set()
+    report.check(at_caps and not own_via, f"VSSA (pin 34) joins the GND pad of a VDDA capacitor {caps} on L1 and has no via "
+                                          f"of its own (joined: {[str(pad.GetParentFootprint().GetReference()) for pad in at_caps]}; "
+                                          f"own vias: {len(own_via)})")
+
+
+def pads_by_designator(board, designator):
+    return [pad for footprint in board.GetFootprints() if str(footprint.GetReference()) == designator
+            for pad in footprint.Pads()]
+
+
+def near_hole(board, point, margin=1.4):
+    module = next(footprint for footprint in board.GetFootprints()
+                  if str(footprint.GetReference()) == design_sources.MODULE_HOLES_REFERENCE)
+    return any(math.dist(point, pad_center(pad)) < margin for pad in module.Pads())
+
+
+def nearest_pads(copper, sources):
+    """{(designator, number): copper distance} for the pads a net's copper reaches from the source pads."""
+    reached = copper.distances([("pad", designator, str(number)) for designator, number in sources])
+    return {(node[1], node[2]): value for node, value in reached.items() if node[0] == "pad"}
+
+
+def check_regulator(board, netlist, report):
+    """Power-path doc §3.7 constraint 2 and TPS62903-Q1 §9.6.1 (p. 43): input capacitor, IC and inductor join on L1, no via
+    in the switch node; VIN and GND copper at the IC carry vias; FB and VOS start at the output capacitor."""
+    import pcbnew
+    rows = connections_by_designator()
+    regulator = next(designator for designator, row in rows.items() if row["Function"].startswith("TPS62903-Q1"))
+    inductor = next(designator for designator, row in rows.items() if row["Function"].startswith("Regulator inductor"))
+    input_capacitor = next(designator for designator, row in rows.items()
+                           if row["Function"].startswith("Regulator input capacitor"))
+    output_capacitor = next(designator for designator, row in rows.items()
+                            if row["Function"].startswith("Regulator output capacitor"))
+    node = "REGULATOR_SWITCH_NODE"
+    switch = Copper(board, node)
+    joined = nearest_pads(switch, [(regulator, "2")])
+    report.check(net_tracks(board, node) and not net_vias(board, node) and switch.layers() == [pcbnew.F_Cu]
+                 and (inductor, "1") in joined,
+                 f"regulator switch node on L1 only, no via, {regulator} SW joined to {inductor} "
+                 f"({track_length(net_tracks(board, node)):.2f} mm)")
+    pads = pads_by(board)
+    supply_pins = {"ORED_SUPPLY": "6", "GND": "4"}
+    problems = []
+    for net, pin in supply_pins.items():
+        copper = Copper(board, net)
+        reached = nearest_pads(copper, [(regulator, pin)])
+        capacitor_pads = [(input_capacitor, str(pad.GetNumber())) for pad in pads_by_designator(board, input_capacitor)
+                          if str(pad.GetNetname()) == net]
+        if not any(pad in reached for pad in capacitor_pads):
+            problems.append(f"{net}: {regulator}.{pin} not joined to {input_capacitor}")
+        if not walk_to_vias(board, pads[(regulator, pin)], pcbnew.F_Cu):
+            problems.append(f"{net}: no via at {regulator}.{pin}")
+    output = Copper(board, "3V3")
+    starts = {}
+    for designator, row in rows.items():
+        if designator == regulator:
+            starts["VOS"] = (regulator, "3")
+        elif row["Function"].startswith("Feedback divider top"):
+            starts["FB top"] = (designator, next(str(pad.GetNumber()) for pad in pads_by_designator(board, designator)
+                                                 if str(pad.GetNetname()) == "3V3"))
+    for name, start in starts.items():
+        reached = sorted((value, pad) for pad, value in nearest_pads(output, [start]).items()
+                         if pad != start and pad[0] != start[0])
+        if not reached or reached[0][1][0] != output_capacitor:
+            problems.append(f"{name} {start}: first 3V3 pad reached {reached[0][1] if reached else 'none'}, not {output_capacitor}")
+    report.check(not problems, f"{input_capacitor} joins {regulator} VIN and GND on L1, each with a via; VOS and the FB "
+                               f"divider start at {output_capacitor} (problems: {problems or 'none'})")
+
+
+def microcontroller_box(board):
+    """(left, right, bottom, top) of the MCU's and its at-pin capacitors' courtyards (check_placed's MCU box)."""
+    footprints = {str(footprint.GetReference()): footprint for footprint in board.GetFootprints()}
+    members = [design_sources.microcontroller_designator()] + sorted(design_sources.at_pin_capacitors())
+    return union_box(courtyard_box(footprints[designator]) for designator in members)
+
+
+def inside_box(point, box):
+    return box[0] <= point[0] <= box[1] and box[2] <= point[1] <= box[3]
+
+
+def narrow_pad_under(board, track, point, width, step=0.005):
+    """True when point (a track end) lies on a pad of the track's net whose copper across the track is narrower than
+    width: the pad-escape case of fabrication-rules.csv 'pad escape length'."""
+    start, end = document_point_of(track.GetStart()), document_point_of(track.GetEnd())
+    length = math.dist(start, end)
+    if length == 0:
+        return False
+    across = ((start[1] - end[1]) / length, (end[0] - start[0]) / length)
+    for footprint in board.GetFootprints():
+        for pad in footprint.Pads():
+            if str(pad.GetNetname()) != str(track.GetNetname()) or not pad.IsOnLayer(track.GetLayer()) \
+                    or not pad.HitTest(kicad_vector(*point), 0):
+                continue
+            chord = 0.0
+            for sign in (1, -1):
+                reach = step
+                while reach < 3.0 and pad.HitTest(kicad_vector(point[0] + sign * reach * across[0],
+                                                               point[1] + sign * reach * across[1]), 0):
+                    reach += step
+                chord += reach - step
+            if chord < width - TOLERANCE_MILLIMETERS:
+                return True
+    return False
+
+
+def check_supply_path(board, netlist, report):
+    """Power-path doc §2.2 "Series stacks" and USB-C doc §5.4 "Stack": pads in the doc's order from each source; Supply
+    tracks at least their class width; the ORed-node copper area printed beside constraint 6."""
+    import pcbnew
+    rows = connections_by_designator()
+
+    def find(prefix):
+        return next(designator for designator, row in rows.items() if row["Function"].startswith(prefix))
+
+    module = design_sources.MODULE_HOLES_REFERENCE
+    vin_holes = [(module, f"half-pitch-VIN-{index}") for index in (1, 2, 3)]
+    vbus_contacts = [(find("USB-C receptacle"), pin) for pin in ("A4", "A9", "B4", "B9")]
+    tvs_vin, tvs_connector, cap_connector = find("Bidirectional TVS across the VIN"), find("TVS at the USB-C connector"), \
+        find("VBUS capacitor at the USB-C connector")
+    switch, tvs_out, cap_out = find("TPS25940A-Q1 over-voltage"), find("TVS at TPS25940A-Q1 OUT"), \
+        find("Output capacitor at TPS25940A-Q1 OUT")
+    vin_fet, usb_fet = find("VIN ideal-diode MOSFET"), find("USB ideal-diode MOSFET")
+    order = []
+
+    def ordered(net, sources, first, then):
+        reached = nearest_pads(Copper(board, net), sources)
+        first_distance = [value for (designator, _), value in reached.items() if designator in first]
+        then_distance = [value for (designator, _), value in reached.items() if designator in then]
+        passed = bool(first_distance) and bool(then_distance) and max(first_distance) < min(then_distance)
+        order.append(f"{net}: {first} before {then} {'yes' if passed else 'NO'}")
+        return passed
+
+    results = [ordered("VIN", vin_holes, [tvs_vin], [vin_fet]),
+               ordered("VBUS_CONNECTOR", vbus_contacts, [tvs_connector, cap_connector], [switch]),
+               ordered("VBUS_PROTECTED", [(switch, "3")], [tvs_out, cap_out], [usb_fet])]
+    rules = design_sources.read_fabrication_rules()
+    supply_width = float(rules[(design_sources.DESIGN_VALUE, "Supply track width")])
+    escape = float(rules[(design_sources.DESIGN_VALUE, "pad escape length")])
+    supply_nets = rules[(design_sources.DESIGN_VALUE, "Supply nets")].split()
+    box = microcontroller_box(board)
+    narrow, at_pin, widths = [], 0, {}
+    for net in supply_nets:
+        for track in net_tracks(board, net):
+            width = millimeters(track.GetWidth())
+            start, end = document_point_of(track.GetStart()), document_point_of(track.GetEnd())
+            length = math.dist(start, end)
+            if width >= supply_width - TOLERANCE_MILLIMETERS:
+                widths[net] = min(widths.get(net, math.inf), width)
+            elif net == "3V3" and all(inside_box(point, box) for point in (start, end)):
+                at_pin += 1  # one VDD pin's branch from its L3 pour via, not the regulator's output path
+            elif not (length <= escape + TOLERANCE_MILLIMETERS
+                      and any(narrow_pad_under(board, track, point, supply_width) for point in (start, end))):
+                narrow.append(f"{net} {width} mm x {length:.2f} at ({start[0]:.2f}, {start[1]:.2f})")
+    report.check(all(results) and not narrow, f"supply stacks in the docs' order ({'; '.join(order)}); every Supply track "
+                                              f"at least {supply_width} mm but pad escapes (at most {escape} mm, ending on "
+                                              f"a pad narrower than {supply_width} mm across the track) and {at_pin} 3V3 "
+                                              f"at-pin segments inside the MCU box (narrow: {narrow[:4] or 'none'})")
+    report.info("narrowest Supply track outside the pad escapes, per net (fabrication-notes.md 'Fault currents'): "
+                + ", ".join(f"{net} {value:.2f} mm" for net, value in sorted(widths.items())))
+    area = 0.0
+    for zone in board.Zones():
+        if not zone.GetIsRuleArea() and str(zone.GetNetname()) == "ORED_SUPPLY":
+            area += zone.GetFilledPolysList(zone.GetLayer()).Area() / 1e12
+    area += sum(millimeters(track.GetWidth()) * math.dist(document_point_of(track.GetStart()), document_point_of(track.GetEnd()))
+                for track in net_tracks(board, "ORED_SUPPLY") if track.GetLayer() in (pcbnew.F_Cu, pcbnew.In2_Cu))
+    report.info(f"ORed node copper on L1 and L3: {area:.0f} mm^2 with {len(net_vias(board, 'ORED_SUPPLY'))} vias, against "
+                f"power-path doc §3.7 constraint 6's {CONSTRAINT_6_AREA:.0f} mm^2")
+
+
+def check_rail_ground(board, netlist, report):
+    """Review Focus 1 (footprint doc §6 D2; power-path doc §2.5): rail GND copper touches only rail-GND pads; the VIN TVS
+    across VIN and rail GND, before the ideal diode; the two ground-leg MOSFETs share no pour; the half-pitch end's leg
+    joined (the far end's holes and the controller's pins are joined by Task 10 and asserted at the finished stage)."""
+    import pcbnew
+    net = "RAIL_GND"
+    rail_pads = [pad for footprint in board.GetFootprints() for pad in footprint.Pads() if str(pad.GetNetname()) == net]
+    copper_items = [item for item in board.GetTracks() if str(item.GetNetname()) == net] + \
+        [zone for zone in board.Zones() if not zone.GetIsRuleArea() and str(zone.GetNetname()) == net]
+    layers = (pcbnew.F_Cu, pcbnew.In1_Cu, pcbnew.In2_Cu, pcbnew.B_Cu)
+    strangers = []
+    for pad in rail_pads:  # nothing of another net on a rail-GND pad
+        for item in board.GetTracks():
+            if str(item.GetNetname()) != net and any(
+                    item.IsOnLayer(layer) and pad.IsOnLayer(layer)
+                    and item.GetEffectiveShape(layer).Collide(pad.GetEffectiveShape(layer)) for layer in layers):
+                strangers.append(f"{item.GetNetname()} on {pad.GetParentFootprint().GetReference()}.{pad.GetNumber()}")
+    for item in copper_items:  # rail-GND copper on no other net's pad
+        for footprint in board.GetFootprints():
+            for pad in footprint.Pads():
+                if str(pad.GetNetname()) != net and any(
+                        item.IsOnLayer(layer) and pad.IsOnLayer(layer)
+                        and (item.GetFilledPolysList(layer).Collide(pad.GetEffectiveShape(layer)) if item.GetClass() == "ZONE"
+                             else item.GetEffectiveShape(layer).Collide(pad.GetEffectiveShape(layer)))
+                        for layer in layers):
+                    strangers.append(f"{net} on {footprint.GetReference()}.{pad.GetNumber()} ({pad.GetNetname()})")
+    # rail-GND copper in no other net's plane or pour: a via dropped on a rail-GND pad toward L2 becomes RAIL_GND when the
+    # board is saved (KiCad re-nets a via on a pad), so the fault shows as the GND plane's fill overlapping it [Task 9 ruling]
+    rail_copper = [(item, item.GetEffectiveShape) for item in copper_items if item.GetClass() != "ZONE"] + \
+        [(pad, pad.GetEffectiveShape) for pad in rail_pads]
+    for zone in board.Zones():
+        if zone.GetIsRuleArea() or str(zone.GetNetname()) == net:
+            continue
+        for item, shape in rail_copper:
+            for layer in layers:
+                if item.IsOnLayer(layer) and zone.IsOnLayer(layer) and zone.GetFilledPolysList(layer).Collide(shape(layer)):
+                    where = (f"{item.GetParentFootprint().GetReference()}.{item.GetNumber()}" if item.GetClass() == "PAD"
+                             else item.GetClass())
+                    strangers.append(f"{net} {where} in {zone.GetNetname()}'s fill on {board.GetLayerName(layer)}")
+    rows = connections_by_designator()
+    ground_leg = [designator for designator, row in rows.items() if row["Function"].startswith("Rail-ground MOSFET")]
+    shared = [str(zone.GetZoneName()) or str(zone.GetNetname()) for zone in board.Zones() if not zone.GetIsRuleArea()
+              and all(any(zone.GetFilledPolysList(zone.GetLayer()).Collide(pad.GetEffectiveShape(zone.GetLayer()))
+                          for pad in pads_by_designator(board, designator) if pad.IsOnLayer(zone.GetLayer()))
+                      for designator in ground_leg)]
+    # the leg this group routes: the half-pitch holes, the VIN TVS, the ground-leg MOSFETs' drains and the VIN ideal diode's
+    # source. The in-line holes at the far end and the VIN controller's supply and gate-resistor pins are plain joins for
+    # Task 10; their joins are asserted at the finished stage (Task 9 rulings)
+    module = design_sources.MODULE_HOLES_REFERENCE
+    tvs = next(designator for designator, row in rows.items() if row["Function"].startswith("Bidirectional TVS across the VIN"))
+    vin_fet = next(designator for designator, row in rows.items() if row["Function"].startswith("VIN ideal-diode MOSFET"))
+    apart = {}
+    for leg_net, parts in (("RAIL_GND", [tvs] + ground_leg), ("VIN", [tvs, vin_fet])):
+        leg = [(str(footprint.GetReference()), str(pad.GetNumber())) for footprint in board.GetFootprints()
+               for pad in footprint.Pads() if str(pad.GetNetname()) == leg_net
+               and (str(footprint.GetReference()) in parts
+                    or str(footprint.GetReference()) == module and str(pad.GetNumber()).startswith("half-pitch-"))]
+        reached = nearest_pads(Copper(board, leg_net), leg[:1])
+        apart[leg_net] = [f"{designator}.{number}" for designator, number in leg if (designator, number) not in reached]
+    report.check(not strangers and rail_pads and not any(apart.values()) and not shared,
+                 f"rail GND copper touches only rail-GND pads, and no other net touches them (strangers: "
+                 f"{strangers[:4] or 'none'}); the ground leg joined: the half-pitch RAIL_GND holes, {tvs} and the drains of "
+                 f"{ground_leg}; the half-pitch VIN holes, {tvs} and {vin_fet} (apart: {apart}); ground-leg MOSFETs share "
+                 f"no pour ({shared or 'none'})")
+
+
+USB_CONTACT_JOIN_LIMIT = 17.0  # mm of copper between a net's two contacts: footprint doc §8 "USB (R outer 14-15)" takes the
+# hole stub, about 17 mm, as short for full-speed edges; the unused contact's branch is no longer than that [Task 9 ruling]
+
+
+def without_node(copper, node):
+    """copper with one node and its edges taken out of the graph (copper itself is changed)."""
+    for neighbour in copper.edges.pop(node, {}):
+        copper.edges[neighbour].pop(node, None)
+    return copper
+
+
+def check_usb_pair(board, netlist, report):
+    """Footprint doc §8 "Routes under the package body": hole stubs on L1, the run to J1 on L4 under the body and back to
+    L1 at the connector; lengths within 2 mm [plan decision]. USB-C doc §4 (f): from either contact the path to the MCU
+    runs through the ESD array's pad (the contacts join on the connector side of it). Vias: two a net, and two more on
+    the one net whose contacts cannot join on L1 (the rows put the other net's link between them) [Task 9 ruling]."""
+    import pcbnew
+    rows = connections_by_designator()
+    connector = next(designator for designator, row in rows.items() if row["Function"].startswith("USB-C receptacle"))
+    esd = next(designator for designator, row in rows.items() if "ESD array" in row["Function"])
+    microcontroller = design_sources.microcontroller_designator()
+    module = design_sources.MODULE_HOLES_REFERENCE
+    lengths, joins, jumpers, problems = {}, {}, [], []
+    for net in ("PA11", "PA12"):
+        copper = Copper(board, net)
+        pads = {(designator, str(pad.GetNumber())): pad for designator, pad in copper.pads}
+        contacts = sorted(number for designator, number in pads if designator == connector)
+        mcu_pin = next(number for designator, number in pads if designator == microcontroller)
+        hole = next(number for designator, number in pads if designator == module)
+        esd_pads = [number for designator, number in pads if designator == esd]
+        from_contact = nearest_pads(copper, [(connector, contacts[0])])
+        if (microcontroller, mcu_pin) not in from_contact:
+            problems.append(f"{net}: {connector} not joined to {microcontroller}.{mcu_pin}")
+            continue
+        lengths[net] = from_contact[(microcontroller, mcu_pin)]
+        joins[net] = min(from_contact.get((connector, number), math.inf) for number in contacts[1:])
+        if joins[net] > USB_CONTACT_JOIN_LIMIT:
+            problems.append(f"{net}: contacts {contacts} {joins[net]:.1f} mm apart in copper")
+        blocked = Copper(board, net)
+        for number in esd_pads:
+            without_node(blocked, ("pad", esd, number))
+        bypass = [number for number in contacts
+                  if (microcontroller, mcu_pin) in nearest_pads(blocked, [(connector, number)])]
+        if len(contacts) != 2 or not esd_pads or bypass:
+            problems.append(f"{net}: contacts {bypass or contacts} reach {microcontroller}.{mcu_pin} without {esd}'s pad")
+        top_only = Copper(board, net)
+        top_only.tracks = [track for track in top_only.tracks if track.GetLayer() == pcbnew.F_Cu]
+        top_only.vias = []
+        top_only.edges = {}
+        top_only._build()
+        jumper = (connector, contacts[-1]) not in nearest_pads(top_only, [(connector, contacts[0])])
+        if jumper:
+            jumpers.append(net)
+        vias = net_vias(board, net)
+        if len(vias) != 2 + (2 if jumper else 0):
+            problems.append(f"{net}: {len(vias)} vias (want {2 + (2 if jumper else 0)})")
+        layers = copper.layers()
+        if layers != sorted([pcbnew.F_Cu, pcbnew.B_Cu]):
+            problems.append(f"{net}: layers {layers}")
+        if (module, hole) not in nearest_pads(top_only, [(microcontroller, mcu_pin)]):
+            problems.append(f"{net}: stub to {module}.{hole} not on L1 alone")
+    if len(jumpers) > 1:
+        problems.append(f"both nets jump between their contacts: {jumpers}")
+    difference = abs(lengths.get("PA11", 0) - lengths.get("PA12", 99))
+    report.check(not problems and difference <= 2.0,
+                 f"USB pair: stubs on L1, run on L4 and back to L1 at {connector}; from either contact through {esd}'s pad "
+                 f"to the MCU pin; contacts joined within {USB_CONTACT_JOIN_LIMIT:g} mm of copper "
+                 f"({({net: round(value, 1) for net, value in joins.items()})}); two vias a net and a two-via jumper on "
+                 f"{jumpers or 'neither'}; lengths {({net: round(value, 2) for net, value in lengths.items()})} differ by "
+                 f"{difference:.2f} mm (at most 2.0) (problems: {problems or 'none'})")
+
+
+def mcu_frame(board):
+    """(centre, pad-ring half size) of the MCU in document millimetres."""
+    microcontroller = next(footprint for footprint in board.GetFootprints()
+                           if str(footprint.GetReference()) == design_sources.microcontroller_designator())
+    centre = footprint_center(microcontroller)
+    return centre, microcontroller
+
+
+UNDER_BODY_ROUTES = (  # net, MCU pin, hole, the R inner gap it passes, the layer it passes on [Task 9 ruling]
+    ("NRST", "27", "R-outer-20", (19, 20), "B_Cu"),
+    ("PB3", "130", "R-outer-21", (20, 21), "F_Cu"),
+)
+
+
+def check_under_body(board, netlist, report):
+    """Footprint doc §8 "Routes under the package body": NRST and SWO (PB3) on L4 inside the pad ring, out under the right
+    edge between pins 96 and 99 (NRST below SWO), to R outer 20 and 21. NRST passes the R inner row on L4 between positions
+    19 and 20. Two traces at the board's 0.2/0.16 mm do not fit that 0.84 mm gap, nor the strip between the rows, and the
+    gap above R inner 20 cannot be reached on L4 (PD2's trace lands on R inner 20 from inboard), so SWO rises through one
+    via outboard of the pad row and passes the R inner row on L1 between positions 20 and 21, a gap the L1 fan-out leaves
+    free [Task 9 ruling]."""
+    import pcbnew
+    module = design_sources.MODULE_HOLES_REFERENCE
+    centre, microcontroller = mcu_frame(board)
+    mcu = str(microcontroller.GetReference())
+    pads = pads_by(board)
+    edge_low, edge_high = pad_center(pads[(mcu, "96")])[1], pad_center(pads[(mcu, "99")])[1]
+    row_pad = pads[(mcu, "73")]
+    ring = document_point_of(pcbnew.VECTOR2I(row_pad.GetBoundingBox().GetLeft(), 0))[0]  # the right pad row's inner end
+    inner_x = pad_center(pads[(module, "R-inner-19")])[0]
+    half = pad_center(row_pad)[0] - centre[0] - 1.0  # inside the pad ring, a millimetre in from the pad row
+    problems, exits = [], {}
+    for net, pin, hole, (gap_from, gap_to), layer_name in UNDER_BODY_ROUTES:
+        layer = getattr(pcbnew, layer_name)
+        bottom = net_tracks(board, net, pcbnew.B_Cu)
+        if not bottom:
+            problems.append(f"{net}: no L4 track")
+            continue
+        ends = [document_point_of(track.GetStart()) for track in bottom] + [document_point_of(track.GetEnd()) for track in bottom]
+        if not any(abs(point[0] - centre[0]) < half and abs(point[1] - centre[1]) < half for point in ends):
+            problems.append(f"{net}: no L4 copper inside the pad ring")
+        out_right = [track for track in bottom if crosses_x(track, ring)]
+        if not out_right or not all(edge_low <= crossing_y(track, ring) <= edge_high for track in out_right):
+            problems.append(f"{net}: does not leave under the right edge between pins 96 and 99")
+        else:
+            exits[net] = crossing_y(out_right[0], ring)
+        gap_low, gap_high = pad_center(pads[(module, f"R-inner-{gap_from}")])[1], pad_center(pads[(module, f"R-inner-{gap_to}")])[1]
+        through = [track for track in net_tracks(board, net) if crosses_x(track, inner_x)]
+        if not through or not all(track.GetLayer() == layer and gap_low < crossing_y(track, inner_x) < gap_high
+                                  for track in through):
+            problems.append(f"{net}: does not pass the R inner row between positions {gap_from} and {gap_to} on "
+                            f"{'L4' if layer == pcbnew.B_Cu else 'L1'}")
+        outboard = [via for via in net_vias(board, net) if document_point_of(via.GetPosition())[0] > ring]
+        if layer == pcbnew.F_Cu and len(outboard) != 1:
+            problems.append(f"{net}: {len(outboard)} vias outboard of the pad row (want 1, up to L1)")
+        if (module, hole) not in nearest_pads(Copper(board, net), [(mcu, pin)]):
+            problems.append(f"{net}: not joined to {module}.{hole}")
+    if len(exits) == 2 and not exits["NRST"] < exits["PB3"]:
+        problems.append("NRST does not leave below SWO")
+    report.check(not problems, f"NRST and SWO under the body on L4, out between pins 96 and 99 (NRST below), NRST through R "
+                               f"inner gap 19/20 on L4 to R outer 20, SWO up a via and through R inner gap 20/21 on L1 to R "
+                               f"outer 21 (problems: {problems or 'none'})")
+
+
+def crosses_x(track, x):
+    start, end = document_point_of(track.GetStart()), document_point_of(track.GetEnd())
+    return min(start[0], end[0]) < x < max(start[0], end[0])
+
+
+def crossing_y(track, x):
+    start, end = document_point_of(track.GetStart()), document_point_of(track.GetEnd())
+    return start[1] + (end[1] - start[1]) * (x - start[0]) / (end[0] - start[0])
+
+
+def three_v3_pour(board):
+    import pcbnew
+    return next((zone for zone in board.Zones() if not zone.GetIsRuleArea() and zone.GetLayer() == pcbnew.In2_Cu
+                 and str(zone.GetZoneName()) == THREE_V3_POUR), None)
+
+
+THREE_V3_POUR = "3V3 pour"
+THREE_V3_BUS = "3V3 hole bus"
+THREE_V3_HOLE = "R-outer-17"
+THREE_V3_GAPS = (("R-inner-16", "R-inner-17"), ("R-inner-17", "R-inner-18"))
+HOLE_FAULT_CURRENT = 5.5  # A: footprint doc §8 "3V3 hole": the regulator's 4-5.5 A current limit, "sized for 5.5 A continuous"
+COPPER_RESISTIVITY = 1.72e-8  # ohm metre at 20 °C (annealed copper), the footprint doc's passage estimate
+COPPER_TEMPERATURE_COEFFICIENT = 0.00393  # per kelvin
+HOT_COPPER = 125.0  # °C, the footprint doc's hot figure for the passage
+MICROMETERS_PER_OUNCE = 35.0
+
+
+def line_stretches(polygon, point, horizontal, reach=60.0):
+    """[(start, end)]: the stretches of polygon's copper on the horizontal or vertical line through point (document mm),
+    as coordinates along that line."""
+    import pcbnew
+    half = 0.001
+    x, y = point
+    corners = ([(x - reach, y + half), (x + reach, y + half), (x + reach, y - half), (x - reach, y - half)] if horizontal
+               else [(x - half, y + reach), (x + half, y + reach), (x + half, y - reach), (x - half, y - reach)])
+    strip = pcbnew.SHAPE_POLY_SET()
+    strip.NewOutline()
+    for corner in corners:
+        strip.Append(kicad_vector(*corner))
+    strip.BooleanIntersection(polygon)
+    stretches = []
+    for index in range(strip.OutlineCount()):
+        left, right, bottom, top = document_box(strip.Outline(index).BBox())
+        stretches.append((left, right) if horizontal else (bottom, top))
+    return stretches
+
+
+def fill_chord(fill, point, horizontal):
+    """Length in mm of the one stretch of fill's copper through point along the line: a void ends it."""
+    along = point[0] if horizontal else point[1]
+    return next((end - start for start, end in line_stretches(fill, point, horizontal)
+                 if start - 0.002 <= along <= end + 0.002), 0.0)
+
+
+def outlines_only(polygon):
+    """polygon with its holes filled in (polygon unfractured: a fractured fill's voids are part of its outline)."""
+    import pcbnew
+    solid = pcbnew.SHAPE_POLY_SET()
+    for index in range(polygon.OutlineCount()):
+        solid.AddOutline(polygon.COutline(index))
+    return solid
+
+
+def cut_copper(fill, solid, point, horizontal):
+    """Copper on the cut through point: the outline's stretch through the point, less the voids (other nets' vias and
+    pads) on it."""
+    along = point[0] if horizontal else point[1]
+    span = next(((start, end) for start, end in line_stretches(solid, point, horizontal)
+                 if start - 0.002 <= along <= end + 0.002), None)
+    if span is None:
+        return 0.0
+    return sum(min(end, span[1]) - max(start, span[0]) for start, end in line_stretches(fill, point, horizontal)
+               if end > span[0] and start < span[1])
+
+
+def bus_cross_sections(fill, design_width, spacing=0.5):
+    """[(width, point)]: the bus's copper cross-sections. Cuts pass through the points of its core (the outline, holes
+    filled in, shrunk by half the design width: the bus without its two ends) on a spacing-mm grid and through every
+    corner of the core, so a narrowing shorter than the grid is still cut. At each point the smaller of the horizontal
+    and vertical cuts is the cross-section: the bus runs along the axes."""
+    import pcbnew
+    solid = outlines_only(fill)
+    core = pcbnew.SHAPE_POLY_SET(solid)
+    core.Deflate(from_millimeters(design_width / 2 - 0.01), pcbnew.CORNER_STRATEGY_ROUND_ALL_CORNERS, from_millimeters(0.05))
+    points = [document_point_of(core.COutline(index).CPoint(corner)) for index in range(core.OutlineCount())
+              for corner in range(core.COutline(index).PointCount())]
+    if core.OutlineCount():
+        left, right, bottom, top = document_box(core.BBox())
+        points += [(left + column * spacing, bottom + row * spacing) for column in range(int((right - left) / spacing) + 1)
+                   for row in range(int((top - bottom) / spacing) + 1)
+                   if core.Contains(kicad_vector(left + column * spacing, bottom + row * spacing))]
+    return [(min(cut_copper(fill, solid, point, True), cut_copper(fill, solid, point, False)), point) for point in points]
+
+
+def resistance_milliohms(length_millimeters, width_millimeters, ounces, temperature):
+    """Copper strip resistance, mOhm."""
+    thickness = ounces * MICROMETERS_PER_OUNCE * 1e-6
+    resistivity = COPPER_RESISTIVITY * (1 + COPPER_TEMPERATURE_COEFFICIENT * (temperature - 20.0))
+    return resistivity * length_millimeters * 1e-3 / (width_millimeters * 1e-3 * thickness) * 1e3
+
+
+def check_reset_branch(board, netlist, report):
+    """Footprint doc §8: the RESET button's branch of NRST runs on L3 outside the 3V3 pour, and joins the button and the
+    ESD diode beside it to pin 27 [Task 9 ruling: the diode too]."""
+    import pcbnew
+    rows = connections_by_designator()
+    at_button = sorted(designator for designator, row in rows.items()
+                       if row["Function"].startswith("RESET button") or "at the RESET button" in row["Function"])
+    copper = Copper(board, "NRST")
+    branch = net_tracks(board, "NRST", pcbnew.In2_Cu)
+    pour = three_v3_pour(board)
+    inside = [track for track in branch if pour is not None
+              and pour.GetFilledPolysList(pcbnew.In2_Cu).Collide(track.GetEffectiveShape(pcbnew.In2_Cu))]
+    reached = nearest_pads(copper, [(design_sources.microcontroller_designator(), "27")])
+    not_joined = [designator for designator in at_button
+                  if not any((designator, str(pad.GetNumber())) in reached for pad in pads_by_designator(board, designator)
+                             if str(pad.GetNetname()) == "NRST")]
+    report.check(branch and not inside and len(at_button) == 2 and not not_joined,
+                 f"RESET branch: {len(branch)} L3 tracks, none in the 3V3 pour's copper ({len(inside)} touch it), "
+                 f"{' and '.join(at_button)} joined to pin 27 (not joined: {', '.join(not_joined) or 'none'})")
+
+
+def check_3v3(board, netlist, report):
+    """Footprint doc §8 "3V3 pour": the pour covers the MCU area on L3; one neck from the regulator; the hole bus leaves from
+    the output capacitor, is not joined to the pour on L3, is at least its design width and enters the hole through both
+    neighbouring gaps."""
+    import pcbnew
+    rules = design_sources.read_fabrication_rules()
+    bus_width = float(rules[(design_sources.DESIGN_VALUE, "3V3 hole bus width")])
+    neck_width = float(rules[(design_sources.DESIGN_VALUE, "3V3 neck width")])
+    rows = connections_by_designator()
+    output_capacitor = next(designator for designator, row in rows.items()
+                            if row["Function"].startswith("Regulator output capacitor"))
+    pour = three_v3_pour(board)
+    bus = next((zone for zone in board.Zones() if not zone.GetIsRuleArea() and str(zone.GetZoneName()) == THREE_V3_BUS), None)
+    problems = []
+    if pour is None or bus is None:
+        report.check(False, f"3V3 pour and hole bus on L3 (pour {'found' if pour else 'missing'}, bus "
+                            f"{'found' if bus else 'missing'})")
+        return
+    microcontroller = next(footprint for footprint in board.GetFootprints()
+                           if str(footprint.GetReference()) == design_sources.microcontroller_designator())
+    pour_fill = pour.GetFilledPolysList(pcbnew.In2_Cu)
+    if not pour_fill.Contains(microcontroller.GetPosition()):
+        problems.append("the pour does not cover the MCU")
+    # unfractured: KiCad hands fills back fractured, each void joined to the outer edge by a zero-width slit, so the
+    # fill reports no holes and the slits split the bus's shrunk core (the cross-section cuts) at every via [Task 9 ruling]
+    bus_fill = pcbnew.SHAPE_POLY_SET(bus.GetFilledPolysList(pcbnew.In2_Cu))
+    bus_fill.Unfracture()
+    if pour_fill.Collide(bus_fill):
+        problems.append("the bus touches the pour on L3")
+    necks = [track for track in net_tracks(board, "3V3", pcbnew.In2_Cu)
+             if pour_fill.Collide(track.GetEffectiveShape(pcbnew.In2_Cu))]
+    if len({round(millimeters(track.GetWidth()), 3) for track in necks}) != 1 or not necks \
+            or min(millimeters(track.GetWidth()) for track in necks) < neck_width - TOLERANCE_MILLIMETERS:
+        problems.append(f"{len(necks)} L3 tracks reach the pour (want one neck at least {neck_width} mm)")
+    # the designed width: the bus outline shrunk by half the design width still runs as one piece (other nets' vias may
+    # pass through the copper; their holes are printed)
+    eroded = pcbnew.SHAPE_POLY_SET(bus.Outline())
+    eroded.Deflate(from_millimeters(bus_width / 2 - 0.01), pcbnew.CORNER_STRATEGY_ROUND_ALL_CORNERS, from_millimeters(0.05))
+    if eroded.OutlineCount() != 1:
+        problems.append(f"the bus outline is narrower than {bus_width} mm somewhere ({eroded.OutlineCount()} pieces left "
+                        f"after shrinking by half its width)")
+    holes = sum(bus_fill.HoleCount(index) for index in range(bus_fill.OutlineCount()))
+    report.info(f"3V3 hole bus: {bus_fill.OutlineCount()} filled piece(s), {holes} holes (other nets' vias and pads), "
+                f"{bus_fill.Area() / 1e12:.0f} mm^2")
+    capacitor_pad = next(pad for pad in pads_by_designator(board, output_capacitor) if str(pad.GetNetname()) == "3V3")
+    if not any(bus_fill.Collide(via.GetEffectiveShape(pcbnew.In2_Cu)) and
+               via.GetEffectiveShape(pcbnew.F_Cu).Collide(capacitor_pad.GetEffectiveShape(pcbnew.F_Cu))
+               or bus_fill.Collide(via.GetEffectiveShape(pcbnew.In2_Cu)) and math.dist(document_point_of(via.GetPosition()),
+                                                                                    pad_center(capacitor_pad)) < 2.0
+               for via in net_vias(board, "3V3")):
+        problems.append(f"the bus does not leave from {output_capacitor}")
+    pads = pads_by(board)
+    module = design_sources.MODULE_HOLES_REFERENCE
+    hole = pads[(module, THREE_V3_HOLE)]
+    gaps, gap_widths = [], []
+    for low, high in THREE_V3_GAPS:
+        a, b = pad_center(pads[(module, low)]), pad_center(pads[(module, high)])
+        middle = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+        gaps.append(bus_fill.Contains(kicad_vector(*middle)))
+        gap_widths.append(fill_chord(bus_fill, middle, abs(b[0] - a[0]) > abs(b[1] - a[1])) if gaps[-1] else 0.0)
+    if not all(gaps) or not bus_fill.Collide(hole.GetEffectiveShape(pcbnew.In2_Cu)):
+        problems.append(f"the bus does not reach {THREE_V3_HOLE} through both gaps (gaps {gaps})")
+    # as-built figures for fabrication-notes.md "As-built figures": the bus's narrowest cross-section and its IPC-2221
+    # rise at the hole's fault current; the passage through the two gaps, from the real pads and fill
+    ounces = float(rules[(design_sources.DESIGN_VALUE, "inner copper weight")])
+    sections = bus_cross_sections(bus_fill, bus_width)
+    if not sections:
+        problems.append(f"no part of the bus is {bus_width} mm wide")
+    else:
+        def rise(width):
+            return track_temperature_rise.temperature_rise_kelvin(HOLE_FAULT_CURRENT, width, ounces, internal_layer=True)
+        narrowest, where = min(sections, key=lambda section: section[0])
+        if narrowest < bus_width - TOLERANCE_MILLIMETERS:  # the voids of other nets' vias count against a cut: the 7 mm
+            # drawn width leaves the design width past one via, not past a row of them [Task 9 ruling]
+            problems.append(f"the bus's copper is {narrowest:.2f} mm across at ({where[0]:.1f}, {where[1]:.1f}), under "
+                            f"{bus_width} mm (other nets' vias in line across it)")
+        typical = statistics.median(width for width, _ in sections)
+        feeds = sum(1 for via in net_vias(board, "3V3") if bus_fill.Contains(via.GetPosition()))
+        report.info(f"3V3 hole bus as built, {ounces:g} oz L3 copper, IPC-2221 internal-layer rise at {HOLE_FAULT_CURRENT} A: "
+                    f"narrowest cross-section {narrowest:.2f} mm at ({where[0]:.1f}, {where[1]:.1f}), {rise(narrowest):.1f} K; "
+                    f"median of {len(sections)} cuts {typical:.2f} mm, {rise(typical):.1f} K; {feeds} vias join it to L1")
+    inner = pads[(module, THREE_V3_GAPS[0][1])]
+    length = millimeters(min(inner.GetSize().x, inner.GetSize().y))  # the gap is narrowest across the pads' diameter
+    if all(gap_widths):
+        cold, hot = (1 / sum(1 / resistance_milliohms(length, width, ounces, temperature) for width in gap_widths)
+                     for temperature in (20.0, HOT_COPPER))
+        report.info(f"3V3 hole passage as built: {' and '.join(f'{width:.2f}' for width in gap_widths)} mm of copper in "
+                    f"the gaps beside {THREE_V3_GAPS[0][1]} ({millimeters(inner.GetSize().x):.2f} mm pads, "
+                    f"{millimeters(inner.GetDrillSize().x):.2f} mm drill), over {length:.2f} mm: {cold:.2f} mOhm at 20 °C "
+                    f"and {hot:.2f} mOhm at {HOT_COPPER:.0f} °C in parallel, {HOLE_FAULT_CURRENT ** 2 * hot:.0f} mW at "
+                    f"{HOLE_FAULT_CURRENT} A")
+    report.check(not problems, f"3V3 on L3: pour over the MCU, one neck, the hole bus from {output_capacitor} apart from the "
+                               f"pour, at least {bus_width} mm, into {THREE_V3_HOLE} through both gaps (problems: "
+                               f"{problems or 'none'})")
+
+
+def kicad_vector(x, y):
+    import pcbnew
+    kicad_x, kicad_y = design_sources.kicad_position(x, y)
+    return pcbnew.VECTOR2I(from_millimeters(kicad_x), from_millimeters(kicad_y))
+
+
+def check_heat(board, netlist, report):
+    """Power-path doc §3.7 constraint 3: no L1 copper wider than a Supply track joins the power area to the MCU area."""
+    import pcbnew
+    strip = next((zone for zone in board.Zones() if zone.GetIsRuleArea()
+                  and str(zone.GetZoneName()) == design_sources.COPPER_FREE_STRIP_AREA), None)
+    supply_width = float(design_sources.read_fabrication_rules()[(design_sources.DESIGN_VALUE, "Supply track width")])
+    wide = []
+    if strip is not None:
+        outline = strip.Outline()
+        wide = [f"{item.GetNetname()} {millimeters(item.GetWidth())}" for item in board.GetTracks()
+                if item.GetClass() in ("PCB_TRACK", "PCB_ARC") and item.GetLayer() == pcbnew.F_Cu
+                and outline.Collide(item.GetEffectiveShape(pcbnew.F_Cu))
+                and millimeters(item.GetWidth()) > supply_width + TOLERANCE_MILLIMETERS]
+        wide += [str(zone.GetNetname()) for zone in board.Zones() if not zone.GetIsRuleArea() and zone.GetLayer() == pcbnew.F_Cu
+                 and zone.GetFilledPolysList(pcbnew.F_Cu).Collide(outline)]
+    report.check(strip is not None and not wide, f"nothing wider than a Supply track ({supply_width} mm) crosses the "
+                                                 f"copper-free strip on L1 (wider: {wide or 'none'})")
+
+
+# L3 carries only what footprint doc §8 puts there: the 3V3 pour, neck and hole bus; NRST's RESET branch; the five
+# protection-chip signals; the ORed-node area.
+L3_NETS = ("3V3", "NRST", "USB_CURRENT_MONITOR", "USB_FAULT", "USB_POWER_GOOD", "USB_LOW_CURRENT_MODE", "3V3_POWER_GOOD",
+           "ORED_SUPPLY")
+
+
+def check_l3_nets(board, netlist, report):
+    import pcbnew
+    found = sorted({str(item.GetNetname()) for item in board.GetTracks() if item.GetClass() in ("PCB_TRACK", "PCB_ARC")
+                    and item.GetLayer() == pcbnew.In2_Cu}
+                   | {str(zone.GetNetname()) for zone in board.Zones() if not zone.GetIsRuleArea()
+                      and zone.GetLayer() == pcbnew.In2_Cu})
+    report.check(found and set(found) <= set(L3_NETS), f"L3 holds only footprint doc §8's nets {list(L3_NETS)} "
+                                                       f"(found: {found or 'nothing'})")
+
+
+# Footprint doc §8 "Protection-chip signal routes, all on L3 outside the pour": the routes stay off the fan-out layers where
+# the fan-out runs, so every piece of them from |x| 19 outward (the corridors, the strip between the hole rows, the hole
+# entries) is L3, with no via there. The TPS25940A-Q1 sits below the L3 3V3-hole bus while three of its holes lie above it,
+# so those three hop the bus on L4 through two vias; the other two take one via from L1 to L3 [Task 9 ruling].
+PROTECTION_VIA_BUDGET = {"USB_CURRENT_MONITOR": 2, "USB_FAULT": 2, "USB_LOW_CURRENT_MODE": 2, "USB_POWER_GOOD": 1,
+                         "3V3_POWER_GOOD": 1}
+PROTECTION_L3_ONLY_X = 19.0
+
+
+def check_protection_signals(board, netlist, report):
+    """Footprint doc §8 "Protection-chip signal routes, all on L3 outside the pour": each joins its chip pin to its hole;
+    from |x| 19 outward only L3 copper and no via; at most PROTECTION_VIA_BUDGET vias."""
+    import pcbnew
+    problems = []
+    module = design_sources.MODULE_HOLES_REFERENCE
+    pour = three_v3_pour(board)
+    for net in L3_NETS[2:7]:
+        copper = Copper(board, net)
+        if not copper.pads:
+            problems.append(f"{net}: no pads")
+            continue
+        reached = nearest_pads(copper, [(copper.pads[0][0], str(copper.pads[0][1].GetNumber()))])
+        apart = [f"{designator}.{pad.GetNumber()}" for designator, pad in copper.pads
+                 if (designator, str(pad.GetNumber())) not in reached]
+        layer3 = net_tracks(board, net, pcbnew.In2_Cu)
+        if apart or not layer3:
+            problems.append(f"{net}: apart {apart}, {len(layer3)} L3 tracks")
+        if pour is not None and any(pour.GetFilledPolysList(pcbnew.In2_Cu).Collide(track.GetEffectiveShape(pcbnew.In2_Cu))
+                                    for track in layer3):
+            problems.append(f"{net}: in the pour")
+        if not any(designator == module for designator, _ in copper.pads):
+            problems.append(f"{net}: no hole")
+        outboard = [track for track in net_tracks(board, net) if track.GetLayer() != pcbnew.In2_Cu
+                    and max(abs(document_point_of(track.GetStart())[0]),
+                            abs(document_point_of(track.GetEnd())[0])) >= PROTECTION_L3_ONLY_X]
+        vias = net_vias(board, net)
+        outboard_vias = [via for via in vias if abs(document_point_of(via.GetPosition())[0]) >= PROTECTION_L3_ONLY_X]
+        if outboard or outboard_vias:
+            problems.append(f"{net}: {len(outboard)} tracks off L3 and {len(outboard_vias)} vias from |x| "
+                            f"{PROTECTION_L3_ONLY_X:g} out")
+        if len(vias) > PROTECTION_VIA_BUDGET[net]:
+            problems.append(f"{net}: {len(vias)} vias (budget {PROTECTION_VIA_BUDGET[net]})")
+    report.check(not problems, f"the five protection-chip signals joined to their holes, on L3 from |x| "
+                               f"{PROTECTION_L3_ONLY_X:g} out with no via there, within their via budgets, outside the "
+                               f"pour (problems: {problems or 'none'})")
+
+
+CRITICAL_CHECKS = {
+    "route_3v3_pour_neck_and_hole_bus": [check_3v3],
+    "route_decoupling_and_ground_vias": [check_ground_return, decoupling_join_check()],
+    "route_microcontroller_switching_supply": [check_switching_supply],
+    "route_high_speed_crystal": [crystal_check("HSE crystal")],
+    "route_low_speed_crystal": [crystal_check("LSE crystal")],
+    "route_analog_supply_and_reference": [check_analog, decoupling_join_check(("VDDA", "VREF+"))],
+    "route_regulator_loops": [check_regulator],
+    "route_supply_path": [check_supply_path],
+    "route_rail_ground_leg": [check_rail_ground],
+    "route_usb_pair": [check_usb_pair],
+    "route_under_body_signals": [check_under_body],
+    "route_reset_branch": [check_reset_branch],
+    "route_protection_signals": [check_protection_signals],
+}
+WHOLE_BOARD_CRITICAL_CHECKS = [check_heat, check_l3_nets]
+ONLY = None  # set by main from --only
+
+
+def check_critical(board, netlist, report):
+    names = [ONLY] if ONLY else list(CRITICAL_CHECKS)
+    for name in names:
+        for check in CRITICAL_CHECKS[name]:
+            report.run(f"{name}: {check.__name__}", lambda check=check: check(board, netlist, report))
+    if not ONLY:
+        for check in WHOLE_BOARD_CRITICAL_CHECKS:
+            report.run(check.__name__, lambda check=check: check(board, netlist, report))
+
+
 def stage_not_written(name, task):
     def check(board, netlist, report):
         report.check(False, f"stage {name}: assertions not written yet (KiCad plan Task {task})")
@@ -759,15 +1891,18 @@ def stage_not_written(name, task):
 
 
 STAGE_CHECKS = {"created": check_created, "placed": check_placed,
-                "critical": stage_not_written("critical", 9), "finished": stage_not_written("finished", 10)}
+                "critical": check_critical, "finished": stage_not_written("finished", 10)}
 
 
 def main(arguments=None):
     parser = argparse.ArgumentParser(description="Board assertions per stage.")
     parser.add_argument("--stage", choices=STAGES, required=True)
-    parser.add_argument("--only", help="limit the critical stage to one route_critical.py function")
+    parser.add_argument("--only", choices=sorted(CRITICAL_CHECKS),
+                        help="limit the critical stage to one route_critical.py function")
     parser.add_argument("--board", type=pathlib.Path, default=BOARD_PATH)
     options = parser.parse_args(arguments)
+    global ONLY
+    ONLY = options.only
     report = design_sources.CheckReport()
     if not options.board.is_file():
         report.check(False, f"board not found: {options.board}")

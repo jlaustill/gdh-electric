@@ -1,44 +1,44 @@
 Designator,X,Y,Rotation,Zone,Source
-C1,-10.682,-3.146,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 7
-C2,-10.65,-4.711,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 8 VBAT; VBAT row
-C3,-10.625,-7.485,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 13
-C4,-10.625,-11.625,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 19
-C5,-9.875,-15.735,90,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 27 NRST
-C6,-9.875,-18.785,90,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 32
-C7,-9.6,-21.1,0,Analog,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 35 VREF+; VDDA/VREF+ row
-C8,-8.547,-22.661,0,Analog,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 36 VDDA; VDDA/VREF+ row
+C1,-10.682,-3.146,180,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 7
+C2,-10.65,-4.711,180,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 8 VBAT; VBAT row
+C3,-10.625,-7.485,180,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 13
+C4,-10.625,-11.625,180,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 19
+C5,-9.875,-15.735,270,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 27 NRST
+C6,-9.875,-18.785,270,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 32
+C7,-8.13,-21.18,180,Analog,"blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 35 VREF+; VDDA/VREF+ row [Task 9 ruling: VREF+ and VDDA leave pins 35/36 under the body and out at the corner, VSSA through the pin 32 capacitor's pad gap; the VDDA parts sit inside the VREF+ trace's loop]"
+C8,-11.445,-19.775,90,Analog,"blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 36 VDDA; VDDA/VREF+ row [Task 9 ruling: VREF+ and VDDA leave pins 35/36 under the body and out at the corner, VSSA through the pin 32 capacitor's pad gap; the VDDA parts sit inside the VREF+ trace's loop]"
 C9,-3.71,-22.575,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 42
 C10,3.29,-22.575,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 56
-C11,8.74,-22.575,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 68 VCAP
+C11,8.74,-22.575,180,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 68 VCAP
 C12,11.84,-22.575,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 71
 C13,15.705,-15.91,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 79
-C14,14.955,-10.93,90,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 91 VDD33USB
+C14,14.955,-10.93,270,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 91 VDD33USB
 C15,14.955,-7.88,90,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 92
 C16,15.705,-3.96,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 103 VCAP
 C17,15.705,-2.41,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 106
 C18,7.065,2.255,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 119
 C19,2.54,2.255,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 129
 C20,-3.96,2.255,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 140 VCAP
-C21,-7.01,2.255,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 144
-C22,-14.935,-7.355,0,SMPS,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 16 VDDSMPS; SMPS row
-C23,-14.935,-10.645,0,SMPS,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 16 VDDSMPS; SMPS row
+C21,-7.01,2.255,180,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 144
+C22,-14.935,-7.355,180,SMPS,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 16 VDDSMPS; SMPS row
+C23,-14.935,-10.645,180,SMPS,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 16 VDDSMPS; SMPS row
 C24,-19.625,-7.355,0,SMPS,"footprint doc §8 'Where the parts go' SMPS row; blocks doc §4 B5, at the inductor"
 C25,-19.625,-10.645,0,SMPS,"footprint doc §8 'Where the parts go' SMPS row; blocks doc §4 B5, at the inductor"
 C26,18.075,-12.28,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 90 VDD50USB
-C27,-16.534,-23.763,0,MCU,"blocks doc §4 B1 bulk on the VDD net, beside the MCU"
-C28,-11.45,-1.101,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 8 VBAT; VBAT row
-C29,-9.523,-24.634,0,Analog,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 36 VDDA; VDDA/VREF+ row
+C27,-12,-30,0,MCU,"blocks doc §4 B1 bulk on the VDD net, beside the MCU [Task 9 ruling: VREF+ and VDDA leave pins 35/36 under the body and out at the corner, VSSA through the pin 32 capacitor's pad gap; the VDDA parts sit inside the VREF+ trace's loop]"
+C28,-11.45,-1.101,180,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 8 VBAT; VBAT row
+C29,-14.585,-19.5,180,Analog,"blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 36 VDDA; VDDA/VREF+ row [Task 9 ruling: VREF+ and VDDA leave pins 35/36 under the body and out at the corner, VSSA through the pin 32 capacitor's pad gap; the VDDA parts sit inside the VREF+ trace's loop]"
 C30,18.075,-9.43,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 91 VDD33USB
-C31,-12.4,-19,0,Analog,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 35 VREF+; VDDA/VREF+ row
-C32,-14.115,-13.25,0,SMPS,"footprint doc §8 'Where the parts go' SMPS row; blocks doc §4 B4, VLXSMPS to VSSSMPS"
-C33,-17.575,-14.99,0,Crystal,"footprint doc §8 'Where the parts go' HSE row, load capacitor"
-C34,-17.575,-16.54,0,Crystal,"footprint doc §8 'Where the parts go' HSE row, load capacitor"
-C35,-17.922,-3.753,0,Crystal,"footprint doc §8 'Where the parts go' LSE row, load capacitor"
-C36,-17.225,-2.19,0,Crystal,"footprint doc §8 'Where the parts go' LSE row, load capacitor"
-C37,-15.5,26.9,0,Power,"TPS62903-Q1 datasheet §9.6.1 p. 43 and Figure 9-69 p. 44; power-path doc §3.7 constraints 1 and 3 (output capacitor; the 3V3-hole bus leaves from it, footprint doc §8)"
-C38,-10.526,29.55,90,Power,TPS62903-Q1 datasheet §9.6.1 p. 43 and Figure 9-69 p. 44; power-path doc §3.7 constraints 1 and 3 (input capacitor at VIN and GND)
-C39,10.4,24.6,90,USB-C port,USB-C doc §4 to §6 §5.3 item 3: input capacitor at the connector
-C40,-7.3,34.6,0,Power,TPS62903-Q1 datasheet §9.6.1 p. 43 and Figure 9-69 p. 44; power-path doc §3.7 constraints 1 and 3 (SS/TR close to the IC)
+C31,-7.93,-23.02,180,Analog,"blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 35 VREF+; VDDA/VREF+ row [Task 9 ruling: VREF+ and VDDA leave pins 35/36 under the body and out at the corner, VSSA through the pin 32 capacitor's pad gap; the VDDA parts sit inside the VREF+ trace's loop]"
+C32,-14.115,-13.25,180,SMPS,"footprint doc §8 'Where the parts go' SMPS row; blocks doc §4 B4, VLXSMPS to VSSSMPS; turned so its switch pad faces the switch-node branch [Task 9]"
+C33,-12.325,-15.995,270,Crystal,"footprint doc §8 'Where the parts go' HSE row, load capacitor; Task 9: turned and regrouped so IN and OUT reach their pads without crossing on L1 (IN cap beside the lane, OUT under the crystal) [Task 9 ruling]"
+C34,-18.225,-16.12,90,Crystal,"footprint doc §8 'Where the parts go' HSE row, load capacitor; Task 9: turned and regrouped so IN and OUT reach their pads without crossing on L1 (IN cap beside the lane, OUT under the crystal) [Task 9 ruling]"
+C35,-17.922,-2.6,180,Crystal,"footprint doc §8 'Where the parts go' LSE row, load capacitor; Task 9: restacked so IN reaches it over the crystal and OUT under it without crossing on L1 [Task 9 ruling]"
+C36,-17.922,-4.16,180,Crystal,"footprint doc §8 'Where the parts go' LSE row, load capacitor; Task 9: restacked so IN reaches it over the crystal and OUT under it without crossing on L1 [Task 9 ruling]"
+C37,-16.95,32.45,0,Power,"TPS62903-Q1 datasheet §9.6.1 p. 43 and Figure 9-69 p. 44; power-path doc §3.7 constraints 1 and 3 (output capacitor; the 3V3-hole bus leaves from it, footprint doc §8) [Task 9 ruling: regulator re-placed after TPS62903-Q1 §9.6: input capacitor beside VIN/GND, inductor's switch pad beside SW, output capacitor at the inductor's output; the VIN label and the x -19 corridor leave no room for the datasheet's exact arrangement]"
+C38,-8.525,27.705,270,Power,"TPS62903-Q1 datasheet §9.6.1 p. 43 and Figure 9-69 p. 44; power-path doc §3.7 constraints 1 and 3 (input capacitor at VIN and GND) [Task 9 ruling: regulator re-placed after TPS62903-Q1 §9.6: input capacitor beside VIN/GND, inductor's switch pad beside SW, output capacitor at the inductor's output; the VIN label and the x -19 corridor leave no room for the datasheet's exact arrangement; C38 0.44 mm right of the first spot, so U2's VIN via fits between pin 6 and C38, short of the 'half pitch' label]"
+C39,8.8,24.62,270,USB-C port,"USB-C doc §4 to §6 §5.3 item 3: input capacitor at the connector [Task 9 ruling: left of the CC2 resistor, below the connector's left shield legs, fed over the contact rows from contacts B4/A9; the USB pair runs down the other side of the CC2 resistor]"
+C40,-8.575,34.275,0,Power,"TPS62903-Q1 datasheet §9.6.1 p. 43 and Figure 9-69 p. 44; power-path doc §3.7 constraints 1 and 3 (SS/TR close to the IC) [Task 9 ruling: regulator re-placed after TPS62903-Q1 §9.6: input capacitor beside VIN/GND, inductor's switch pad beside SW, output capacitor at the inductor's output; the VIN label and the x -19 corridor leave no room for the datasheet's exact arrangement]"
 C41,-11.2,10.4,0,Power,"LM74700-Q1 datasheet §12.1 p. 23, Figure 12-1 p. 24; power-path doc §3.7 constraints 1 and 3 (VCAP, away from the MOSFET)"
 C42,-12.826,12.896,90,Power,"LM74700-Q1 datasheet §12.1 p. 23, Figure 12-1 p. 24; power-path doc §3.7 constraints 1 and 3 (VCAP, away from the MOSFET)"
 C43,7.907,19.911,90,Power,"LM74700-Q1 datasheet §12.1 p. 23, Figure 12-1 p. 24; power-path doc §3.7 constraints 1 and 3 (VCAP, away from the MOSFET)"
@@ -51,32 +51,32 @@ C49,14.321,9.685,0,USB-C port,"TPS25940-Q1 datasheet §12.1 p. 40, Figure 12-1 p
 C50,15.677,11.244,0,USB-C port,"TPS25940-Q1 datasheet §12.1 p. 40, Figure 12-1 p. 41; USB-C doc §4 to §6 (OVP filter)"
 D1,-1.2,19.6,0,Power,"power-path doc §3.7 constraints 1 and 3; VIN TVS across the VIN and RAIL GND holes, before the ideal diode"
 D2,4.836,19.05,90,USB-C port,"TPS25940-Q1 datasheet §12.1 p. 40, Figure 12-1 p. 41; USB-C doc §4 to §6 (protection at OUT); USB-C doc §5.3"
-D3,15.45,19.74,90,USB-C port,USB-C doc §4 to §6 §5.3 item 3: TVS above 18 V at the connector
+D3,16.45,19.74,90,USB-C port,"USB-C doc §4 to §6 §5.3 item 3: TVS above 18 V at the connector [Task 9 ruling: 1.0 mm right, to make room for the ESD array; its pads stay out of the x 19-23 corridor]"
 D4,-15.587,0.999,90,MCU,footprint doc §8 'Where the parts go' VBAT row; blocks doc §4 B9
 D5,-16.6,13.2,90,Buttons,blocks doc §4 B12; ESD diode at the RESET button
 D6,-8.5,13.4,0,Buttons,blocks doc §4 B13; ESD diode at the BOOT0 button
-FB1,-12.05,-21.587,90,Analog,footprint doc §8 'Where the parts go' VDDA/VREF+ row; blocks doc §4 B7
+FB1,-10.47,-22.86,90,Analog,"footprint doc §8 'Where the parts go' VDDA/VREF+ row; blocks doc §4 B7 [Task 9 ruling: VREF+ and VDDA leave pins 35/36 under the body and out at the corner, VSSA through the pin 32 capacitor's pad gap; the VDDA parts sit inside the VREF+ trace's loop]"
 FID1,-17.5,-27,0,Fiducial,fabrication-notes.md 'Assembly': three fiducials in an asymmetric L on the top
 FID2,18,-27,0,Fiducial,fabrication-notes.md 'Assembly': three fiducials in an asymmetric L on the top
 FID3,18,8.8,0,Fiducial,fabrication-notes.md 'Assembly': three fiducials in an asymmetric L on the top
 J1,13.97,31.59,180,USB-C port,"fit-test.scad usb_c_center_x; USB-C doc §0, §2.4 (Molex recommended edge position)"
 L1,-10.845,-9.555,180,SMPS,footprint doc §8 'Where the parts go' SMPS row; blocks doc §4 B4: switch node small
-L2,-15.3,31.95,0,Power,TPS62903-Q1 datasheet §9.6.1 p. 43 and Figure 9-69 p. 44; power-path doc §3.7 constraints 1 and 3
+L2,-16.6,27.65,180,Power,"TPS62903-Q1 datasheet §9.6.1 p. 43 and Figure 9-69 p. 44; power-path doc §3.7 constraints 1 and 3 [Task 9 ruling: regulator re-placed after TPS62903-Q1 §9.6: input capacitor beside VIN/GND, inductor's switch pad beside SW, output capacitor at the inductor's output; the VIN label and the x -19 corridor leave no room for the datasheet's exact arrangement]"
 Q1,-3,11.5,0,Power,"LM74700-Q1 datasheet §12.1 p. 23, Figure 12-1 p. 24; power-path doc §3.7 constraints 1 and 3 (VIN MOSFET)"
 Q2,0.825,11.699,90,Power,"LM74700-Q1 datasheet §12.1 p. 23, Figure 12-1 p. 24; power-path doc §3.7 constraints 1 and 3 (USB MOSFET)"
 Q3,0.532,15.526,0,Power,"power-path doc §3.7 constraints 1 and 3; rail-ground MOSFET, separate copper (owner question 5)"
 Q4,4.55,13.601,0,Power,"power-path doc §3.7 constraints 1 and 3; rail-ground MOSFET, separate copper (owner question 5)"
-R1,-15.969,-18.891,0,Analog,"footprint doc §8 'Where the parts go' VDDA/VREF+ row; blocks doc §4 B8, VDDA to VREF+"
+R1,-15.75,-22.74,270,Analog,"footprint doc §8 'Where the parts go' VDDA/VREF+ row; blocks doc §4 B8, VDDA to VREF+ [Task 9 ruling: VREF+ and VDDA leave pins 35/36 under the body and out at the corner, VSSA through the pin 32 capacitor's pad gap; the VDDA parts sit inside the VREF+ trace's loop]"
 R2,-12.101,1.1,0,MCU,footprint doc §8 'Where the parts go' VBAT row; blocks doc §4 B9
-R3,-14.733,-21.02,0,Analog,footprint doc §8 'Where the parts go' VDDA/VREF+ row; blocks doc §4 B7 damper
-R4,-13.17,-24.862,90,MCU,passives doc §5 (zone MCU); blocks doc §4 B12 NRST pull-up
+R3,-13,-22.33,180,Analog,"footprint doc §8 'Where the parts go' VDDA/VREF+ row; blocks doc §4 B7 damper [Task 9 ruling: VREF+ and VDDA leave pins 35/36 under the body and out at the corner, VSSA through the pin 32 capacitor's pad gap; the VDDA parts sit inside the VREF+ trace's loop]"
+R4,-15.5,-30.1,90,MCU,"passives doc §5 (zone MCU); blocks doc §4 B12 NRST pull-up [Task 9 ruling: VREF+ and VDDA leave pins 35/36 under the body and out at the corner, VSSA through the pin 32 capacitor's pad gap; the VDDA parts sit inside the VREF+ trace's loop]"
 R5,-0.71,2.475,0,MCU,"passives doc §5 (zone MCU); blocks doc §4 B13, at BOOT0 pin 135"
 R6,-11.6,8.618,0,MCU,"passives doc §5 (zone MCU); blocks doc §4 B13, BOOT0 button series, beside the button"
-R7,15.35,25.213,90,USB-C port,USB-C doc §4 to §6 §6: Rd at CC contact A5
-R8,13.05,25.213,90,USB-C port,USB-C doc §4 to §6 §6: Rd at CC contact B5
-R9,-10.7,25.6,0,Power,TPS62903-Q1 datasheet §9.6.1 p. 43 and Figure 9-69 p. 44; power-path doc §3.7 constraints 1 and 3 (FB divider close to the IC)
-R10,-7.884,28.294,90,Power,TPS62903-Q1 datasheet §9.6.1 p. 43 and Figure 9-69 p. 44; power-path doc §3.7 constraints 1 and 3 (FB divider close to the IC)
-R11,-4,34.55,0,Power,TPS62903-Q1 datasheet §9.6.1 p. 43 and Figure 9-69 p. 44; power-path doc §3.7 constraints 1 and 3 (MODE/S-CONF close to the IC)
+R7,15.35,25.213,270,USB-C port,USB-C doc §4 to §6 §6: Rd at CC contact A5 [Task 9 ruling: turned 180 degrees so the CC1 pad faces contact A5]
+R8,12.45,25.25,270,USB-C port,"USB-C doc §4 to §6 §6: Rd at CC contact B5 [Task 9 ruling: upright beside the USB pair's D- track, between it and the input capacitor]"
+R9,-11.875,34,180,Power,"TPS62903-Q1 datasheet §9.6.1 p. 43 and Figure 9-69 p. 44; power-path doc §3.7 constraints 1 and 3 (FB divider close to the IC) [Task 9 ruling: regulator re-placed after TPS62903-Q1 §9.6: input capacitor beside VIN/GND, inductor's switch pad beside SW, output capacitor at the inductor's output; the VIN label and the x -19 corridor leave no room for the datasheet's exact arrangement]"
+R10,-11.875,31.995,0,Power,"TPS62903-Q1 datasheet §9.6.1 p. 43 and Figure 9-69 p. 44; power-path doc §3.7 constraints 1 and 3 (FB divider close to the IC) [Task 9 ruling: regulator re-placed after TPS62903-Q1 §9.6: input capacitor beside VIN/GND, inductor's switch pad beside SW, output capacitor at the inductor's output; the VIN label and the x -19 corridor leave no room for the datasheet's exact arrangement]"
+R11,-5.275,34.455,0,Power,"TPS62903-Q1 datasheet §9.6.1 p. 43 and Figure 9-69 p. 44; power-path doc §3.7 constraints 1 and 3 (MODE/S-CONF close to the IC) [Task 9 ruling: pads 0.405 mm off the +y edge (the 0.4 mm copper-to-edge design value), courtyard 0.01 mm above the VIN label; regulator re-placed after TPS62903-Q1 §9.6: input capacitor beside VIN/GND, inductor's switch pad beside SW, output capacitor at the inductor's output; the VIN label and the x -19 corridor leave no room for the datasheet's exact arrangement]"
 R12,-15.1,10.227,0,Power,TPS62903-Q1 datasheet §9.6.1 p. 43 and Figure 9-69 p. 44; power-path doc §3.7 constraints 1 and 3 (EN divider)
 R13,-15.549,8.235,0,Power,TPS62903-Q1 datasheet §9.6.1 p. 43 and Figure 9-69 p. 44; power-path doc §3.7 constraints 1 and 3 (EN divider)
 R14,5.033,10.843,0,Power,power-path doc §3.7 constraints 1 and 3; rail-ground gate series
@@ -88,10 +88,10 @@ R19,8.128,16.647,90,USB-C port,"TPS25940-Q1 datasheet §12.1 p. 40, Figure 12-1 
 SW1,-16.5,20,90,Buttons,fit-test.scad buttons; footprint doc §8 RESET row; button doc §2 (long axis along y)
 SW2,-8.5,20,90,Buttons,fit-test.scad buttons; footprint doc §8 BOOT0 row; button doc §2 (long axis along y)
 U1,2.54,-10.16,0,MCU,fit-test.scad mcu_center_y; footprint doc §8 'MCU orientation' and 'MCU position'
-U2,-10.7,33.5,0,Power,TPS62903-Q1 datasheet §9.6.1 p. 43 and Figure 9-69 p. 44; power-path doc §3.7 constraints 1 and 3
+U2,-12.1,29.4,0,Power,"TPS62903-Q1 datasheet §9.6.1 p. 43 and Figure 9-69 p. 44; power-path doc §3.7 constraints 1 and 3 [Task 9 ruling: regulator re-placed after TPS62903-Q1 §9.6: input capacitor beside VIN/GND, inductor's switch pad beside SW, output capacitor at the inductor's output; the VIN label and the x -19 corridor leave no room for the datasheet's exact arrangement]"
 U3,-7.3,9.903,0,Power,"LM74700-Q1 datasheet §12.1 p. 23, Figure 12-1 p. 24; power-path doc §3.7 constraints 1 and 3 (VIN controller beside its MOSFET)"
 U4,5.725,8.101,0,Power,"LM74700-Q1 datasheet §12.1 p. 23, Figure 12-1 p. 24; power-path doc §3.7 constraints 1 and 3 (USB controller beside its MOSFET)"
 U5,11.151,15.297,0,USB-C port,"TPS25940-Q1 datasheet §12.1 p. 40, Figure 12-1 p. 41; USB-C doc §4 to §6"
-U6,10.975,20.501,0,USB-C port,USB-C doc §4 to §6 §4 criterion (f): ESD array at the connector
-Y1,-13.875,-15.995,0,Crystal,"footprint doc §8 'Where the parts go' HSE row, at the end of its pins' lane"
+U6,12.25,20.88,90,USB-C port,"USB-C doc §4 to §6 §4 criterion (f): ESD array at the connector [Task 9 ruling: turned so both data pads face the connector; the pair flows through the pads to its vias, clear of the switch's top pins]"
+Y1,-15.275,-15.995,180,Crystal,"footprint doc §8 'Where the parts go' HSE row, at the end of its pins' lane; Task 9: turned and regrouped so IN and OUT reach their pads without crossing on L1 (IN cap beside the lane, OUT under the crystal) [Task 9 ruling]"
 Y2,-14.322,-4.168,0,Crystal,"footprint doc §8 'Where the parts go' LSE row, at the end of its pins' lane"

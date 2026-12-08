@@ -861,3 +861,14 @@ if __name__ == "__main__":
     if sys.argv[1:] != ["--self-test"]:
         raise SystemExit(__doc__)
     sys.exit(self_test())
+
+
+UNIT_PREFIXES = {"p": 1e-12, "n": 1e-9, "µ": 1e-6, "u": 1e-6, "m": 1e-3}
+
+
+def capacitance(value):
+    """Farads from a BOM Name such as 100nF, 2.2µF or 220pF."""
+    found = re.fullmatch(r"([\d.]+)([pnµum]?)F", value.strip())
+    if found is None:
+        raise ValueError(f"not a capacitance: {value!r}")
+    return float(found.group(1)) * UNIT_PREFIXES.get(found.group(2), 1.0)

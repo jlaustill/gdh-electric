@@ -47,6 +47,19 @@ def move_footprints(board, placement):
 
 
 GUARD_MARGIN = 0.5  # mm around the crystal group's courtyards: room for the GND guard track inside the area
+PIN_STRIP_MARGIN = 0.2  # mm beyond the crystal pins' pads, short of the neighbouring pins' pads (0.2 mm apart)
+
+
+def pad_box(pads):
+    """(left, right, bottom, top) in document millimetres of the pads' copper."""
+    boxes = []
+    for pad in pads:
+        box = pad.GetBoundingBox()
+        left, top = design_sources.document_position(box.GetLeft() / 1e6, box.GetTop() / 1e6)
+        right, bottom = design_sources.document_position(box.GetRight() / 1e6, box.GetBottom() / 1e6)
+        boxes.append((left, right, bottom, top))
+    return (min(box[0] for box in boxes), max(box[1] for box in boxes), min(box[2] for box in boxes),
+            max(box[3] for box in boxes))
 
 
 def document_box(footprints):
@@ -63,8 +76,9 @@ def document_box(footprints):
             max(box[3] for box in boxes))
 
 
-def rule_area(board, name, layers, box, margin=0.0, no_tracks=False, no_vias=False, no_fill=False):
-    """A rectangular rule area over box (document coordinates) grown by margin; every keep-out not asked for is off."""
+def rule_area(board, name, layers, box, margin=0.0, no_tracks=False, no_vias=False, no_fill=False, extra_boxes=()):
+    """A rule area over box (document coordinates) grown by margin, joined with extra_boxes (taken as they are); every
+    keep-out not asked for is off."""
     import pcbnew
     zone = pcbnew.ZONE(board)
     zone.SetIsRuleArea(True)
@@ -79,12 +93,24 @@ def rule_area(board, name, layers, box, margin=0.0, no_tracks=False, no_vias=Fal
     zone.SetDoNotAllowPads(False)
     zone.SetDoNotAllowFootprints(False)
     left, right, bottom, top = box
+    shape = None
+    for left, right, bottom, top in [(left - margin, right + margin, bottom - margin, top + margin)] + list(extra_boxes):
+        rectangle = pcbnew.SHAPE_POLY_SET()
+        rectangle.NewOutline()
+        for x, y in ((left, top), (right, top), (right, bottom), (left, bottom)):
+            kicad_x, kicad_y = design_sources.kicad_position(x, y)
+            rectangle.Append(from_millimeters(kicad_x), from_millimeters(kicad_y))
+        if shape is None:
+            shape = rectangle
+        else:
+            shape.BooleanAdd(rectangle)
+    if shape.OutlineCount() != 1:
+        raise SystemExit(f"rule area {name}: its boxes do not join into one outline")
     outline = zone.Outline()
     outline.NewOutline()
-    for x, y in ((left - margin, top + margin), (right + margin, top + margin), (right + margin, bottom - margin),
-                 (left - margin, bottom - margin)):
-        kicad_x, kicad_y = design_sources.kicad_position(x, y)
-        outline.Append(from_millimeters(kicad_x), from_millimeters(kicad_y))
+    corners = shape.COutline(0)
+    for index in range(corners.PointCount()):
+        outline.Append(corners.CPoint(index).x, corners.CPoint(index).y)
     board.Add(zone)
     return zone
 
@@ -113,10 +139,17 @@ def add_rule_areas(board):
                         "# Written by place_components.py (KiCad plan Task 8). Dedicated to the public domain under CC0 1.0.",
                         "# Each crystal guard forbids F.Cu tracks and vias of every net but the crystal group's own "
                         "(footprint doc section 8: guard ring, no L1 trace between the crystal and its pins)."]
+    microcontroller = footprints[design_sources.microcontroller_designator()]
     for crystal, members in crystal_groups(connections).items():
         name = design_sources.CRYSTAL_GUARD_AREA.format(crystal)
-        areas.append(rule_area(board, name, [pcbnew.F_Cu], document_box(footprints[member] for member in members),
-                               margin=GUARD_MARGIN))
+        group = document_box(footprints[member] for member in members)
+        # the guard runs on to the MCU's crystal pins, so the traces beside the pins are guarded too
+        signal_nets = {str(pad.GetNetname()) for pad in footprints[crystal].Pads()} - {"GND", ""}
+        pins = pad_box([pad for pad in microcontroller.Pads() if str(pad.GetNetname()) in signal_nets])
+        # from the group's edge facing the pins to the pads' outer ends (crystal left or right of its pins)
+        across = (group[1], pins[0]) if group[1] <= pins[0] else (pins[1], group[0])
+        strip = (across[0], across[1], pins[2] - PIN_STRIP_MARGIN, pins[3] + PIN_STRIP_MARGIN)
+        areas.append(rule_area(board, name, [pcbnew.F_Cu], group, margin=GUARD_MARGIN, extra_boxes=[strip]))
         areas.append(rule_area(board, design_sources.CRYSTAL_NO_VIA_AREA.format(crystal), [pcbnew.In1_Cu],
                                document_box([footprints[crystal]]), no_vias=True))
         nets = sorted({str(pad.GetNetname()) for member in members for pad in footprints[member].Pads()} - {""})
