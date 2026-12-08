@@ -14,8 +14,8 @@ C12,11.84,-22.575,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where th
 C13,15.705,-15.91,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 79
 C14,14.955,-10.93,270,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 91 VDD33USB
 C15,14.955,-7.88,90,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 92
-C16,15.705,-3.96,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 103 VCAP
-C17,15.705,-2.41,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 106
+C16,15.705,-3.76,0,MCU,"blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 103 VCAP [Task 10 ruling: 0.2 mm up, so SWDIO (pin 102) passes under it on L1]"
+C17,15.705,-2.21,0,MCU,"blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 106 [Task 10 ruling: 0.2 mm up with C16]"
 C18,7.065,2.255,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 119
 C19,2.54,2.255,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 129
 C20,-3.96,2.255,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 140 VCAP

@@ -1759,6 +1759,28 @@ def resistance_milliohms(length_millimeters, width_millimeters, ounces, temperat
     return resistivity * length_millimeters * 1e-3 / (width_millimeters * 1e-3 * thickness) * 1e3
 
 
+SWDIO_NET, SWDIO_PIN, SWDIO_HOLE = "PA13", "102", "R-outer-18"  # footprint doc §8 debug cluster
+
+
+def check_swdio(board, netlist, report):
+    """Footprint doc §8 debug cluster: SWDIO (PA13, pin 102) joins R outer 18 on L1 alone, no via, at the signal width or
+    wider. The USB pair, the VCORE spoke to pin 103 and pin 103's capacitor leave it no other way out, so the critical
+    stage lays it before any via can take its lane [Task 10 ruling]."""
+    import pcbnew
+    group = group_items(board, "stage:critical:route_swdio")
+    copper = Copper(board, SWDIO_NET)
+    reached = nearest_pads(copper, [(design_sources.microcontroller_designator(), SWDIO_PIN)])
+    tracks = [item for item in group if item.GetClass() == "PCB_TRACK"]
+    vias = [item for item in group if item.GetClass() == "PCB_VIA"]
+    off_top = [item for item in tracks if item.GetLayer() != pcbnew.F_Cu]
+    signal_width = float(design_sources.read_fabrication_rules()[(design_sources.DESIGN_VALUE, "Signal track width")])
+    narrow = [item for item in tracks if millimeters(item.GetWidth()) < signal_width - 1e-6]
+    report.check(tracks and ("J2", SWDIO_HOLE) in reached and not vias and not off_top and not narrow,
+                 f"SWDIO: pin {SWDIO_PIN} joins {SWDIO_HOLE} in stage:critical:route_swdio ({len(tracks)} tracks; "
+                 f"reached: {('J2', SWDIO_HOLE) in reached}; vias {len(vias)}, off L1 {len(off_top)}, narrower than the "
+                 f"signal width {len(narrow)})")
+
+
 def check_reset_branch(board, netlist, report):
     """Footprint doc §8: the RESET button's branch of NRST runs on L3 outside the 3V3 pour, and joins the button and the
     ESD diode beside it to pin 27 [Task 9 ruling: the diode too]."""
@@ -1976,6 +1998,7 @@ CRITICAL_CHECKS = {
     "route_supply_path": [check_supply_path],
     "route_rail_ground_leg": [check_rail_ground],
     "route_usb_pair": [check_usb_pair],
+    "route_swdio": [check_swdio],
     "route_under_body_signals": [check_under_body],
     "route_reset_branch": [check_reset_branch],
     "route_protection_signals": [check_protection_signals],

@@ -1306,6 +1306,7 @@ SUPPLY_PLACEMENT = {
     "D2": (4.836, 19.05, 90), "U4": (5.725, 8.101, 0), "Q1": (-3.0, 11.5, 0), "Q2": (0.825, 11.699, 90),
     "Q3": (0.532, 15.526, 0), "Q4": (4.55, 13.601, 0), "D1": (-1.2, 19.6, 0), "C47": (-3.2, 14.4, 0),
     "C48": (0.604, 8.686, 0), "U3": (-7.3, 9.903, 0), "R15": (0.782, 22.902, 0),
+    "C16": (15.705, -3.76, 0),  # route_swdio passes under it
 }
 SUPPLY_WIDTH = 0.4  # mm, the Supply class width (fabrication-rules.csv)
 SIGNAL_WIDTH = 0.2  # mm, the Signal class width
@@ -1588,6 +1589,25 @@ def route_under_body_signals(router):
     router.track("PB3", top, [SWO_WEDGE_VIA, (22.84, 15.24), (25.4, 15.24), (26.2, 16.04)], SIGNAL_WIDTH)
 
 
+# SWDIO (PA13, pin 102) on L1 (document mm) [Task 10 ruling]. Boxed in by the VCORE spoke to pin 103 under the body,
+# PA12's stub below and pin 103's capacitor C16 at the pad toe, it runs east under C16 (raised 0.2 mm for it), up inside
+# the USB pair's turn, and between R inner 17 and 18 into R outer 18
+SWDIO_ROUTE = [(13.8, -4.41), (14.05, -4.41), (14.15, -4.51), (21.4, -4.51), (21.4, 7.62), (25.4, 7.62),
+               (26.67, 8.89)]
+
+
+def route_swdio(router):
+    """Footprint doc §8 debug cluster: SWDIO from pin 102 to R outer 18 on L1 (SWDIO_ROUTE), before the at-pin vias, which
+    must leave its path. Stops if a segment does not fit."""
+    pcbnew = router.pcbnew
+    expect_placement(router, ("C16",))
+    blocked = [(start, end) for start, end in zip(SWDIO_ROUTE, SWDIO_ROUTE[1:])
+               if not router.stub_fits(start, end, "PA13", SIGNAL_WIDTH)]
+    if blocked:
+        raise SystemExit(f"{router.name}: SWDIO_ROUTE blocked at {blocked}")
+    router.track("PA13", pcbnew.F_Cu, SWDIO_ROUTE, SIGNAL_WIDTH)
+
+
 # NRST's RESET branch on L3 (document mm). The doc's climb at x -14..-16 runs into the SMPS block's ground vias (x -14.94
 # and -15.89); x -17.15 passes between the via columns at x -16.39 and -17.92 [Task 9 ruling]
 RESET_CLIMB_X = -17.15
@@ -1789,6 +1809,7 @@ FUNCTIONS = {"route_3v3_pour_neck_and_hole_bus": route_3v3_pour_neck_and_hole_bu
              "route_low_speed_crystal": route_low_speed_crystal,
              "route_analog_supply_and_reference": route_analog_supply_and_reference,
              "route_under_body_signals": route_under_body_signals,  # before the at-pin vias: they must leave its path
+             "route_swdio": route_swdio,  # the same
              "route_reset_branch": route_reset_branch,
              "route_decoupling_and_ground_vias": route_decoupling_and_ground_vias,
              "route_core_supply_trunk": route_core_supply_trunk,  # after the at-pin vias: it passes between them
