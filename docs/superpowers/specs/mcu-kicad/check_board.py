@@ -12,11 +12,15 @@ Usage:
 Needs KiCad 9.0.9's pcbnew module (/usr/bin/python3) and kicad-cli (to export the netlist).
 """
 import argparse
+import json
 import math
 import pathlib
 import re
+import shutil
 import statistics
+import subprocess
 import sys
+import tempfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import design_sources  # noqa: E402  (also puts ../mcu-footprint on sys.path)
@@ -1976,7 +1980,37 @@ CRITICAL_CHECKS = {
     "route_reset_branch": [check_reset_branch],
     "route_protection_signals": [check_protection_signals],
 }
-WHOLE_BOARD_CRITICAL_CHECKS = [check_heat, check_l3_nets]
+# KiCad DRC violation types where one net's copper or drill meets another's (KiCad 9 names)
+COPPER_CONFLICT_TYPES = ("shorting_items", "clearance", "hole_clearance", "hole_to_hole", "tracks_crossing",
+                         "holes_co_located")
+
+
+def check_copper_conflicts(board, netlist, report):
+    """No net's copper or drill conflicts with another's: KiCad's DRC, run on a copy of the saved board with its zones
+    refilled (stale fills report false via-to-zone items), finds none of COPPER_CONFLICT_TYPES. A scripted track or a via
+    placed before a later function's copper exists shows here first [Task 10 ruling]."""
+    import pcbnew
+    source = pathlib.Path(board.GetFileName())
+    with tempfile.TemporaryDirectory() as folder:
+        copy = pathlib.Path(folder) / "board.kicad_pcb"
+        for suffix in (".kicad_pro", ".kicad_dru"):
+            if source.with_suffix(suffix).exists():
+                shutil.copy(source.with_suffix(suffix), copy.with_suffix(suffix))
+        filled = pcbnew.LoadBoard(str(source))
+        pcbnew.ZONE_FILLER(filled).Fill(filled.Zones())
+        pcbnew.SaveBoard(str(copy), filled)
+        drc = pathlib.Path(folder) / "drc.json"
+        subprocess.run(["kicad-cli", "pcb", "drc", "--format", "json", "--severity-all", "--output", str(drc), str(copy)],
+                       check=True, capture_output=True)
+        violations = [violation for violation in json.loads(drc.read_text())["violations"]
+                      if violation["type"] in COPPER_CONFLICT_TYPES]
+    details = ["{}: {}".format(violation["type"], " / ".join(
+        "{} at ({:.2f}, {:.2f})".format(item["description"][:40], *design_sources.document_position(
+            item["pos"]["x"], item["pos"]["y"])) for item in violation["items"])) for violation in violations]
+    report.check(not violations, f"no copper conflict between nets in KiCad's DRC ({len(violations)}: {details[:4] or 'none'})")
+
+
+WHOLE_BOARD_CRITICAL_CHECKS = [check_heat, check_l3_nets, check_copper_conflicts]
 ONLY = None  # set by main from --only
 
 

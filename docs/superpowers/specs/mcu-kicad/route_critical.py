@@ -22,10 +22,13 @@ import design_sources  # noqa: E402
 
 BOARD_PATH = design_sources.KICAD_DIRECTORY / (design_sources.PROJECT_NAME + ".kicad_pcb")
 GROUP_PREFIX = "stage:critical:"
-# L1 lanes no via of this stage may take (document mm: left, right, bottom, top, the track's copper): an outer-row escape
-# that an at-pin capacitor's via would otherwise close. PA10 (pin 99) runs east from its pad under PA11's stub and rises
-# into the R inner 12/13 gap beside PAIR_TURN_UP; C15's GND via first sat on it [Task 10 ruling]
-VIA_FREE_LANES = {"PA10": (13.94, 23.1, -6.01, -5.81)}
+# Lanes no via of this stage may take (document mm: left, right, bottom, top, the tracks' copper), because the track
+# that takes the lane is routed after the vias are placed [Task 10 rulings]:
+# - PA10 (pin 99, L1) runs east from its pad under PA11's stub and rises into the R inner 12/13 gap beside PAIR_TURN_UP;
+#   C15's GND via first sat on it;
+# - the USB pair's L4 runs up the 123/124 split (PAIR_CHANNEL x 4.2 and 4.65 at 0.25 mm, from the ring vias' level to
+#   the ESD vias'); on a fresh board a decoupling GND via sat on them at (4.31, 2.25) and shorted both.
+VIA_FREE_LANES = {"PA10": (13.94, 23.1, -6.01, -5.81), "USB pair channel": (4.075, 4.775, -5.875, 18.725)}
 
 
 # ---------------------------------------------------------------- the kit

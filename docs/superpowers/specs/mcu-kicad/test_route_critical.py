@@ -82,3 +82,20 @@ def test_reference_entry_into_an_outer_hole_turns_between_the_inner_holes():
         assert guard[0] == (CLIMB_X + side * pitch, side * pitch)
         neighbour = (INNER_COLUMN_X, side * PITCH / 2)  # the inner hole beside the turn on that side
         assert guard[-1][1] == side * pitch and guard_end_gap(guard[-1], neighbour) >= CLEARANCE
+
+
+# ---------------------------------------------------------------- the USB pair's channel, before the pair exists
+
+CHANNEL_SPOT = (4.425, 5.0)  # between the pair's L4 runs above the package, clear of other copper without the pair
+
+
+def test_via_fits_keeps_off_the_usb_pair_channel_before_the_pair_is_routed(monkeypatch):
+    """route_decoupling_and_ground_vias runs before route_usb_pair: on a fresh board a GND via sat on the pair's L4
+    channel at (4.31, 2.25) and shorted it (Task 10, check_copper_conflicts)."""
+    import pcbnew
+    board = pcbnew.LoadBoard(str(route_critical.BOARD_PATH))
+    route_critical.delete_group(board, route_critical.GROUP_PREFIX + "route_usb_pair")
+    router = route_critical.Router(board, "test")
+    assert not router.via_fits(CHANNEL_SPOT, "GND")
+    monkeypatch.setattr(route_critical, "VIA_FREE_LANES", {})
+    assert router.via_fits(CHANNEL_SPOT, "GND")  # the lane, nothing else, keeps the via out
