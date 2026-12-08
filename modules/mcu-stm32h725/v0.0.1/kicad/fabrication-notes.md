@@ -264,8 +264,8 @@ Freerouting 2.6.0 routes the nets that Task 9 does not route by hand (Task 10, `
   routes, so L3 outside the bus is all the room there is. Constraint 6 says 645 mm² takes the ORing MOSFETs from about
   145 °C to about 141 °C, so 340 mm² buys part of those 4 K. The doc gives no figure between the two.
 - **3V3-hole bus: 7.00 mm along its run, 13.0 K at 5.5 A** (median of 463 cuts; IPC-2221, 1 oz internal). "Track widths"
-  planned 5.5 mm and 19.3 K. Seven vias of other nets pass through the bus: the USB pair's D− join, CC2, VBUS, SWO and
-  three grounds. Each sits on its own line across the bus, so a cut crosses at most one 0.92 mm void and keeps more than
+  planned 5.5 mm and 19.3 K. Six vias of other nets pass through the bus: the USB pair's D− join, CC2, VBUS, SWO and
+  two grounds. Each sits on its own line across the bus, so a cut crosses at most one 0.92 mm void and keeps more than
   5.5 mm of copper. The narrowest cut is 5.70 mm (18.3 K by the same formula), in the node beside the inductor.
   There six 0.3 mm vias join the bus to L1: four beside the inductor's 3V3 pad and two at the output capacitor, about
   0.9 A each at 5.5 A. That stretch is about 3 mm long and runs into the 7 mm band, so the long-track formula overstates
@@ -280,3 +280,24 @@ Freerouting 2.6.0 routes the nets that Task 9 does not route by hand (Task 10, `
   - The check counts 66 narrower 3V3 segments inside the MCU box apart, at 0.25 and 0.3 mm. Each joins one VDD pin to
     its capacitor or its via to the L3 pour. They carry the MCU's own current, about 0.27 A in all, not the
     regulator's output.
+
+## Notes for the order
+
+Also on the board's User.Comments layer (written by finish_board.py from this section).
+
+- Board: 4 layers, 1.6 mm thick, 55.88 x 71.12 mm, PCBWay standard process. No impedance control.
+- Copper: 1 oz finished on all four layers, the two inner layers included.
+- Surface finish: ENIG.
+- Vias: covered by soldermask on both sides. On the bottom the only soldermask openings are the plated module holes and
+  the four USB-C shell legs.
+- Thermal vias under U5 (TPS25940A-Q1): TI's pattern, 0.2 mm drill and 0.5 mm pad, which PCBWay's standard process drills
+  without extra charge. They are open on the top inside the exposed pad's opening and covered by soldermask on the bottom.
+- Do not fit or solder anything in the hole rows or the rail holes. The builder fits the pins to suit the breadboard.
+- USB-C receptacle J1: solder its four shell legs as through-hole legs and trim them flush with the bottom. If the trim
+  cannot be done, leave the legs untrimmed and say so; the owner trims them.
+- J1 overhangs the +y edge (the USB-C end): keep that edge free of rails and break-off tabs.
+- Panel: assemble in a panel PCBWay designs, with break-away rails on the two long edges (the outer hole pads are 0.42 mm
+  from those edges). The board has three fiducials on the top.
+- Parts on the top only. The bottom has no parts and no paste.
+- Keep every inner-layer pad on the plated holes and vias. Do not remove unused pads: the 3V3 passage figures above assume
+  them.

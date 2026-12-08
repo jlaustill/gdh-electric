@@ -13,3 +13,9 @@
 	(constraint disallow track via)
 	(condition "A.intersectsArea('crystal guard Y2') && A.NetName != 'GND' && A.NetName != 'LSE_CRYSTAL_INPUT' && A.NetName != 'LSE_CRYSTAL_OUTPUT'")
 )
+
+# A GND pad with room for one thermal spoke only joins the outer fills solid (SOLID_GROUND_PADS).
+(rule "solid ground pads"
+	(constraint zone_connection solid)
+	(condition "A.Type == 'Pad' && A.NetName == 'GND' && (A.memberOfFootprint('C32') || A.memberOfFootprint('U4'))")
+)

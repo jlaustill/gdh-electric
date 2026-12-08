@@ -11384,7 +11384,7 @@
 	)
 	(rectangle
 		(start 15.24 15.24)
-		(end 215.37 186.88)
+		(end 215.31 186.88)
 		(stroke
 			(width 0)
 			(type dash)
@@ -11406,8 +11406,8 @@
 		(uuid "759709be-9c29-515d-84da-6445b660048e")
 	)
 	(rectangle
-		(start 222.99 15.24)
-		(end 527.44 248.63)
+		(start 222.93 15.24)
+		(end 527.38 248.63)
 		(stroke
 			(width 0)
 			(type dash)
@@ -11419,7 +11419,7 @@
 	)
 	(text "MCU decoupling (circuit blocks doc §4 B1, B2, B11, §9)"
 		(exclude_from_sim no)
-		(at 226.8 19.05 0)
+		(at 226.74 19.05 0)
 		(effects
 			(font
 				(size 2.54 2.54)
@@ -11429,8 +11429,8 @@
 		(uuid "8b7ad730-7148-54dc-8404-6054619abf6b")
 	)
 	(rectangle
-		(start 535.06 15.24)
-		(end 732.29 167.64)
+		(start 535 15.24)
+		(end 732.23 167.64)
 		(stroke
 			(width 0)
 			(type dash)
@@ -11442,7 +11442,7 @@
 	)
 	(text "MCU core supply (circuit blocks doc §3, §4 B3-B6)"
 		(exclude_from_sim no)
-		(at 538.87 19.05 0)
+		(at 538.81 19.05 0)
 		(effects
 			(font
 				(size 2.54 2.54)
@@ -11452,8 +11452,8 @@
 		(uuid "d28f9eab-2c71-5f93-aebe-4a4c3fa3dcc3")
 	)
 	(rectangle
-		(start 739.91 15.24)
-		(end 915.49 183.11)
+		(start 739.85 15.24)
+		(end 915.43 183.11)
 		(stroke
 			(width 0)
 			(type dash)
@@ -11465,7 +11465,7 @@
 	)
 	(text "Analog supply and reference (circuit blocks doc §4 B7, B8, §6.2; passives doc §4)"
 		(exclude_from_sim no)
-		(at 743.72 19.05 0)
+		(at 743.66 19.05 0)
 		(effects
 			(font
 				(size 2.54 2.54)
@@ -11475,8 +11475,8 @@
 		(uuid "bcf6bfa6-ed9e-5bc9-a241-c7738d3c5c41")
 	)
 	(rectangle
-		(start 923.11 15.24)
-		(end 1029.39 113.63)
+		(start 923.05 15.24)
+		(end 1029.33 113.63)
 		(stroke
 			(width 0)
 			(type dash)
@@ -11488,7 +11488,7 @@
 	)
 	(text "Backup supply (circuit blocks doc §4 B9, §6.1)"
 		(exclude_from_sim no)
-		(at 926.92 19.05 0)
+		(at 926.86 19.05 0)
 		(effects
 			(font
 				(size 2.54 2.54)
@@ -11498,8 +11498,8 @@
 		(uuid "4aefd29d-141e-5fd7-a535-210cf1d297f9")
 	)
 	(rectangle
-		(start 1037.01 15.24)
-		(end 1160.13 98.08)
+		(start 1036.95 15.24)
+		(end 1160.07 98.08)
 		(stroke
 			(width 0)
 			(type dash)
@@ -11511,7 +11511,7 @@
 	)
 	(text "USB transceiver supply (circuit blocks doc §4 B10, §6.3)"
 		(exclude_from_sim no)
-		(at 1040.82 19.05 0)
+		(at 1040.76 19.05 0)
 		(effects
 			(font
 				(size 2.54 2.54)
@@ -11521,8 +11521,8 @@
 		(uuid "59bd7adc-902e-5db9-afd7-f1dd41c75cef")
 	)
 	(rectangle
-		(start 923.11 121.25)
-		(end 1066.2 249.466)
+		(start 923.05 121.25)
+		(end 1066.14 249.466)
 		(stroke
 			(width 0)
 			(type dash)
@@ -11534,7 +11534,7 @@
 	)
 	(text "Reset and boot (circuit blocks doc §4 B12, B13, §6.5, §6.6)"
 		(exclude_from_sim no)
-		(at 926.92 125.06 0)
+		(at 926.86 125.06 0)
 		(effects
 			(font
 				(size 2.54 2.54)
@@ -11544,8 +11544,8 @@
 		(uuid "aa25769f-0f5c-5736-9dfb-3add4589c0db")
 	)
 	(rectangle
-		(start 535.06 175.26)
-		(end 649.02 268.676)
+		(start 535 175.26)
+		(end 648.96 268.676)
 		(stroke
 			(width 0)
 			(type dash)
@@ -11557,7 +11557,7 @@
 	)
 	(text "HSE crystal (circuit blocks doc §4 B14)"
 		(exclude_from_sim no)
-		(at 538.87 179.07 0)
+		(at 538.81 179.07 0)
 		(effects
 			(font
 				(size 2.54 2.54)
@@ -11567,8 +11567,8 @@
 		(uuid "c9c12bf0-3269-5cd4-9fad-2e119aecfada")
 	)
 	(rectangle
-		(start 1073.82 121.25)
-		(end 1172 202.31)
+		(start 1073.76 121.25)
+		(end 1171.94 202.31)
 		(stroke
 			(width 0)
 			(type dash)
@@ -11580,7 +11580,7 @@
 	)
 	(text "LSE crystal (circuit blocks doc §4 B15)"
 		(exclude_from_sim no)
-		(at 1077.63 125.06 0)
+		(at 1077.57 125.06 0)
 		(effects
 			(font
 				(size 2.54 2.54)
@@ -11590,8 +11590,8 @@
 		(uuid "cf3ab1aa-607e-5b82-a4e1-171333f51b68")
 	)
 	(rectangle
-		(start 739.91 190.73)
-		(end 886.2 307.82)
+		(start 739.85 190.73)
+		(end 886.14 307.82)
 		(stroke
 			(width 0)
 			(type dash)
@@ -11603,7 +11603,7 @@
 	)
 	(text "USB-C port (USB-C doc §0, §2, §3.2, §6)"
 		(exclude_from_sim no)
-		(at 743.72 194.54 0)
+		(at 743.66 194.54 0)
 		(effects
 			(font
 				(size 2.54 2.54)
@@ -11659,8 +11659,8 @@
 		(uuid "52668d3f-65ef-5c34-a470-6be3043e460d")
 	)
 	(rectangle
-		(start 923.11 257.086)
-		(end 1115.02 434.106)
+		(start 923.05 257.086)
+		(end 1114.96 434.106)
 		(stroke
 			(width 0)
 			(type dash)
@@ -11672,7 +11672,7 @@
 	)
 	(text "Regulator (power-path doc §3.2, §3.6)"
 		(exclude_from_sim no)
-		(at 926.92 260.896 0)
+		(at 926.86 260.896 0)
 		(effects
 			(font
 				(size 2.54 2.54)
@@ -19343,7 +19343,7 @@
 	)
 	(symbol
 		(lib_id "gdh-mcu-stm32h725:KSC623J_LFG")
-		(at 1032.51 133.35 0)
+		(at 1031.24 133.35 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -19351,7 +19351,7 @@
 		(dnp no)
 		(uuid "fb19dd42-f23e-5771-a438-3d3025250c0d")
 		(property "Reference" "SW1"
-			(at 1017.99 135.87 0)
+			(at 1016.72 135.87 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -19360,7 +19360,7 @@
 			)
 		)
 		(property "Value" "KSC623J LFG"
-			(at 1024.49 135.87 0)
+			(at 1023.22 135.87 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -19369,7 +19369,7 @@
 			)
 		)
 		(property "Footprint" "gdh-mcu-stm32h725:SW_Push_1P1T_NO_CK_KSC6xxJ"
-			(at 1032.51 133.35 0)
+			(at 1031.24 133.35 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -19379,7 +19379,7 @@
 			)
 		)
 		(property "Datasheet" "${KIPRJMOD}/../datasheets/KSC623J-LFG_C386734.pdf"
-			(at 1032.51 133.35 0)
+			(at 1031.24 133.35 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -19389,7 +19389,7 @@
 			)
 		)
 		(property "Manufacturer" "C&K"
-			(at 1032.51 133.35 0)
+			(at 1031.24 133.35 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -19399,7 +19399,7 @@
 			)
 		)
 		(property "Manufacturer Part" "KSC623J LFG"
-			(at 1032.51 133.35 0)
+			(at 1031.24 133.35 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -19409,7 +19409,7 @@
 			)
 		)
 		(property "LCSC" "C386734"
-			(at 1032.51 133.35 0)
+			(at 1031.24 133.35 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -19435,8 +19435,8 @@
 	)
 	(wire
 		(pts
-			(xy 1027.43 133.35)
-			(xy 1024.89 133.35)
+			(xy 1026.16 133.35)
+			(xy 1023.62 133.35)
 		)
 		(stroke
 			(width 0)
@@ -19446,7 +19446,7 @@
 	)
 	(global_label "NRST"
 		(shape passive)
-		(at 1024.89 133.35 180)
+		(at 1023.62 133.35 180)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -19457,8 +19457,8 @@
 	)
 	(wire
 		(pts
-			(xy 1037.59 133.35)
-			(xy 1040.13 133.35)
+			(xy 1036.32 133.35)
+			(xy 1038.86 133.35)
 		)
 		(stroke
 			(width 0)
@@ -19468,7 +19468,7 @@
 	)
 	(global_label "GND"
 		(shape passive)
-		(at 1040.13 133.35 0)
+		(at 1038.86 133.35 0)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -19479,7 +19479,7 @@
 	)
 	(text "RESET button from MCU NRST pin 27 to GND"
 		(exclude_from_sim no)
-		(at 1017.99 138.77 0)
+		(at 1016.72 138.77 0)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -19490,7 +19490,7 @@
 	)
 	(symbol
 		(lib_id "gdh-mcu-stm32h725:KSC623J_LFG")
-		(at 1031.24 148.59 0)
+		(at 1029.97 148.59 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -19498,7 +19498,7 @@
 		(dnp no)
 		(uuid "9befe0ab-a2b9-5dd0-b10c-570d0f1bee24")
 		(property "Reference" "SW2"
-			(at 1018.02 151.11 0)
+			(at 1016.75 151.11 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -19507,7 +19507,7 @@
 			)
 		)
 		(property "Value" "KSC623J LFG"
-			(at 1024.52 151.11 0)
+			(at 1023.25 151.11 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -19516,7 +19516,7 @@
 			)
 		)
 		(property "Footprint" "gdh-mcu-stm32h725:SW_Push_1P1T_NO_CK_KSC6xxJ"
-			(at 1031.24 148.59 0)
+			(at 1029.97 148.59 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -19526,7 +19526,7 @@
 			)
 		)
 		(property "Datasheet" "${KIPRJMOD}/../datasheets/KSC623J-LFG_C386734.pdf"
-			(at 1031.24 148.59 0)
+			(at 1029.97 148.59 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -19536,7 +19536,7 @@
 			)
 		)
 		(property "Manufacturer" "C&K"
-			(at 1031.24 148.59 0)
+			(at 1029.97 148.59 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -19546,7 +19546,7 @@
 			)
 		)
 		(property "Manufacturer Part" "KSC623J LFG"
-			(at 1031.24 148.59 0)
+			(at 1029.97 148.59 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -19556,7 +19556,7 @@
 			)
 		)
 		(property "LCSC" "C386734"
-			(at 1031.24 148.59 0)
+			(at 1029.97 148.59 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -19582,8 +19582,8 @@
 	)
 	(wire
 		(pts
-			(xy 1026.16 148.59)
-			(xy 1023.62 148.59)
+			(xy 1024.89 148.59)
+			(xy 1022.35 148.59)
 		)
 		(stroke
 			(width 0)
@@ -19593,7 +19593,7 @@
 	)
 	(global_label "3V3"
 		(shape passive)
-		(at 1023.62 148.59 180)
+		(at 1022.35 148.59 180)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -19604,8 +19604,8 @@
 	)
 	(wire
 		(pts
-			(xy 1036.32 148.59)
-			(xy 1038.86 148.59)
+			(xy 1035.05 148.59)
+			(xy 1037.59 148.59)
 		)
 		(stroke
 			(width 0)
@@ -19615,7 +19615,7 @@
 	)
 	(global_label "BOOT0_BUTTON"
 		(shape passive)
-		(at 1038.86 148.59 0)
+		(at 1037.59 148.59 0)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -19626,7 +19626,7 @@
 	)
 	(text "BOOT0 button from 3V3 through R6 to MCU\nBOOT0 pin 135"
 		(exclude_from_sim no)
-		(at 1018.02 154.01 0)
+		(at 1016.75 154.01 0)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -22283,7 +22283,7 @@
 	)
 	(symbol
 		(lib_id "Device:C")
-		(at 483.87 142.24 0)
+		(at 482.6 142.24 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -22291,7 +22291,7 @@
 		(dnp no)
 		(uuid "2f3ce85a-1df7-5c73-b45c-bd287e755649")
 		(property "Reference" "C19"
-			(at 481.838 155.82 0)
+			(at 480.568 155.82 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -22300,7 +22300,7 @@
 			)
 		)
 		(property "Value" "100nF"
-			(at 488.158 155.82 0)
+			(at 486.888 155.82 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -22309,7 +22309,7 @@
 			)
 		)
 		(property "Footprint" "Capacitor_SMD:C_0603_1608Metric"
-			(at 483.87 142.24 0)
+			(at 482.6 142.24 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -22319,7 +22319,7 @@
 			)
 		)
 		(property "Datasheet" "${KIPRJMOD}/../datasheets/GCJ188R91H104KA01D_C437421.pdf"
-			(at 483.87 142.24 0)
+			(at 482.6 142.24 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -22329,7 +22329,7 @@
 			)
 		)
 		(property "Manufacturer" "Murata"
-			(at 483.87 142.24 0)
+			(at 482.6 142.24 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -22339,7 +22339,7 @@
 			)
 		)
 		(property "Manufacturer Part" "GCJ188R91H104KA01D"
-			(at 483.87 142.24 0)
+			(at 482.6 142.24 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -22349,7 +22349,7 @@
 			)
 		)
 		(property "LCSC" "C437421"
-			(at 483.87 142.24 0)
+			(at 482.6 142.24 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -22375,8 +22375,8 @@
 	)
 	(wire
 		(pts
-			(xy 483.87 146.05)
-			(xy 483.87 148.59)
+			(xy 482.6 146.05)
+			(xy 482.6 148.59)
 		)
 		(stroke
 			(width 0)
@@ -22386,7 +22386,7 @@
 	)
 	(global_label "GND"
 		(shape passive)
-		(at 483.87 148.59 270)
+		(at 482.6 148.59 270)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -22397,8 +22397,8 @@
 	)
 	(wire
 		(pts
-			(xy 483.87 138.43)
-			(xy 483.87 135.89)
+			(xy 482.6 138.43)
+			(xy 482.6 135.89)
 		)
 		(stroke
 			(width 0)
@@ -22408,7 +22408,7 @@
 	)
 	(global_label "3V3"
 		(shape passive)
-		(at 483.87 135.89 90)
+		(at 482.6 135.89 90)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -22419,7 +22419,7 @@
 	)
 	(text "Decoupling capacitor at MCU VDD pin 129"
 		(exclude_from_sim no)
-		(at 481.838 158.72 0)
+		(at 480.568 158.72 0)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -29935,7 +29935,7 @@
 		(dnp no)
 		(uuid "c0cbc69e-847c-5855-889c-60e78890bb4a")
 		(property "Reference" "J2"
-			(at 19.62 99.06 0)
+			(at 19.68 99.06 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -29944,7 +29944,7 @@
 			)
 		)
 		(property "Value" "GDH_MCU_STM32H725_Module"
-			(at 25.58 99.06 0)
+			(at 25.64 99.06 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -30186,7 +30186,7 @@
 		)
 		(uuid "f6bb6684-bd26-5fa2-9fd5-c2233248aa13")
 	)
-	(global_label "PC13"
+	(global_label "PE0"
 		(shape passive)
 		(at 27.94 82.55 180)
 		(effects
@@ -30208,7 +30208,7 @@
 		)
 		(uuid "bbbc9874-70b2-5448-a5a8-3e74bb99ffd1")
 	)
-	(global_label "PF6"
+	(global_label "PE1"
 		(shape passive)
 		(at 27.94 80.01 180)
 		(effects
@@ -30230,7 +30230,7 @@
 		)
 		(uuid "917473e0-ffb8-5db8-859c-e58be90e5b5f")
 	)
-	(global_label "PF7"
+	(global_label "PE2"
 		(shape passive)
 		(at 27.94 77.47 180)
 		(effects
@@ -30274,7 +30274,7 @@
 		)
 		(uuid "1f941e3b-a774-59fc-9000-752c38a0ae8f")
 	)
-	(global_label "PC0"
+	(global_label "PE5"
 		(shape passive)
 		(at 27.94 72.39 180)
 		(effects
@@ -30296,7 +30296,7 @@
 		)
 		(uuid "f185097d-da98-5d1b-9f55-61d824326a36")
 	)
-	(global_label "PC1"
+	(global_label "VBAT"
 		(shape passive)
 		(at 27.94 69.85 180)
 		(effects
@@ -30318,7 +30318,7 @@
 		)
 		(uuid "eccb8a85-f117-585e-a9bd-2a3df46e9aa2")
 	)
-	(global_label "PC2_C"
+	(global_label "PF6"
 		(shape passive)
 		(at 27.94 67.31 180)
 		(effects
@@ -30340,7 +30340,7 @@
 		)
 		(uuid "c01b37e7-8c5d-5956-92c0-9fa73772bcf1")
 	)
-	(global_label "PC3_C"
+	(global_label "PF7"
 		(shape passive)
 		(at 27.94 64.77 180)
 		(effects
@@ -30362,7 +30362,7 @@
 		)
 		(uuid "e6e93d98-d866-5039-927f-e6fcc3608d48")
 	)
-	(global_label "VREF+"
+	(global_label "PF9"
 		(shape passive)
 		(at 27.94 62.23 180)
 		(effects
@@ -30986,7 +30986,7 @@
 		)
 		(uuid "7cb55bac-ef66-5ec8-9cfd-bfea4a391411")
 	)
-	(global_label "PE0"
+	(global_label "PE3"
 		(shape passive)
 		(at 100.33 77.47 180)
 		(effects
@@ -31008,7 +31008,7 @@
 		)
 		(uuid "8e3177d6-5428-5988-9d83-a0e353df33d9")
 	)
-	(global_label "PE1"
+	(global_label "PE4"
 		(shape passive)
 		(at 100.33 74.93 180)
 		(effects
@@ -31052,7 +31052,7 @@
 		)
 		(uuid "646dd3f0-e849-5985-a12a-1ad3ec95d617")
 	)
-	(global_label "PE2"
+	(global_label "PE6"
 		(shape passive)
 		(at 100.33 69.85 180)
 		(effects
@@ -31074,7 +31074,7 @@
 		)
 		(uuid "6016828d-e78d-57e8-be74-6592370a147b")
 	)
-	(global_label "PE3"
+	(global_label "PC13"
 		(shape passive)
 		(at 100.33 67.31 180)
 		(effects
@@ -31096,7 +31096,7 @@
 		)
 		(uuid "35b0402a-5aad-5c48-a93d-6e23fbb98d3a")
 	)
-	(global_label "PE4"
+	(global_label "PF8"
 		(shape passive)
 		(at 100.33 64.77 180)
 		(effects
@@ -31118,7 +31118,7 @@
 		)
 		(uuid "fe696073-090b-546d-aef1-83aac6cfee17")
 	)
-	(global_label "PE5"
+	(global_label "PF10"
 		(shape passive)
 		(at 100.33 62.23 180)
 		(effects
@@ -31140,7 +31140,7 @@
 		)
 		(uuid "e8cfbcfd-5708-5727-a142-6b0e35453bbe")
 	)
-	(global_label "PE6"
+	(global_label "PC0"
 		(shape passive)
 		(at 100.33 59.69 180)
 		(effects
@@ -31162,7 +31162,7 @@
 		)
 		(uuid "203b07aa-9069-5544-a165-91b2eb372350")
 	)
-	(global_label "VBAT"
+	(global_label "PC1"
 		(shape passive)
 		(at 100.33 57.15 180)
 		(effects
@@ -31184,7 +31184,7 @@
 		)
 		(uuid "04fbb48a-8d25-5b72-9e40-537116b209e7")
 	)
-	(global_label "PF8"
+	(global_label "PC2_C"
 		(shape passive)
 		(at 100.33 54.61 180)
 		(effects
@@ -31206,7 +31206,7 @@
 		)
 		(uuid "a9e603ad-0390-5114-a50d-88b6557335f3")
 	)
-	(global_label "PF9"
+	(global_label "PC3_C"
 		(shape passive)
 		(at 100.33 52.07 180)
 		(effects
@@ -31250,7 +31250,7 @@
 		)
 		(uuid "010dc65d-0cf6-5f7c-a285-28e00bc9e957")
 	)
-	(global_label "PF10"
+	(global_label "VREF+"
 		(shape passive)
 		(at 100.33 46.99 180)
 		(effects

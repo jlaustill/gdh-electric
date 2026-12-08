@@ -1,0 +1,84 @@
+"""Tests for the via spacing route_critical.Router.via_fits and maze_router.BoardRouter judge (KiCad plan Task 10): the
+board's hole-to-hole rule is a gap between drills. Dedicated to the public domain under CC0 1.0.
+
+Run: /usr/bin/python3 -I -B -m pytest docs/superpowers/specs/mcu-kicad/test_route_critical.py (needs KiCad 9's pcbnew)
+"""
+import pathlib
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import design_sources  # noqa: E402
+import maze_router  # noqa: E402
+import route_critical  # noqa: E402
+
+SPOT = (8.0, -14.0)  # under the microcontroller's body, clear of copper on the committed board
+
+
+def router_with_via():
+    import pcbnew
+    board = pcbnew.LoadBoard(str(route_critical.BOARD_PATH))
+    router = route_critical.Router(board, "test")
+    router.via("GND", SPOT)
+    return router
+
+
+def drill_gap_centres(router):
+    """The centre distance at which two default vias' drills stand exactly the hole-to-hole gap apart."""
+    return router.design("default via drill") + router.design("hole to hole")
+
+
+def test_via_fits_spaces_a_via_by_the_gap_between_drills():
+    router = router_with_via()
+    microcontroller = design_sources.microcontroller_designator()
+    reach = drill_gap_centres(router)
+    assert router.via_fits((SPOT[0] + reach + 0.01, SPOT[1]), "GND", ignore_courtyards=(microcontroller,))
+    assert not router.via_fits((SPOT[0] + reach - 0.01, SPOT[1]), "GND", ignore_courtyards=(microcontroller,))
+
+
+def test_board_router_frees_a_via_the_drill_gap_away():
+    router = router_with_via()
+    microcontroller = design_sources.microcontroller_designator()
+    maze = maze_router.BoardRouter(router, (SPOT[0] - 2.0, SPOT[0] + 2.0, SPOT[1] - 2.0, SPOT[1] + 2.0), 0.2, step=0.025,
+                                   margin=0.02, ignore_courtyards=(microcontroller,))
+    _, vias = maze.free("GND")
+    reach = drill_gap_centres(router)
+    assert vias[maze.grid.cell((SPOT[0] + reach + 0.05, SPOT[1]))]
+    assert not vias[maze.grid.cell((SPOT[0] + reach - 0.05, SPOT[1]))]
+
+
+# ---------------------------------------------------------------- the VREF+ climb's entry into its hole
+
+HOLE_RADIUS, PITCH, CLEARANCE, CLIMB_X = 0.85, 2.54, 0.16, -22.48
+INNER_COLUMN_X, OUTER_COLUMN_X = -24.13, -26.67
+
+
+def guard_end_gap(end, target):
+    """Copper gap from a guard's end cap to the target hole's pad."""
+    import math
+    return math.dist(end, target) - HOLE_RADIUS - route_critical.GUARD_WIDTH / 2
+
+
+def test_reference_entry_into_an_inner_hole_turns_in_on_its_row():
+    target = (INNER_COLUMN_X, -13.97)
+    pitch = route_critical.VREF_GUARD_PITCH
+    for climb_x in (CLIMB_X, -20.99):  # a corridor as narrow as beside the SMPS capacitors, and a wide one below them
+        entry = route_critical.reference_hole_entry(target, HOLE_RADIUS, INNER_COLUMN_X, PITCH, climb_x, CLEARANCE)
+        assert entry.turn_y == target[1]
+        assert entry.reference == [(climb_x, target[1]), target]
+        for guard, side in ((entry.outer, -1), (entry.upper, +1)):  # both turn in a guard pitch off the tail
+            assert guard[0] == (climb_x + side * pitch, target[1] + side * pitch)
+            assert [y for _, y in guard] == [target[1] + side * pitch] * len(guard)
+            assert guard_end_gap(guard[-1], target) >= CLEARANCE
+        assert entry.outer[-1][0] == entry.upper[-1][0] < climb_x - pitch  # under and over the whole tail
+
+
+def test_reference_entry_into_an_outer_hole_turns_between_the_inner_holes():
+    target = (OUTER_COLUMN_X, 1.27)
+    pitch = route_critical.VREF_GUARD_PITCH
+    entry = route_critical.reference_hole_entry(target, HOLE_RADIUS, INNER_COLUMN_X, PITCH, CLIMB_X, CLEARANCE)
+    assert entry.turn_y == 0.0
+    assert entry.reference == [(CLIMB_X, 0.0), (INNER_COLUMN_X, 0.0), target]
+    for guard, side in ((entry.outer, -1), (entry.upper, +1)):
+        assert guard[0] == (CLIMB_X + side * pitch, side * pitch)
+        neighbour = (INNER_COLUMN_X, side * PITCH / 2)  # the inner hole beside the turn on that side
+        assert guard[-1][1] == side * pitch and guard_end_gap(guard[-1], neighbour) >= CLEARANCE

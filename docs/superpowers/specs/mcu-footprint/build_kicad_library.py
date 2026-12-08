@@ -271,7 +271,9 @@ def tps62903_footprint():
     # body 2.0 (x) by 2.2 (y), datasheet p. 49 (1.9-2.1 by 2.1-2.3)
     items.append(tools.rectangle(-1.0, -1.1, 1.0, 1.1, "F.Fab", tools.FAB_WIDTH))
     items.append(tools.circle(-0.7, -0.25, 0.1, "F.Fab", tools.FAB_WIDTH, filled=True))
-    items.append(tools.circle(-1.5, -0.25, 0.1, "F.SilkS", tools.SILK_WIDTH, filled=True))
+    # pin-1 dot inside the courtyard (x -1.5), so a neighbour's outline at its own courtyard edge cannot touch it
+    # (KiCad plan Task 10: L2's outline did); 0.08 mm clear of pad 1 (x -1.2)
+    items.append(tools.circle(-1.39, -0.25, 0.05, "F.SilkS", tools.SILK_WIDTH, filled=True))
     courtyard, _, y_extent = tools.courtyard_box(1.2, 1.275)
     items.append(courtyard)
     items.append(tools.text("${REFERENCE}", 0, 0, "F.Fab", 0.4, 0.06))

@@ -381,6 +381,26 @@ PLACED_GROUP = "stage:placed"
 CRYSTAL_GUARD_AREA = "crystal guard {}"  # F.Cu: no track or via of another net (footprint doc §8: guard ring)
 CRYSTAL_NO_VIA_AREA = "crystal no via {}"  # In1.Cu: no via under the crystal, so L2 has no cut-out there
 COPPER_FREE_STRIP_AREA = "power to MCU copper-free strip"  # F.Cu and B.Cu: no copper fill (power-path doc §3.7 constraint 3)
+# Task 10 ruling: the MCU's left pad row faces the column of decoupling parts (footprint doc §8 'Where the parts go'),
+# 0.23 mm from the pad toes, so a left-row pin whose net joins only that pin and module holes can leave only inward, under
+# the body. Each such pin keeps a straight lane, SIGNAL_LANE_LENGTH from the pad's inner end, with no via of another net
+# within SIGNAL_LANE_KEEP_OUT of it and no L1 track of another net within its half width, the clearance and a Signal
+# track's half width. A via straight inward of the neighbouring pin (0.5 mm off the lane) is allowed: the signal jogs the
+# last 0.06 mm of the 0.56 mm a 0.2 mm track keeps from a 0.6 mm via, and past it by 1.06 mm (0.5 mm pad end to via
+# centre plus 0.56 mm) the via no longer bends it, hence 1.2 mm. A via or stub pushed sideways into the lane is not
+# allowed: it walls in the pins beside it.
+SIGNAL_LANE_LENGTH = 1.2  # mm
+SIGNAL_LANE_KEEP_OUT = 0.45  # mm
+# The lanes' escapes fan out under the body between the lane ends and this distance west of the package centre, from
+# 1 mm below the first lane (the top 1 mm is the VCORE top pair's join) down to 1 mm above the VFBSMPS pin (the feed):
+# the VCORE star keeps its L1 copper out of that area. 2.8 mm puts the top spoke's turn 0.9 mm from the 3V3 via on the
+# join's row
+LEFT_FAN_EAST_EDGE_FROM_CENTRE = 2.8  # mm
+
+
+def left_row_pad(point, centre):
+    """True for a pad of the package's left row (document mm): farther from the centre in x than in y, to the left."""
+    return point[0] < centre[0] and abs(point[0] - centre[0]) > abs(point[1] - centre[1])
 
 
 def read_placement(path=None):

@@ -3,8 +3,8 @@
 
 Moves every footprint named in placement.csv to its row (document coordinates, y up, origin at the module centre;
 Rotation is KiCad's footprint angle), then deletes the items of group stage:placed and adds the rule areas again, in that
-group, and writes the custom design rules that make the crystal guards net-aware (the .kicad_dru beside the board). It
-changes nothing else. Dedicated to the public domain under CC0 1.0.
+group, and writes the custom design rules (the .kicad_dru beside the board) that make the crystal guards net-aware and
+join SOLID_GROUND_PADS' GND pads to the outer fills solid. It changes nothing else. Dedicated to the public domain under CC0 1.0.
 
 Usage:
     /usr/bin/python3 -I -B place_components.py [--board PATH] [--placement PATH]
@@ -46,6 +46,13 @@ def move_footprints(board, placement):
     return missing
 
 
+# parts whose GND pad joins the outer GND fills solid, not by thermal relief: their pad has room for one spoke only
+# (KiCad's DRC wants two), boxed in by their neighbours and the fill's edge [Task 10 ruling]
+SOLID_GROUND_PADS = {
+    "C32": "220 pF from the SMPS switch node to GND, its GND pad on the Y1 fill's edge; its other pad is on the wide "
+           "switch-node copper, so the two pads stay thermally even",
+    "U4": "the LM74700-Q1's GND pin, between its neighbours in the SOT-23-6 row",
+}
 GUARD_MARGIN = 0.5  # mm around the crystal group's courtyards: room for the GND guard track inside the area
 PIN_STRIP_MARGIN = 0.2  # mm beyond the crystal pins' pads, short of the neighbouring pins' pads (0.2 mm apart)
 
@@ -164,6 +171,10 @@ def add_rule_areas(board):
     half_width = abs(outline.GetEnd().x - outline.GetStart().x) / 2e6  # the line, not its drawn width
     areas.append(rule_area(board, design_sources.COPPER_FREE_STRIP_AREA, [pcbnew.F_Cu, pcbnew.B_Cu],
                            (-half_width, half_width, mcu_box[3], power_box[2]), no_fill=True))
+    members = " || ".join(f"A.memberOfFootprint('{designator}')" for designator in sorted(SOLID_GROUND_PADS))
+    rules += ["", "# A GND pad with room for one thermal spoke only joins the outer fills solid (SOLID_GROUND_PADS).",
+              '(rule "solid ground pads"', "\t(constraint zone_connection solid)",
+              f"\t(condition \"A.Type == 'Pad' && A.NetName == 'GND' && ({members})\")", ")"]
     return areas, "\n".join(rules) + "\n"
 
 

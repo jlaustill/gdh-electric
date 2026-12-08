@@ -12,6 +12,7 @@ Usage:
 Needs KiCad 9.0.9's pcbnew module (/usr/bin/python3).
 """
 import argparse
+import collections
 import math
 import pathlib
 import sys
@@ -21,6 +22,10 @@ import design_sources  # noqa: E402
 
 BOARD_PATH = design_sources.KICAD_DIRECTORY / (design_sources.PROJECT_NAME + ".kicad_pcb")
 GROUP_PREFIX = "stage:critical:"
+# L1 lanes no via of this stage may take (document mm: left, right, bottom, top, the track's copper): an outer-row escape
+# that an at-pin capacitor's via would otherwise close. PA10 (pin 99) runs east from its pad under PA11's stub and rises
+# into the R inner 12/13 gap beside PAIR_TURN_UP; C15's GND via first sat on it [Task 10 ruling]
+VIA_FREE_LANES = {"PA10": (13.94, 23.1, -6.01, -5.81)}
 
 
 # ---------------------------------------------------------------- the kit
@@ -42,14 +47,15 @@ def document_point(vector):
 class Router:
     """Adds copper to one group of one board, in document coordinates, and remembers what it added."""
 
-    def __init__(self, board, function_name):
+    def __init__(self, board, function_name, group_name=None):
         import pcbnew
         self.pcbnew = pcbnew
         self.board = board
-        self.name = GROUP_PREFIX + function_name
+        self.name = group_name or GROUP_PREFIX + function_name
         self.footprints = {str(footprint.GetReference()): footprint for footprint in board.GetFootprints()}
         self.items = []
         self.rules = design_sources.read_fabrication_rules()
+        self._signal_lanes = None
 
     # lookups
     def pad(self, designator, number):
@@ -60,6 +66,27 @@ class Router:
 
     def pads_on(self, designator, net):
         return [pad for pad in self.footprints[designator].Pads() if str(pad.GetNetname()) == net]
+
+    def signal_lanes(self):
+        """{net: [(start, end), ...]}: the straight lanes of the MCU's left-row pins whose nets join only MCU pins and
+        module holes (design_sources.SIGNAL_LANE_LENGTH, a Task 10 ruling)."""
+        if self._signal_lanes is None:
+            microcontroller = design_sources.microcontroller_designator()
+            hole_nets = {str(pad.GetNetname()) for pad in self.footprints[design_sources.MODULE_HOLES_REFERENCE].Pads()}
+            elsewhere = {str(pad.GetNetname()) for designator, footprint in self.footprints.items()
+                         if designator not in (microcontroller, design_sources.MODULE_HOLES_REFERENCE)
+                         for pad in footprint.Pads()}
+            centre = document_point(self.footprints[microcontroller].GetPosition())
+            self._signal_lanes = {}
+            for pad in self.footprints[microcontroller].Pads():
+                net = str(pad.GetNetname())
+                point = document_point(pad.GetPosition())
+                if net in hole_nets and net not in elsewhere and net not in ("", "GND", "3V3") \
+                        and design_sources.left_row_pad(point, centre):
+                    start = (point[0] + pad_half_length(pad), point[1])
+                    self._signal_lanes.setdefault(net, []).append(
+                        (start, (start[0] + design_sources.SIGNAL_LANE_LENGTH, start[1])))
+        return self._signal_lanes
 
     def at(self, pad):
         return document_point(pad.GetPosition())
@@ -137,6 +164,14 @@ class Router:
 
         if inside is not None and not inside.Contains(centre):
             return False
+        reach_mm = diameter / 2 + self.design("clearance")
+        for left, right, bottom, top in VIA_FREE_LANES.values():
+            if left - reach_mm < point[0] < right + reach_mm and bottom - reach_mm < point[1] < top + reach_mm:
+                return False
+        for lane_net, lanes in self.signal_lanes().items():
+            if lane_net != net and any(distance_to_segment(point, start, end) < design_sources.SIGNAL_LANE_KEEP_OUT
+                                       for start, end in lanes):
+                return False
         for footprint in self.board.GetFootprints():
             if not near(footprint):
                 continue
@@ -157,9 +192,9 @@ class Router:
                         shape, max(clearance, item.GetOwnClearance(layer)))
                     for layer in (pcbnew.F_Cu, pcbnew.In1_Cu, pcbnew.In2_Cu, pcbnew.B_Cu)):
                 return False
-            if item.GetClass() == "PCB_VIA" and item.GetEffectiveShape(pcbnew.F_Cu).Collide(
-                    shape, to_nm(self.design("hole to hole"))):
-                return False
+            if item.GetClass() == "PCB_VIA" and item.GetEffectiveHoleShape().Collide(
+                    probe.GetEffectiveHoleShape(), to_nm(self.design("hole to hole"))):
+                return False  # the hole-to-hole rule is a gap between drills
         for zone in self.board.Zones():
             if zone.GetIsRuleArea() and zone.GetDoNotAllowVias() and zone.Outline().Collide(shape):
                 return False
@@ -173,26 +208,33 @@ class Router:
                 return False
         return True
 
-    def stub_fits(self, start, end, net, width, clearance=None):
-        """True when a straight track of net from start to end clears every other net's pads and copper by clearance
-        (the board's design clearance if not given)."""
+    def stub_fits(self, start, end, net, width, clearance=None, layer=None):
+        """True when a straight track of net from start to end on layer (F.Cu if not given) clears every other net's pads
+        and copper on that layer by clearance (the board's design clearance if not given)."""
         pcbnew = self.pcbnew
+        layer = pcbnew.F_Cu if layer is None else layer
         probe = pcbnew.PCB_TRACK(self.board)
         probe.SetStart(kicad_point(*start))
         probe.SetEnd(kicad_point(*end))
         probe.SetWidth(to_nm(width))
-        probe.SetLayer(pcbnew.F_Cu)
-        shape = probe.GetEffectiveShape(pcbnew.F_Cu)
+        probe.SetLayer(layer)
+        shape = probe.GetEffectiveShape(layer)
         clearance = to_nm(clearance if clearance is not None else self.design("clearance"))
         for footprint in self.board.GetFootprints():
             for pad in footprint.Pads():
-                if str(pad.GetNetname()) != net and pad.IsOnLayer(pcbnew.F_Cu) and pad.GetEffectiveShape(
-                        pcbnew.F_Cu).Collide(shape, max(clearance, pad.GetOwnClearance(pcbnew.F_Cu))):
+                if str(pad.GetNetname()) != net and pad.IsOnLayer(layer) and pad.GetEffectiveShape(
+                        layer).Collide(shape, max(clearance, pad.GetOwnClearance(layer))):
                     return False
         for item in self.board.GetTracks():
-            if str(item.GetNetname()) != net and item.IsOnLayer(pcbnew.F_Cu) and item.GetEffectiveShape(
-                    pcbnew.F_Cu).Collide(shape, max(clearance, item.GetOwnClearance(pcbnew.F_Cu))):
+            if str(item.GetNetname()) != net and item.IsOnLayer(layer) and item.GetEffectiveShape(
+                    layer).Collide(shape, max(clearance, item.GetOwnClearance(layer))):
                 return False
+        if layer == pcbnew.F_Cu:  # the left row's signal lanes (design_sources.SIGNAL_LANE_LENGTH)
+            reach = width / 2 + clearance / 1e6 + self.design("Signal track width") / 2
+            for lane_net, lanes in self.signal_lanes().items():
+                if lane_net != net and any(segment_gap(start, end, lane_start, lane_end) < reach - 1e-6
+                                           for lane_start, lane_end in lanes):
+                    return False
         return True
 
     def free_via(self, near_point, net, inside=None, start=0.8, stop=2.6, avoid=(), stub_from=None, stub_width=0.25,
@@ -235,6 +277,43 @@ def distance(first, second):
     return math.hypot(first[0] - second[0], first[1] - second[1])
 
 
+def ring_points(centre, reach, step=0.5):
+    """Candidate centres on rings round centre out to reach (mm), nearest first."""
+    centres = [centre]
+    for ring in range(1, int(reach / step) + 1):
+        radius = ring * step
+        count = max(8, int(2 * math.pi * radius / step))
+        centres += [(centre[0] + radius * math.cos(2 * math.pi * index / count),
+                     centre[1] + radius * math.sin(2 * math.pi * index / count)) for index in range(count)]
+    return centres
+
+
+def nearest_on_segment(point, start, end):
+    """The point of segment start-end nearest point (document mm)."""
+    dx, dy = end[0] - start[0], end[1] - start[1]
+    if dx == dy == 0:
+        return start
+    t = max(0.0, min(1.0, ((point[0] - start[0]) * dx + (point[1] - start[1]) * dy) / (dx * dx + dy * dy)))
+    return (start[0] + t * dx, start[1] + t * dy)
+
+
+def open_ground_ends(board):
+    """(track, end) for each end of an L1 GND track that touches no other L1 GND copper (track, via or pad); zone fills
+    are not counted."""
+    import pcbnew
+    tracks = [track for track in board.GetTracks() if str(track.GetNetname()) == "GND"]
+    pads = [pad for footprint in board.GetFootprints() for pad in footprint.Pads()
+            if str(pad.GetNetname()) == "GND" and pad.IsOnLayer(pcbnew.F_Cu)]
+
+    def joined(point, track):
+        return any(other is not track and other.IsOnLayer(pcbnew.F_Cu)
+                   and other.GetEffectiveShape(pcbnew.F_Cu).Collide(point) for other in tracks) or \
+            any(pad.GetEffectiveShape(pcbnew.F_Cu).Collide(point) for pad in pads)
+
+    return [(track, end) for track in tracks if track.GetClass() == "PCB_TRACK" and track.GetLayer() == pcbnew.F_Cu
+            for end in (track.GetStart(), track.GetEnd()) if not joined(pcbnew.VECTOR2I(end.x, end.y), track)]
+
+
 FREEROUTING = pathlib.Path.home() / ".local/share/freerouting"
 FREEROUTING_COMMAND = [str(FREEROUTING / "jdk-25.0.5.1+2-jre/bin/java"), "-jar", str(FREEROUTING / "freerouting-2.6.0.jar")]
 ALL_COPPER = ("F.Cu", "In1.Cu", "In2.Cu", "B.Cu")
@@ -247,82 +326,133 @@ def freeroute_joins(router, joins, layers=("F.Cu",), width=0.25, clearance=None,
     net keeps its copper as fixed obstacles but loses its pins, and only `layers` are active. The wires come back on
     their real nets. Returns the joins Freerouting left unrouted. (Task 9 ruling: Freerouting for plain joins inside a
     group; the scripted waypoints stay for zones, buses, vias and guard rings.)"""
+    import re
+    clearance = clearance if clearance is not None else router.design("clearance")
+    text = exported_design(router.board)
+    start, end = text.index("  (network"), text.index("  (wiring")
+    network = re.sub(r"\(pins [^)]*\)", "(pins)", text[start:end])
+    names = []
+    added = []
+    for index, (net, pins) in enumerate(joins):
+        name = f"JOIN_{index}"
+        names.append(name)
+        listed = " ".join(f'{designator}-"{number}"' if not str(number).isdigit() else f"{designator}-{number}"
+                          for designator, number in pins)
+        added.append(f"    (net {name}\n      (pins {listed})\n    )")
+    added.append(f"    (class Joins {' '.join(names)}\n      (circuit\n        (use_via \"Via[0-3]_600:300_um\")\n"
+                 f"      )\n      (rule\n        (width {width * 1000:g})\n        (clearance {clearance * 1000:g})\n"
+                 f"      )\n    )")
+    network = network.replace("    (class ", "\n".join(added) + "\n    (class ", 1)
+    text = text[:start] + network + text[end:]
+    text = with_layers_off(text, [layer for layer in ALL_COPPER if layer not in layers])
+    wires, vias = session_items(run_freerouting(text, passes, timeout=900)[0])
+    routed = set()
+    for name, layer, line_width, points in wires:
+        if name in names:
+            router.track(joins[names.index(name)][0], layer_id(layer), points, line_width)
+            routed.add(name)
+    for name, point in vias:
+        if name in names:
+            router.via(joins[names.index(name)][0], point)
+    return [joins[index] for index, name in enumerate(names) if name not in routed]
+
+
+def layer_id(name):
+    """pcbnew's layer id for a Specctra copper-layer name (F.Cu, In1.Cu, In2.Cu, B.Cu)."""
+    import pcbnew
+    return getattr(pcbnew, name.replace(".", "_"))
+
+
+def exported_design(board):
+    """The board as a Specctra design (KiCad's export), less the copper-free strip's keep-out: KiCad exports that rule
+    area (it forbids fill only) as a track keep-out across the board's width on L1 and L4."""
+    import re
+    import tempfile
+    import pcbnew
+    with tempfile.TemporaryDirectory(prefix="gdh-dsn-") as scratch:
+        dsn = pathlib.Path(scratch) / "board.dsn"
+        pcbnew.ExportSpecctraDSN(board, str(dsn))
+        text = dsn.read_text(encoding="utf-8")
+    return re.sub(r"\n\s*\(keepout \"\" \(polygon (?:F|B)\.Cu 0 [^)]*\)\s*\)",
+                  lambda found: "" if strip_keepout(found.group(0)) else found.group(0), text)
+
+
+def with_layers_off(text, layers):
+    """The Specctra design with Freerouting barred from routing on layers (vias still pass through them)."""
+    off = " ".join(f"(layer_rule {layer} (active off))" for layer in layers)
+    return text.replace("    (boundary", f"    (autoroute_settings {off})\n    (boundary", 1) if off else text
+
+
+def run_freerouting(text, passes, optimize=False, timeout=1800, log=None, settings=()):
+    """Freerouting 2.6.0, headless (no display variables, its GUI off), on a Specctra design. Its output goes to log (a
+    path; a file in a temporary directory if None) as it runs; with a log path, the design and the session are kept
+    beside it (.dsn, .ses). settings are more router settings, as "router.KEY=VALUE". Returns the parsed session and the unrouted count Freerouting last logged (None if it logged
+    none)."""
     import os
     import re
     import subprocess
     import tempfile
     import s_expression
-    pcbnew = router.pcbnew
-    clearance = clearance if clearance is not None else router.design("clearance")
-    with tempfile.TemporaryDirectory(prefix="gdh-joins-") as scratch:
-        dsn = pathlib.Path(scratch) / "joins.dsn"
-        ses = pathlib.Path(scratch) / "joins.ses"
-        pcbnew.ExportSpecctraDSN(router.board, str(dsn))
-        text = dsn.read_text(encoding="utf-8")
-        start, end = text.index("  (network"), text.index("  (wiring")
-        network = re.sub(r"\(pins [^)]*\)", "(pins)", text[start:end])
-        names = []
-        added = []
-        for index, (net, pins) in enumerate(joins):
-            name = f"JOIN_{index}"
-            names.append(name)
-            listed = " ".join(f'{designator}-"{number}"' if not str(number).isdigit() else f"{designator}-{number}"
-                              for designator, number in pins)
-            added.append(f"    (net {name}\n      (pins {listed})\n    )")
-        added.append(f"    (class Joins {' '.join(names)}\n      (circuit\n        (use_via \"Via[0-3]_600:300_um\")\n"
-                     f"      )\n      (rule\n        (width {width * 1000:g})\n        (clearance {clearance * 1000:g})\n"
-                     f"      )\n    )")
-        network = network.replace("    (class ", "\n".join(added) + "\n    (class ", 1)
-        text = text[:start] + network + text[end:]
-        # KiCad exports the copper-free strip (it forbids fill only) as a keep-out across the board: drop it
-        text = re.sub(r"\n\s*\(keepout \"\" \(polygon (?:F|B)\.Cu 0 [^)]*\)\s*\)",
-                      lambda found: "" if strip_keepout(found.group(0)) else found.group(0), text)
-        off = " ".join(f"(layer_rule {layer} (active off))" for layer in ALL_COPPER if layer not in layers)
-        if off:
-            text = text.replace("    (boundary", f"    (autoroute_settings {off})\n    (boundary", 1)
+    with tempfile.TemporaryDirectory(prefix="gdh-freerouting-") as scratch:
+        dsn = pathlib.Path(scratch) / "board.dsn"
+        ses = pathlib.Path(scratch) / "board.ses"
+        log = pathlib.Path(log) if log else pathlib.Path(scratch) / "freerouting.log"
         dsn.write_text(text, encoding="utf-8")
         environment = {key: value for key, value in os.environ.items() if key not in ("DISPLAY", "WAYLAND_DISPLAY")}
-        subprocess.run(FREEROUTING_COMMAND + ["-de", str(dsn), "-do", str(ses), "-mp", str(passes),
-                                              "--gui.enabled=false", "--router.optimizer.enabled=false"],
-                       capture_output=True, text=True, env=environment, timeout=900, check=False)
+        with log.open("w", encoding="utf-8") as output:
+            try:
+                result = subprocess.run(FREEROUTING_COMMAND + [
+                    "-de", str(dsn), "-do", str(ses), "-mp", str(passes), "--gui.enabled=false",
+                    f"--router.optimizer.enabled={'true' if optimize else 'false'}"] + [f"--{setting}" for setting in settings],
+                    stdout=output, stderr=subprocess.STDOUT, text=True, env=environment, timeout=timeout, check=False)
+            except subprocess.TimeoutExpired:
+                raise SystemExit(f"Freerouting ran past {timeout} s ({passes} passes); its output is in {log}")
         if not ses.exists():
-            raise SystemExit("Freerouting wrote no session file")
-        tree = s_expression.parse(ses.read_text(encoding="utf-8"))
+            raise SystemExit(f"Freerouting wrote no session file (exit {result.returncode}); its output is in {log}")
+        if log.parent != pathlib.Path(scratch):
+            log.with_suffix(".dsn").write_text(text, encoding="utf-8")
+            log.with_suffix(".ses").write_bytes(ses.read_bytes())
+        counts = re.findall(r"\((\d+) unrouted", log.read_text(encoding="utf-8", errors="replace"))
+        return s_expression.parse(ses.read_text(encoding="utf-8")), int(counts[-1]) if counts else None
+
+
+def session_items(tree):
+    """([(net, layer, width, points)], [(net, point)]): the wires and vias of a Freerouting session, in document mm. The
+    session holds only what Freerouting added, not the design's fixed wiring."""
     resolution = 1.0
-    layer_ids = {"F.Cu": pcbnew.F_Cu, "In1.Cu": pcbnew.In1_Cu, "In2.Cu": pcbnew.In2_Cu, "B.Cu": pcbnew.B_Cu}
-    routed = set()
+    wires, vias = [], []
+
+    def millimetres(x, y):
+        return design_sources.document_position(float(x) / resolution / 1000, -float(y) / resolution / 1000)
 
     def walk(node):
         nonlocal resolution
-        if isinstance(node, list) and node:
-            if node[0] == "resolution" and len(node) == 3:
-                resolution = float(node[2])
-            if node[0] == "net" and len(node) > 1 and str(node[1]) in names:
-                net = joins[names.index(str(node[1]))][0]
-                for item in node[2:]:
-                    if isinstance(item, list) and item and item[0] == "wire":
-                        path = next(part for part in item[1:] if isinstance(part, list) and part[0] == "path")
-                        layer, line_width, values = str(path[1]), float(path[2]) / resolution / 1000, path[3:]
-                        points = [design_sources.document_position(float(values[index]) / resolution / 1000,
-                                                                   -float(values[index + 1]) / resolution / 1000)
-                                  for index in range(0, len(values) - 1, 2)]
-                        router.track(net, layer_ids[layer], points, line_width)
-                        routed.add(str(node[1]))
-                    if isinstance(item, list) and item and item[0] == "via":
-                        router.via(net, design_sources.document_position(float(item[2]) / resolution / 1000,
-                                                                         -float(item[3]) / resolution / 1000))
-                return
-            for child in node[1:]:
-                walk(child)
+        if not (isinstance(node, list) and node):
+            return
+        if node[0] == "resolution" and len(node) == 3:
+            resolution = float(node[2])
+        if node[0] == "net" and len(node) > 1:
+            for item in node[2:]:
+                if isinstance(item, list) and item and item[0] == "wire":
+                    path = next(part for part in item[1:] if isinstance(part, list) and part[0] == "path")
+                    values = path[3:]
+                    wires.append((str(node[1]), str(path[1]), float(path[2]) / resolution / 1000,
+                                  [millimetres(values[index], values[index + 1]) for index in range(0, len(values) - 1, 2)]))
+                if isinstance(item, list) and item and item[0] == "via":
+                    vias.append((str(node[1]), millimetres(item[2], item[3])))
+            return
+        for child in node[1:]:
+            walk(child)
 
     walk(tree)
-    return [joins[index] for index, name in enumerate(names) if name not in routed]
+    return wires, vias
 
 
 def strip_keepout(entry):
-    """True for an exported keep-out polygon as wide as the board: the copper-free strip."""
-    import re
-    numbers = [float(value) for value in re.findall(r"-?\d+(?:\.\d+)?", entry.split("polygon", 1)[1])[2:]]
+    """True for an exported keep-out polygon as wide as the board: the copper-free strip. The polygon reads
+    (polygon LAYER WIDTH x y x y ...)."""
+    tokens = entry.split("polygon", 1)[1].replace(")", " ").split()
+    numbers = [float(value) for value in tokens[2:]]
     xs = numbers[0::2]
     return bool(xs) and (max(xs) - min(xs)) / 1000 > 50
 
@@ -450,6 +580,32 @@ def inward(centre, pad_point, depth):
 
 def outward(centre, pad_point, distance):
     return inward(centre, pad_point, -distance)
+
+
+def distance_to_segment(point, start, end):
+    """Distance (mm) from a point to the segment start-end."""
+    dx, dy = end[0] - start[0], end[1] - start[1]
+    length = dx * dx + dy * dy
+    if length == 0:
+        return math.dist(point, start)
+    share = max(0.0, min(1.0, ((point[0] - start[0]) * dx + (point[1] - start[1]) * dy) / length))
+    return math.dist(point, (start[0] + share * dx, start[1] + share * dy))
+
+
+def segment_gap(first_start, first_end, second_start, second_end):
+    """Least distance (mm) between two segments."""
+    dx, dy = first_end[0] - first_start[0], first_end[1] - first_start[1]
+    ex, ey = second_end[0] - second_start[0], second_end[1] - second_start[1]
+    denominator = dx * ey - dy * ex
+    if denominator:
+        along_first = ((second_start[0] - first_start[0]) * ey - (second_start[1] - first_start[1]) * ex) / denominator
+        along_second = ((second_start[0] - first_start[0]) * dy - (second_start[1] - first_start[1]) * dx) / denominator
+        if 0 <= along_first <= 1 and 0 <= along_second <= 1:
+            return 0.0
+    return min(distance_to_segment(first_start, second_start, second_end),
+               distance_to_segment(first_end, second_start, second_end),
+               distance_to_segment(second_start, first_start, first_end),
+               distance_to_segment(second_end, first_start, first_end))
 
 
 def pad_half_length(pad):
@@ -580,7 +736,15 @@ def route_decoupling_and_ground_vias(router):
                 router.track("3V3", pcbnew.F_Cu, [router.at(supply_pad), supply], STUB_WIDTH)
                 router.via("3V3", supply)
             elif not via_under_body(router, centre, microcontroller, pin_pad, pour):
-                missing.append(f"{capacitor} 3V3")
+                # no spot under the body clear of the left row's signal lanes: under a neighbouring passive's courtyard
+                # beside the capacitor, as for GND above
+                supply = router.free_via(router.at(supply_pad), "3V3", inside=pour.Outline(), start=0.5, stop=4.5,
+                                         stub_from=router.at(supply_pad), ignore_courtyards=passives)
+                if supply is None:
+                    missing.append(f"{capacitor} 3V3")
+                else:
+                    router.track("3V3", pcbnew.F_Cu, [router.at(supply_pad), supply], STUB_WIDTH)
+                    router.via("3V3", supply)
     still = []
     for net, pins in unrouted:  # a pin and one capacitor: try the straight path out of the pin, then to the pad
         if len(pins) != 2 or not straight_join(router, centre, net, pins):
@@ -921,8 +1085,37 @@ def guard_vias(router, points, away, wanted_spacing=2.5):
     return vias
 
 
+ReferenceHoleEntry = collections.namedtuple("ReferenceHoleEntry", "turn_y reference outer upper")
+
+
+def reference_hole_entry(target, hole_radius, column_x, pitch, climb_x, clearance):
+    """The VREF+ climb's last stretch into its module hole (document mm). The climb rises at climb_x, east of the hole
+    column at column_x whose holes are pitch apart; its GND guards run VREF_GUARD_PITCH either side. Returns turn_y (where
+    the climb turns in), reference (VREF+ from the turn to the hole's centre), outer (the west guard from its top corner
+    on) and upper (the east guard from its top corner on).
+    - A target in that column (an inner-row hole, M1): the climb turns in on the hole's own row, and both guards turn in
+      one guard pitch either side of that tail and stop where their ends keep the clearance, plus 0.06 mm, from the
+      target's pad.
+    - A target one column further out (an outer-row hole): the climb turns in midway between the two column holes beside
+      the target and runs straight into it; both guards turn in and stop that far from those two holes' pads (between
+      the hole columns there is no room for a guard)."""
+    reach = hole_radius + clearance + GUARD_WIDTH / 2 + 0.06
+    if abs(target[0] - column_x) < 0.01:
+        turn_y = target[1]
+        end_x = column_x + math.sqrt(reach ** 2 - VREF_GUARD_PITCH ** 2)
+        return ReferenceHoleEntry(turn_y, [(climb_x, turn_y), target],
+                                  [(climb_x - VREF_GUARD_PITCH, turn_y - VREF_GUARD_PITCH), (end_x, turn_y - VREF_GUARD_PITCH)],
+                                  [(climb_x + VREF_GUARD_PITCH, turn_y + VREF_GUARD_PITCH), (end_x, turn_y + VREF_GUARD_PITCH)])
+    turn_y = target[1] - pitch / 2
+    end_x = column_x + math.sqrt(reach ** 2 - (pitch / 2 - VREF_GUARD_PITCH) ** 2)
+    return ReferenceHoleEntry(turn_y, [(climb_x, turn_y), (column_x, turn_y), target],
+                              [(climb_x - VREF_GUARD_PITCH, turn_y - VREF_GUARD_PITCH), (end_x, turn_y - VREF_GUARD_PITCH)],
+                              [(climb_x + VREF_GUARD_PITCH, turn_y + VREF_GUARD_PITCH), (end_x, turn_y + VREF_GUARD_PITCH)])
+
+
 def route_analog_supply_and_reference(router):
-    """Footprint doc §8 VDDA/VREF+ row, blocks doc §4 B7/B8: the VREF+ trace to L outer 15 with a GND guard on both sides
+    """Footprint doc §8 VDDA/VREF+ row, blocks doc §4 B7/B8: the VREF+ trace to its module hole (L inner 9 since M1,
+    Task 10; L outer 15 before) with a GND guard on both sides
     over solid L2, its filter capacitors at the pin, VSSA joined to the plane at a VDDA capacitor.
 
     As placed [Task 9 ruling]: the pin 32 capacitor stands in front of pins 33-35, so VREF+ cannot leave pin 35 outward on
@@ -1042,8 +1235,8 @@ def route_analog_supply_and_reference(router):
     holes = [pad for pad in router.footprints[design_sources.MODULE_HOLES_REFERENCE].Pads()]
     target = next(pad for pad in holes if str(pad.GetNetname()) == "VREF+")
     target_at = router.at(target)
-    inner_row = [pad for pad in holes if target_at[0] < router.at(pad)[0] < target_at[0] + 4.0
-                 and router.at(pad)[0] != target_at[0]]
+    hole_column_x = max(router.at(pad)[0] for pad in holes if router.at(pad)[0] < target_at[0] + 4.0)  # L inner
+    inner_row = [pad for pad in holes if abs(router.at(pad)[0] - hole_column_x) < 0.01 and pad is not target]
     corridor_left = max(pad_box(pad)[1] for pad in inner_row)
     corridor_right = min(pad_box(pad)[0] for footprint in router.board.GetFootprints()
                          if str(footprint.GetReference()) != design_sources.MODULE_HOLES_REFERENCE
@@ -1053,17 +1246,14 @@ def route_analog_supply_and_reference(router):
     if corridor_right - corridor_left < 2 * VREF_GUARD_PITCH + GUARD_WIDTH + 2 * clearance:
         raise SystemExit(f"route_analog_supply_and_reference: corridor {corridor_left:.2f}..{corridor_right:.2f} too narrow")
     pitch = target_at[1] - max(router.at(pad)[1] for pad in inner_row if router.at(pad)[1] < target_at[1])
-    turn_y = target_at[1] - pitch / 2  # between the two inner holes beside the target, then straight into it: between
-    # the hole columns there is no room for a guard, and that diagonal stays within the holes' 1.4/1.5 mm allowances
-    inner_row_x = min(router.at(pad)[0] for pad in inner_row)
     hole_radius = max(pad_box(target)[1] - target_at[0], 0.0)
-    guard_end_x = min(router.at(pad)[0] for pad in inner_row) + math.sqrt(
-        (hole_radius + clearance + GUARD_WIDTH / 2 + 0.06) ** 2 - (pitch / 2 - VREF_GUARD_PITCH) ** 2)
+    entry = reference_hole_entry(target_at, hole_radius, hole_column_x, pitch, climb_x, clearance)
+    turn_y = entry.turn_y
 
     link_vref = router.pads_on(link, "VREF+")[0]
     router.track("VREF+", pcbnew.F_Cu, [router.at(near_pad), (column_x, router.at(near_pad)[1]), (column_x, low_y),
-                                        (riser_vref_x, low_y), (riser_vref_x, hse_leg_y), (climb_x, hse_leg_y),
-                                        (climb_x, turn_y), (inner_row_x, turn_y), target_at], VREF_WIDTH)
+                                        (riser_vref_x, low_y), (riser_vref_x, hse_leg_y), (climb_x, hse_leg_y)]
+                 + entry.reference, VREF_WIDTH)
     router.track("VREF+", pcbnew.F_Cu, [(router.at(link_vref)[0], low_y), router.at(link_vref)], VREF_WIDTH)
     router.track("VREF+", pcbnew.F_Cu, [(column_x, router.at(far_pad)[1]), router.at(far_pad)], VREF_WIDTH)
 
@@ -1072,13 +1262,11 @@ def route_analog_supply_and_reference(router):
     link_x = router.at(link_vref)[0]
     inner_right = [(column_x - VREF_WIDTH / 2 - clearance - GUARD_WIDTH / 2 - 0.05, inner_y), (link_x + gap, inner_y)]
     inner_left = [(link_x - gap, inner_y), (inner_x, inner_y), (inner_x, ring_y)]
-    upper = [(ring_left, ring_y), (climb_x + VREF_GUARD_PITCH, ring_y), (climb_x + VREF_GUARD_PITCH, turn_y + VREF_GUARD_PITCH),
-             (guard_end_x, turn_y + VREF_GUARD_PITCH)]
+    upper = [(ring_left, ring_y), (climb_x + VREF_GUARD_PITCH, ring_y)] + entry.upper
     outer = [(column_x + VREF_GUARD_PITCH, low_y + 0.6), (column_x + VREF_GUARD_PITCH, low_y - VREF_GUARD_PITCH),
              (riser_vref_x - VREF_GUARD_PITCH, low_y - VREF_GUARD_PITCH),
              (riser_vref_x - VREF_GUARD_PITCH, hse_leg_y - VREF_GUARD_PITCH),
-             (climb_x - VREF_GUARD_PITCH, hse_leg_y - VREF_GUARD_PITCH),
-             (climb_x - VREF_GUARD_PITCH, turn_y - VREF_GUARD_PITCH), (guard_end_x, turn_y - VREF_GUARD_PITCH)]
+             (climb_x - VREF_GUARD_PITCH, hse_leg_y - VREF_GUARD_PITCH)] + entry.outer
     for points in (inner_right, inner_left, upper, outer):
         router.track("GND", pcbnew.F_Cu, points, GUARD_WIDTH)
     # the outer guard to each GND hole of the inner row it passes
@@ -1292,6 +1480,9 @@ D_MINUS_JOIN_VIA = (11.3, 23.5)  # on A7's track where it turns down to the ESD 
 ESD_VIAS = {"PA11": (11.3, 18.6), "PA12": (13.2, 18.6)}  # below the ESD array's data pads: the pair flows through them
 RING_VIAS = {"PA11": (11.75, -5.75), "PA12": (11.6, -4.85)}  # inside the pad ring at pins 100 and 101, 0.9 mm apart
 PAIR_CHANNEL = {"PA11": 4.2, "PA12": 4.65}  # x of the L4 run up the 123/124 split, between the top-edge fan-outs
+# x where each pin's L1 stub turns up to its hole: far enough west that PA10, below the pair, rises between PA11's turn
+# and R inner 12's pad with room to spare (at 22.6/22.15 it had 0.155 mm beyond its track and clearances) [Task 10 ruling]
+PAIR_TURN_UP = {"PA11": 22.3, "PA12": 21.85}
 # above contact B5; between C39's pads, under its body: every via in the 3V3 bus band (D- join, ESD ground, C39's ground,
 # CC2) takes its own column across the band, so no cut across the bus crosses two voids [Task 9 ruling]
 CC2_VIAS = ((13.3, 30.1), (10.05, 24.8))
@@ -1343,8 +1534,10 @@ def route_usb_pair(router):
         router.via(net, via)
     router.track("PA11", top, [RING_VIAS["PA11"], (12.6, -5.41)], width)
     router.track("PA12", top, [RING_VIAS["PA12"], (12.6, -4.91)], width)
-    router.track("PA11", top, [(13.8, -5.41), (22.6, -5.41), (22.6, -2.54), (25.4, -2.54), (26.3, -1.7)], width)
-    router.track("PA12", top, [(13.8, -4.91), (22.15, -4.91), (22.15, 0.0), (25.4, 0.0), (26.3, 0.85)], width)
+    turn_minus, turn_plus = PAIR_TURN_UP["PA11"], PAIR_TURN_UP["PA12"]
+    router.track("PA11", top, [(13.8, -5.41), (turn_minus, -5.41), (turn_minus, -2.54), (25.4, -2.54), (26.3, -1.7)],
+                 width)
+    router.track("PA12", top, [(13.8, -4.91), (turn_plus, -4.91), (turn_plus, 0.0), (25.4, 0.0), (26.3, 0.85)], width)
 
 
 # NRST and SWO under the package body (document mm). Each drops through a via inside the pad ring at its pin, crosses on
@@ -1499,6 +1692,94 @@ def route_protection_signals(router):
                                             (PG_DOWN_X, l19[1]), l19], width)
 
 
+# VCORE trunk (document mm along each pair's VSS pin: depth inward from its pad centre, sideways from its line)
+CORE_PAIRS = (("68", "70"), ("103", "105"), ("140", "143"))  # each VCAP pin with its VDDLDO pin (blocks doc §4 B5)
+CORE_JOIN_DEPTH = 2.5  # the pair's join: past the VSS pin's GND via (1.2 in) and its clearance
+CORE_STUB_SIDEWAYS = 0.7  # a pin's stub runs this far off the VSS line: clear of the GND via and of the next pad's corner
+CORE_STUB_TURN = 0.1  # past the pad's inner end, the stub turns sideways (45 degrees) to CORE_STUB_SIDEWAYS
+# pin 17's spoke starts on L4: from its via, east to a via this far left of the package centre, then L1. Between the
+# left pads' inner ends and that via, L1 stays open for the left row's stubs north past pin 17 [Task 10 ruling]
+CORE_STAR_VIA_FROM_CENTRE = 4.5
+
+
+def left_fan_area(router):
+    """(left, right, bottom, top) in document mm: where the left row's lanes fan out under the body north of the VFBSMPS
+    feed (design_sources.LEFT_FAN_EAST_EDGE_FROM_CENTRE)."""
+    microcontroller = design_sources.microcontroller_designator()
+    centre = document_point(router.footprints[microcontroller].GetPosition())
+    lanes = [lane for net_lanes in router.signal_lanes().values() for lane in net_lanes]
+    feed = router.at(router.pad(microcontroller, "17"))
+    return (min(end[0] for _, end in lanes), centre[0] - design_sources.LEFT_FAN_EAST_EDGE_FROM_CENTRE,
+            feed[1] + 1.0, max(start[1] for start, _ in lanes) - 1.0)
+
+
+def route_core_supply_trunk(router):
+    """Blocks doc §3 and §4 B5: VFBSMPS (17), VCAP 68/103/140 and VDDLDO 70/105/143 are one node, the SMPS output. Pin
+    17 reaches the output capacitors through its via and the L4 feed (route_microcontroller_switching_supply); the other
+    six pins join it here, on L1 inside the pad ring, where nothing else runs [Task 10 ruling]: on L4 the USB pair walls off
+    pins 103/105, and the left row's L4 escape needs the rest. Each pair's two stubs leave the pads on either side of the
+    VSS pin's GND via and meet past it; a CORE_WIDTH spoke from each join meets one from pin 17 at the package centre.
+    Pin 17's spoke starts on L4, east from its via to a second via (CORE_STAR_VIA_FROM_CENTRE), so L1 between the left
+    pads and that via stays open."""
+    pcbnew = router.pcbnew
+    microcontroller = design_sources.microcontroller_designator()
+    centre = document_point(router.footprints[microcontroller].GetPosition())
+    missing = []
+
+    def track_checked(points, width, what):
+        points = [point for index, point in enumerate(points) if index == 0 or math.dist(point, points[index - 1]) > 1e-3]
+        for start, end in zip(points, points[1:]):
+            if not router.stub_fits(start, end, "CORE_SUPPLY", width):
+                missing.append(what)
+                return
+        router.track("CORE_SUPPLY", pcbnew.F_Cu, points, width)
+
+    joins = []
+    for first, second in CORE_PAIRS:
+        pads = {number: router.pad(microcontroller, number) for number in (first, second)}
+        ground = next(pad for pad in router.footprints[microcontroller].Pads()
+                      if str(pad.GetNetname()) == "GND" and int(first) < int(str(pad.GetNumber())) < int(second))
+        line = router.at(ground)
+        depth_unit = (inward(centre, line, 1.0)[0] - line[0], inward(centre, line, 1.0)[1] - line[1])
+        side_unit = (-depth_unit[1], depth_unit[0])
+
+        def point(depth, sideways):
+            return (line[0] + depth * depth_unit[0] + sideways * side_unit[0],
+                    line[1] + depth * depth_unit[1] + sideways * side_unit[1])
+
+        join = point(CORE_JOIN_DEPTH, 0.0)
+        for number, pad in pads.items():
+            at = router.at(pad)
+            offset = (at[0] - line[0]) * side_unit[0] + (at[1] - line[1]) * side_unit[1]
+            sideways = math.copysign(max(abs(offset), CORE_STUB_SIDEWAYS), offset)
+            turn = pad_half_length(pad) + CORE_STUB_TURN
+            track_checked([at, point(turn, offset), point(turn + abs(sideways - offset), sideways),
+                           point(CORE_JOIN_DEPTH - 0.5, sideways), join], STUB_WIDTH, f"pin {number} stub")
+        joins.append(join)
+
+    feedback = document_point(min((item for item in router.board.GetTracks() if item.GetClass() == "PCB_VIA"
+                                   and str(item.GetNetname()) == "CORE_SUPPLY"),
+                                  key=lambda via: math.dist(document_point(via.GetPosition()),
+                                                            router.at(router.pad(microcontroller, "17"))))
+                                  .GetPosition())
+    star_via = (centre[0] - CORE_STAR_VIA_FROM_CENTRE, feedback[1])
+    if router.via_fits(star_via, "CORE_SUPPLY", ignore_courtyards=(microcontroller,)) and router.stub_fits(
+            feedback, star_via, "CORE_SUPPLY", CORE_WIDTH, layer=pcbnew.B_Cu):
+        router.track("CORE_SUPPLY", pcbnew.B_Cu, [feedback, star_via], CORE_WIDTH)
+        router.via("CORE_SUPPLY", star_via)
+        joins.append(star_via)
+    else:
+        missing.append(f"star via at ({star_via[0]:.2f}, {star_via[1]:.2f})")
+    left, right, bottom, top = left_fan_area(router)
+    for start in joins:  # a spoke that would cross the left row's fan-out area runs along its join's row to its east edge
+        points = [start, centre]
+        if start[0] < right and bottom < start[1]:
+            points = [start, (right + CORE_WIDTH / 2, start[1]), centre]
+        track_checked(points, CORE_WIDTH, f"spoke from ({start[0]:.2f}, {start[1]:.2f})")
+    if missing:
+        print(f"route_core_supply_trunk: missing {missing}")
+
+
 FUNCTIONS = {"route_3v3_pour_neck_and_hole_bus": route_3v3_pour_neck_and_hole_bus,
              "route_microcontroller_switching_supply": route_microcontroller_switching_supply,
              "route_high_speed_crystal": route_high_speed_crystal,
@@ -1507,6 +1788,7 @@ FUNCTIONS = {"route_3v3_pour_neck_and_hole_bus": route_3v3_pour_neck_and_hole_bu
              "route_under_body_signals": route_under_body_signals,  # before the at-pin vias: they must leave its path
              "route_reset_branch": route_reset_branch,
              "route_decoupling_and_ground_vias": route_decoupling_and_ground_vias,
+             "route_core_supply_trunk": route_core_supply_trunk,  # after the at-pin vias: it passes between them
              "route_regulator_loops": route_regulator_loops,
              "route_supply_path": route_supply_path,
              "route_rail_ground_leg": route_rail_ground_leg,

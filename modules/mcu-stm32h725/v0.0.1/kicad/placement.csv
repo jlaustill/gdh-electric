@@ -54,7 +54,7 @@ D2,4.836,19.05,90,USB-C port,"TPS25940-Q1 datasheet §12.1 p. 40, Figure 12-1 p.
 D3,16.45,19.74,90,USB-C port,"USB-C doc §4 to §6 §5.3 item 3: TVS above 18 V at the connector [Task 9 ruling: 1.0 mm right, to make room for the ESD array; its pads stay out of the x 19-23 corridor]"
 D4,-15.587,0.999,90,MCU,footprint doc §8 'Where the parts go' VBAT row; blocks doc §4 B9
 D5,-16.6,13.2,90,Buttons,blocks doc §4 B12; ESD diode at the RESET button
-D6,-8.5,13.4,0,Buttons,blocks doc §4 B13; ESD diode at the BOOT0 button
+D6,-8.5,13.6,0,Buttons,"blocks doc §4 B13; ESD diode at the BOOT0 button [Task 10 ruling: 0.2 mm up, toward the button, so its outline clears U3's pin-1 mark (KiCad's SOT-23-6 prints it outside its courtyard)]"
 FB1,-10.47,-22.86,90,Analog,"footprint doc §8 'Where the parts go' VDDA/VREF+ row; blocks doc §4 B7 [Task 9 ruling: VREF+ and VDDA leave pins 35/36 under the body and out at the corner, VSSA through the pin 32 capacitor's pad gap; the VDDA parts sit inside the VREF+ trace's loop]"
 FID1,-17.5,-27,0,Fiducial,fabrication-notes.md 'Assembly': three fiducials in an asymmetric L on the top
 FID2,18,-27,0,Fiducial,fabrication-notes.md 'Assembly': three fiducials in an asymmetric L on the top

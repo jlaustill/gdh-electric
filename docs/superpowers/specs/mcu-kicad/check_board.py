@@ -349,8 +349,9 @@ def footprint_center(footprint):
 
 
 def courtyard_box(footprint):
+    """The box of the footprint's courtyard on its own side (B.CrtYd once flipped), or None if it has none."""
     import pcbnew
-    courtyard = footprint.GetCourtyard(pcbnew.F_CrtYd)
+    courtyard = footprint.GetCourtyard(pcbnew.B_CrtYd if footprint.IsFlipped() else pcbnew.F_CrtYd)
     return document_box(courtyard.BBox()) if courtyard.OutlineCount() else None
 
 
@@ -963,6 +964,74 @@ def check_ground_return(board, netlist, report):
     report.check(not under, f"no via under a crystal (under: {under or 'none'})")
 
 
+# The left row's signal lanes: design_sources.SIGNAL_LANE_LENGTH (Task 10 ruling)
+
+
+def signal_lanes(board):
+    """{(pin number, net): (start, end)} for each pad of the MCU's left row whose net joins only MCU pins and module
+    holes: from the pad's inner end, design_sources.SIGNAL_LANE_LENGTH inward."""
+    microcontroller = design_sources.microcontroller_designator()
+    footprints = {str(footprint.GetReference()): footprint for footprint in board.GetFootprints()}
+    hole_nets = {str(pad.GetNetname()) for pad in footprints[design_sources.MODULE_HOLES_REFERENCE].Pads()}
+    elsewhere = {str(pad.GetNetname()) for designator, footprint in footprints.items()
+                 if designator not in (microcontroller, design_sources.MODULE_HOLES_REFERENCE) for pad in footprint.Pads()}
+    centre = document_point_of(footprints[microcontroller].GetPosition())
+    lanes = {}
+    for pad in footprints[microcontroller].Pads():
+        net = str(pad.GetNetname())
+        if net not in hole_nets or net in elsewhere or net in ("", "GND", "3V3"):
+            continue
+        x, y = pad_center(pad)
+        if not design_sources.left_row_pad((x, y), centre):
+            continue
+        size = pad.GetSize(pad.GetPrincipalLayer())
+        start = (x + millimeters(max(size.x, size.y)) / 2, y)
+        lanes[(str(pad.GetNumber()), net)] = (start, (start[0] + design_sources.SIGNAL_LANE_LENGTH, y))
+    return lanes
+
+
+def segment_gap(first_start, first_end, second_start, second_end):
+    """Least distance (mm) between two segments."""
+    dx, dy = first_end[0] - first_start[0], first_end[1] - first_start[1]
+    ex, ey = second_end[0] - second_start[0], second_end[1] - second_start[1]
+    denominator = dx * ey - dy * ex
+    if denominator:
+        along_first = ((second_start[0] - first_start[0]) * ey - (second_start[1] - first_start[1]) * ex) / denominator
+        along_second = ((second_start[0] - first_start[0]) * dy - (second_start[1] - first_start[1]) * dx) / denominator
+        if 0 <= along_first <= 1 and 0 <= along_second <= 1:
+            return 0.0
+    return min(distance_to_segment(first_start, second_start, second_end),
+               distance_to_segment(first_end, second_start, second_end),
+               distance_to_segment(second_start, first_start, first_end),
+               distance_to_segment(second_end, first_start, first_end))
+
+
+def check_signal_lanes(board, netlist, report):
+    """No via of another net within design_sources.SIGNAL_LANE_KEEP_OUT of a left-row lane, and no L1 track of another
+    net closer to it than its half width, the clearance and the half width of a Signal-class track in the lane."""
+    import pcbnew
+    lanes = signal_lanes(board)
+    vias = [(str(via.GetNetname()), document_point_of(via.GetPosition())) for via in board.GetTracks()
+            if via.GetClass() == "PCB_VIA"]
+    blocked = sorted({f"pin {number} ({net}) by {other} via ({point[0]:.2f}, {point[1]:.2f})"
+                      for (number, net), (start, end) in lanes.items() for other, point in vias
+                      if other != net and distance_to_segment(point, start, end) < design_sources.SIGNAL_LANE_KEEP_OUT})
+    rules = design_sources.read_fabrication_rules()
+    reach = float(rules[(design_sources.DESIGN_VALUE, "clearance")]) \
+        + float(rules[(design_sources.DESIGN_VALUE, "Signal track width")]) / 2
+    tracks = [(str(track.GetNetname()), document_point_of(track.GetStart()), document_point_of(track.GetEnd()),
+               millimeters(track.GetWidth())) for track in board.GetTracks()
+              if track.GetClass() == "PCB_TRACK" and track.GetLayer() == pcbnew.F_Cu]
+    blocked += sorted({f"pin {number} ({net}) by {other} track ({first[0]:.2f}, {first[1]:.2f})-({second[0]:.2f}, "
+                       f"{second[1]:.2f})"
+                       for (number, net), (start, end) in lanes.items() for other, first, second, width in tracks
+                       if other != net and segment_gap(start, end, first, second) < width / 2 + reach - 1e-6})
+    report.check(lanes and not blocked, f"each of the {len(lanes)} left-row MCU pins on a module hole keeps its straight "
+                                        f"lane ({design_sources.SIGNAL_LANE_LENGTH} mm inward of the pad) clear of other "
+                                        f"nets' vias by {design_sources.SIGNAL_LANE_KEEP_OUT} mm and of their L1 tracks "
+                                        f"(blocked: {blocked or 'none'})")
+
+
 # Routed copper from an at-the-pin capacitor's pad to its pin, on L1 tracks alone: at most this many times its placement
 # reach (AT_PIN_REACH, BULK_AT_PIN_REACH) [Task 9 ruling: the docs give no length; 1.5x lets a join leave the pad row
 # and turn once, and stops one that detours around the package]
@@ -1049,6 +1118,42 @@ def check_switching_supply(board, netlist, report):
                     if str(footprint.GetReference()) in loop)
     report.info(f"SMPS loop parts {sorted(loop)}: box x {box[0]:.2f}..{box[1]:.2f}, y {box[2]:.2f}..{box[3]:.2f} "
                 f"({box[1] - box[0]:.2f} x {box[3] - box[2]:.2f} mm)")
+
+
+CORE_NODE_PINS = ("68", "70", "103", "105", "140", "143")  # VCAP 68/103/140 and VDDLDO 70/105/143: blocks doc §4 B5
+
+
+def left_fan_area(board):
+    """(left, right, bottom, top) in document mm: where the left row's lanes fan out under the body north of the VFBSMPS
+    feed (design_sources.LEFT_FAN_EAST_EDGE_FROM_CENTRE)."""
+    microcontroller = design_sources.microcontroller_designator()
+    footprint = next(item for item in board.GetFootprints() if str(item.GetReference()) == microcontroller)
+    centre = document_point_of(footprint.GetPosition())
+    lanes = signal_lanes(board)
+    feed = pad_center(next(pad for pad in footprint.Pads() if str(pad.GetNumber()) == VFBSMPS_PIN))
+    return (min(end[0] for _, end in lanes.values()), centre[0] - design_sources.LEFT_FAN_EAST_EDGE_FROM_CENTRE,
+            feed[1] + 1.0, max(start[1] for start, _ in lanes.values()) - 1.0)
+
+
+def check_core_trunk(board, netlist, report):
+    """Blocks doc §3 and §4 B5: VFBSMPS, the three VCAP pins and the three VDDLDO pins are one node (VCORE). The supply
+    run does not route it, so the critical stage joins all seven pins in copper, planes aside."""
+    microcontroller = design_sources.microcontroller_designator()
+    reached = Copper(board, "CORE_SUPPLY").distances([("pad", microcontroller, VFBSMPS_PIN)], skip_kinds=("zone",))
+    missing = [number for number in CORE_NODE_PINS if ("pad", microcontroller, number) not in reached]
+    import pcbnew
+    left, right, bottom, top = left_fan_area(board)
+    corners = [(left, bottom), (right, bottom), (right, top), (left, top)]
+    inside = [f"({start[0]:.2f}, {start[1]:.2f})-({end[0]:.2f}, {end[1]:.2f})"
+              for start, end, half in ((document_point_of(track.GetStart()), document_point_of(track.GetEnd()),
+                                        millimeters(track.GetWidth()) / 2)
+                                       for track in net_tracks(board, "CORE_SUPPLY", pcbnew.F_Cu))
+              if any(left < point[0] < right and bottom < point[1] < top for point in (start, end))
+              or any(segment_gap(start, end, first, second) < half for first, second in zip(corners, corners[1:] + corners[:1]))]
+    report.check(not inside, f"VCORE: no L1 star copper in the left row's fan-out area x {left:.2f}..{right:.2f}, "
+                             f"y {bottom:.2f}..{top:.2f} (in it: {inside or 'none'})")
+    report.check(not missing, f"VCORE: VFBSMPS (pin {VFBSMPS_PIN}) joins every VCAP and VDDLDO pin "
+                              f"{', '.join(CORE_NODE_PINS)} in copper (blocks doc §4 B5) (not joined: {missing or 'none'})")
 
 
 def connections_by_designator():
@@ -1857,7 +1962,8 @@ def check_protection_signals(board, netlist, report):
 
 CRITICAL_CHECKS = {
     "route_3v3_pour_neck_and_hole_bus": [check_3v3],
-    "route_decoupling_and_ground_vias": [check_ground_return, decoupling_join_check()],
+    "route_decoupling_and_ground_vias": [check_ground_return, decoupling_join_check(), check_signal_lanes],
+    "route_core_supply_trunk": [check_core_trunk],
     "route_microcontroller_switching_supply": [check_switching_supply],
     "route_high_speed_crystal": [crystal_check("HSE crystal")],
     "route_low_speed_crystal": [crystal_check("LSE crystal")],
@@ -1884,14 +1990,317 @@ def check_critical(board, netlist, report):
             report.run(check.__name__, lambda check=check: check(board, netlist, report))
 
 
-def stage_not_written(name, task):
-    def check(board, netlist, report):
-        report.check(False, f"stage {name}: assertions not written yet (KiCad plan Task {task})")
-    return check
+# ---------------------------------------------------------------- the finished stage (KiCad plan Task 10)
+
+REMAINING_GROUP = "stage:remaining"
+FINISHED_GROUP = "stage:finished"
+PLANE_NETS = ("GND", "3V3")  # each of their vias is one pad's drop into its plane (L2, L3), not a routing via [Task 10 ruling]
+REMAINING_VIA_BUDGET = 2  # vias per net in stage:remaining, plane nets aside
+NAME_ROW_REACH = 0.6  # mm: a hole name's text centre lies this close to its hole's y
+PIN_ONE_REACH = 1.5  # mm from the MCU's pin 1 pad centre to its silkscreen mark
+BUTTON_LABEL_REACH = 3.0  # mm from a button's courtyard to its name
+NOTE_REACH = 8.0  # mm from the VREF+ resistor's centre to its note
+USB_ONLY_TEXT = "USB-only: use the GND holes"  # footprint doc §9 D2
+ORDER_NOTES_HEADING = "## Notes for the order"
+
+
+def normalised(value):
+    return " ".join(str(value).split())
+
+
+def silk_items(board):
+    """[(owner, item)]: every silkscreen shape and text on either side: the board's own, the footprints' graphics and
+    their visible fields (owner: "board" or the footprint's designator)."""
+    import pcbnew
+    layers = (pcbnew.F_SilkS, pcbnew.B_SilkS)
+    items = [("board", drawing) for drawing in board.GetDrawings() if drawing.GetLayer() in layers]
+    for footprint in board.GetFootprints():
+        designator = str(footprint.GetReference())
+        items += [(designator, item) for item in footprint.GraphicalItems() if item.GetLayer() in layers]
+        items += [(designator, field) for field in footprint.GetFields()
+                  if field.IsVisible() and field.GetLayer() in layers]
+    return items
+
+
+def silk_texts(board, layer=None):
+    """[(owner, normalised text, document box)] of the silkscreen texts, on one side if layer is given."""
+    return [(owner, normalised(item.GetText()), document_box(item.GetBoundingBox())) for owner, item in silk_items(board)
+            if item.GetClass() in ("PCB_TEXT", "PCB_FIELD") and (layer is None or item.GetLayer() == layer)]
+
+
+def check_finished_routing(board, netlist, report):
+    """Task 10 Step 1: no unconnected item; no track on L2; per net at most two vias in stage:remaining (GND and 3V3
+    aside) and none in a crystal rule area; every stage:critical:* group and item still locked (route_remaining.py
+    compares their digest across the run); the 3V3 pour one piece."""
+    import pcbnew
+    connectivity = board.GetConnectivity()
+    connectivity.RecalculateRatsnest()
+    unconnected = connectivity.GetUnconnectedCount(False)
+    apart = []
+    if unconnected:
+        for net in sorted({str(pad.GetNetname()) for footprint in board.GetFootprints() for pad in footprint.Pads()} - {""}):
+            copper = Copper(board, net)
+            if len(copper.pads) > 1 and len(nearest_pads(copper, [(copper.pads[0][0], copper.pads[0][1].GetNumber())])) \
+                    < len(copper.pads):
+                apart.append(net)
+    report.check(unconnected == 0, f"no unconnected item ({unconnected}; nets apart: {apart[:10] or 'none'})")
+    second_layer = [str(track.GetNetname()) for track in board.GetTracks() if track.GetClass() != "PCB_VIA"
+                    and track.GetLayer() == pcbnew.In1_Cu]
+    report.check(not second_layer, f"no track on L2, the GND plane ({len(second_layer)}: {sorted(set(second_layer))[:6]})")
+    remaining = group_items(board, REMAINING_GROUP)
+    vias = [item for item in remaining if item.GetClass() == "PCB_VIA"]
+    per_net = {}
+    for via in vias:
+        per_net[str(via.GetNetname())] = per_net.get(str(via.GetNetname()), 0) + 1
+    over = {net: count for net, count in per_net.items() if net not in PLANE_NETS and count > REMAINING_VIA_BUDGET}
+    areas = [zone for zone in board.Zones() if zone.GetIsRuleArea() and (
+        str(zone.GetZoneName()).startswith(design_sources.CRYSTAL_GUARD_AREA.format(""))
+        or str(zone.GetZoneName()).startswith(design_sources.CRYSTAL_NO_VIA_AREA.format("")))]
+    in_crystal = [f"{via.GetNetname()} at ({document_point_of(via.GetPosition())[0]:.1f}, "
+                  f"{document_point_of(via.GetPosition())[1]:.1f})" for via in vias
+                  if any(area.Outline().Collide(via.GetEffectiveShape(pcbnew.F_Cu)) for area in areas)]
+    report.check(bool(remaining) and not over and not in_crystal,
+                 f"stage:remaining: {len(remaining)} items, {len(vias)} vias on {len(per_net)} nets; at most "
+                 f"{REMAINING_VIA_BUDGET} a net but {', '.join(PLANE_NETS)} (over: {over or 'none'}); none in a crystal "
+                 f"rule area ({in_crystal[:4] or 'none'}); plane vias: "
+                 f"{ {net: per_net.get(net, 0) for net in PLANE_NETS} }")
+    unlocked = [str(group.GetName()) for group in board.Groups() if str(group.GetName()).startswith(
+        "stage:critical:") and (not group.IsLocked() or not all(item.IsLocked() for item in group.GetItems()))]
+    report.check(not unlocked, f"every stage:critical:* group and item still locked (unlocked: {unlocked or 'none'})")
+    pour = three_v3_pour(board)
+    pieces = pour.GetFilledPolysList(pcbnew.In2_Cu).OutlineCount() if pour is not None else 0
+    report.check(pieces == 1, f"the 3V3 pour on L3 is one piece after filling ({pieces}; footprint doc §8 'no trace "
+                              f"slots it')")
+
+
+def check_flat_bottom(board, netlist, report):
+    """Task 10 Step 1, Review Focus 4: no footprint on the back; nothing on B.Paste; every B.Mask opening is a plated
+    hole of the module holes or of the USB-C receptacle's shell legs; every via covered on the back."""
+    import pcbnew
+    usb_connector = next(designator for designator, row in connections_by_designator().items()
+                         if row["Function"].startswith("USB-C receptacle"))
+    flipped = sorted(str(footprint.GetReference()) for footprint in board.GetFootprints() if footprint.IsFlipped())
+    paste = sorted({str(footprint.GetReference()) for footprint in board.GetFootprints() for pad in footprint.Pads()
+                    if pad.IsOnLayer(pcbnew.B_Paste)})
+    paste += [item.GetClass() for item in board.GetDrawings() if item.GetLayer() == pcbnew.B_Paste]
+    openings = sorted({f"{footprint.GetReference()}.{pad.GetNumber()}" for footprint in board.GetFootprints()
+                       for pad in footprint.Pads() if pad.IsOnLayer(pcbnew.B_Mask) and not (
+                           pad.GetAttribute() == pcbnew.PAD_ATTRIB_PTH and str(footprint.GetReference()) in (
+                               design_sources.MODULE_HOLES_REFERENCE, usb_connector))})
+    openings += [item.GetClass() for item in board.GetDrawings() if item.GetLayer() == pcbnew.B_Mask]
+    openings += [f"zone {zone.GetZoneName()}" for zone in board.Zones() if zone.IsOnLayer(pcbnew.B_Mask)]
+    bare = [document_point_of(via.GetPosition()) for via in board.GetTracks()
+            if via.GetClass() == "PCB_VIA" and not via.IsTented(pcbnew.B_Mask)]
+    report.check(not flipped, f"flat bottom: no footprint on the back (on the back: {flipped or 'none'})")
+    report.check(not paste, f"flat bottom: nothing on B.Paste ({paste[:6] or 'none'})")
+    report.check(not openings, f"flat bottom: every B.Mask opening is a plated hole of "
+                               f"{design_sources.MODULE_HOLES_REFERENCE} or {usb_connector} (others: {openings[:6] or 'none'})")
+    report.check(not bare, f"flat bottom: every via covered on the back ({len(bare)} open: "
+                           f"{[f'({x:.1f}, {y:.1f})' for x, y in bare[:4]] or 'none'})")
+
+
+def strip_area(board):
+    return next(zone for zone in board.Zones() if zone.GetIsRuleArea()
+                and str(zone.GetZoneName()) == design_sources.COPPER_FREE_STRIP_AREA)
+
+
+def check_outer_fills(board, netlist, report):
+    """Task 10 Step 1: L1 holds local GND fills only, at the crystal guards and in the power area (above the copper-free
+    strip); L4 holds a GND fill on both sides of the strip and none in it [plan decision, power-path doc §3.7
+    constraint 3]."""
+    import pcbnew
+    strip = strip_area(board)
+    strip_box = document_box(strip.Outline().BBox())
+    guards = [zone for zone in board.Zones() if zone.GetIsRuleArea()
+              and str(zone.GetZoneName()).startswith(design_sources.CRYSTAL_GUARD_AREA.format(""))]
+    front = [zone for zone in board.Zones() if not zone.GetIsRuleArea() and zone.IsOnLayer(pcbnew.F_Cu)]
+    problems = []
+    at_guards, in_power = 0, 0
+    for zone in front:
+        box = document_box(zone.Outline().BBox())
+        if str(zone.GetNetname()) != "GND":
+            problems.append(f"L1 zone {zone.GetZoneName() or ''} on {zone.GetNetname()}")
+        elif any(guard.Outline().Collide(zone.Outline()) for guard in guards) and box[3] <= strip_box[2]:
+            at_guards += 1
+        elif box[2] >= strip_box[3]:
+            in_power += 1
+        else:
+            problems.append(f"L1 GND zone {zone.GetZoneName() or ''} neither at a crystal guard nor above the strip")
+    if not at_guards or not in_power:
+        problems.append(f"L1 GND fills: {at_guards} at the crystal guards, {in_power} in the power area (want both)")
+    back = [zone for zone in board.Zones() if not zone.GetIsRuleArea() and zone.IsOnLayer(pcbnew.B_Cu)]
+    back_fill = pcbnew.SHAPE_POLY_SET()
+    for zone in back:
+        if str(zone.GetNetname()) != "GND":
+            problems.append(f"L4 zone {zone.GetZoneName() or ''} on {zone.GetNetname()}")
+        else:
+            back_fill.Append(zone.GetFilledPolysList(pcbnew.B_Cu))
+    sides = {"below": False, "above": False}
+    for index in range(back_fill.OutlineCount()):
+        box = document_box(back_fill.COutline(index).BBox())
+        sides["below"] |= box[2] < strip_box[2]
+        sides["above"] |= box[3] > strip_box[3]
+    if not all(sides.values()):
+        problems.append(f"L4 GND fill on both sides of the strip ({sides})")
+    if back_fill.OutlineCount() and back_fill.Collide(strip.Outline()):
+        inside = pcbnew.SHAPE_POLY_SET(back_fill)
+        inside.BooleanIntersection(strip.Outline())
+        if inside.Area() / 1e12 > 0.01:
+            problems.append(f"L4 GND fill inside the copper-free strip ({inside.Area() / 1e12:.2f} mm^2)")
+    report.check(not problems, f"outer fills: L1 GND only at the crystal guards and in the power area; L4 GND both sides "
+                               f"of the copper-free strip, none in it (problems: {problems or 'none'})")
+
+
+def hole_names(board):
+    """[(pad, signal, side, row, document point)] for the side holes of the module footprint (rail holes aside)."""
+    module = next(footprint for footprint in board.GetFootprints()
+                  if str(footprint.GetReference()) == design_sources.MODULE_HOLES_REFERENCE)
+    names = []
+    for pad in module.Pads():
+        number = str(pad.GetNumber())
+        if number[:2] in ("L-", "R-") and str(pad.GetNetname()):
+            names.append((number, str(pad.GetNetname()), number[0], number.split("-")[1], pad_center(pad)))
+    return names
+
+
+def name_text_for(texts, signal, point):
+    """The silkscreen text naming signal beside a hole at point (on one line or split over two): same side of the board,
+    within reach of its row, inboard of the inner holes."""
+    for _, value, box in texts:
+        centre_y = (box[2] + box[3]) / 2
+        if value.replace(" ", "") == signal and abs(centre_y - point[1]) <= NAME_ROW_REACH and (box[0] + box[1]) * point[0] > 0 \
+                and max(abs(box[0]), abs(box[1])) < abs(point[0]):
+            return box
+    return None
+
+
+def check_silkscreen(board, netlist, report):
+    """Task 10 Step 1: the module name and version; the rail-end names; RAIL GND; the USB-only note; the VREF+ resistor's
+    note; RESET and BOOT0 at the buttons; every hole's name on the bottom beside it (the owner's question 7 answer: the
+    name nearer the holes is the inner row's), and on the top where it fits (reported); the MCU's pin-1 mark; no
+    silkscreen on a pad or a hole; every text within the fab's height and line limits; every reference designator on
+    F.Fab."""
+    import pcbnew
+    rules = design_sources.read_fabrication_rules()
+    minimum_height = float(rules[(design_sources.FABRICATION_LIMIT, "silkscreen text height")])
+    minimum_line = float(rules[(design_sources.FABRICATION_LIMIT, "silkscreen line width")])
+    texts = silk_texts(board)
+    values = [value for _, value, _ in texts]
+    version = design_sources.KICAD_DIRECTORY.parent.name
+    rows = connections_by_designator()
+
+    def designator_for(prefix):
+        return next(designator for designator, row in rows.items() if row["Function"].startswith(prefix))
+
+    footprints = {str(footprint.GetReference()): footprint for footprint in board.GetFootprints()}
+    missing = []
+    if not any(design_sources.PROJECT_NAME in value and version in value for value in values):
+        missing.append(f"{design_sources.PROJECT_NAME} {version}")
+    for wanted in ("in line", "half pitch", "RAIL GND", USB_ONLY_TEXT):
+        if wanted not in values:
+            missing.append(wanted)
+    reference_resistor = designator_for("Link from VDDA to MCU VREF+")
+    resistor_centre = footprint_center(footprints[reference_resistor])
+    if not any(reference_resistor in value and "VREF+" in value and "remove" in value.lower()
+               and math.dist(resistor_centre, ((box[0] + box[1]) / 2, (box[2] + box[3]) / 2)) <= NOTE_REACH
+               for _, value, box in texts):
+        missing.append(f"the {reference_resistor} (VREF+ link) note within {NOTE_REACH} mm")
+    for name, prefix in (("RESET", "RESET button"), ("BOOT0", "BOOT0 button")):
+        button = courtyard_box(footprints[designator_for(prefix)])
+        if not any(value == name and box_gap(box, button) <= BUTTON_LABEL_REACH for _, value, box in texts):
+            missing.append(f"{name} within {BUTTON_LABEL_REACH} mm of its button")
+    microcontroller = footprints[design_sources.microcontroller_designator()]
+    pin_one = pad_center(next(pad for pad in microcontroller.Pads() if str(pad.GetNumber()) == "1"))
+    if not any(item.GetLayer() == pcbnew.F_SilkS and item.GetClass() == "PCB_SHAPE"
+               and math.dist(pin_one, document_point_of(item.GetBoundingBox().GetCenter())) <= PIN_ONE_REACH
+               for _, item in silk_items(board)):
+        missing.append(f"a pin-1 mark within {PIN_ONE_REACH} mm of the MCU's pin 1")
+    # hole names: all on the bottom, the nearer name the inner row's; the top where it fits
+    holes = hole_names(board)
+    bottom = silk_texts(board, pcbnew.B_SilkS)
+    top = silk_texts(board, pcbnew.F_SilkS)
+    unnamed, misordered, found = [], [], {}
+    for number, signal, side, row, point in holes:
+        box = name_text_for(bottom, signal, point)
+        if box is None:
+            unnamed.append(number)
+        found[number] = box
+    for number, signal, side, row, point in holes:
+        if row == "inner":
+            outer = number.replace("-inner-", "-outer-")
+            if found.get(number) and found.get(outer) and \
+                    min(abs(abs(found[number][0]) - abs(point[0])), abs(abs(found[number][1]) - abs(point[0]))) > \
+                    min(abs(abs(found[outer][0]) - abs(point[0])), abs(abs(found[outer][1]) - abs(point[0]))):
+                misordered.append(number)
+    if unnamed or misordered:
+        missing.append(f"bottom hole names: {len(unnamed)} unnamed {unnamed[:6]}, outer name nearer the holes at "
+                       f"{misordered[:6]}")
+    on_top = sum(1 for number, signal, side, row, point in holes if name_text_for(top, signal, point) is not None)
+    report.info(f"hole names on the top silkscreen, where they fit (owner's question 7): {on_top} of {len(holes)}")
+    report.check(not missing, f"silkscreen holds the module name and version, the rail-end names, RAIL GND, "
+                              f"'{USB_ONLY_TEXT}', the {reference_resistor} note, RESET and BOOT0, all {len(holes)} hole "
+                              f"names on the bottom, the pin-1 mark (missing: {missing or 'none'})")
+    # nothing on a pad or a hole; text sizes
+    pads = [(str(footprint.GetReference()), pad) for footprint in board.GetFootprints() for pad in footprint.Pads()]
+    pad_boxes = [(owner, pad, document_box(pad.GetBoundingBox())) for owner, pad in pads]
+    on_pads, small = [], []
+    for owner, item in silk_items(board):
+        copper = pcbnew.F_Cu if item.GetLayer() == pcbnew.F_SilkS else pcbnew.B_Cu
+        mask = pcbnew.F_Mask if copper == pcbnew.F_Cu else pcbnew.B_Mask
+        box = document_box(item.GetBoundingBox())
+        shape = None
+        for pad_owner, pad, pad_box in pad_boxes:
+            if not (pad.IsOnLayer(copper) and pad.IsOnLayer(mask)) or not boxes_overlap(box, pad_box):
+                continue
+            shape = shape or item.GetEffectiveShape(item.GetLayer())
+            if pad.GetEffectiveShape(copper).Collide(shape):
+                on_pads.append(f"{owner} {item.GetClass()} '{normalised(item.GetText()) if hasattr(item, 'GetText') else ''}'"
+                               f" on {pad_owner}.{pad.GetNumber()}")
+                break
+        if item.GetClass() in ("PCB_TEXT", "PCB_FIELD") and (
+                millimeters(item.GetTextHeight()) < minimum_height - TOLERANCE_MILLIMETERS
+                or millimeters(item.GetTextThickness()) < minimum_line - TOLERANCE_MILLIMETERS):
+            small.append(f"{owner} '{normalised(item.GetText())}'")
+    report.check(not on_pads, f"no silkscreen on a pad or a hole ({len(on_pads)}: {on_pads[:5] or 'none'})")
+    report.check(not small, f"every silkscreen text at least {minimum_height} mm tall with {minimum_line} mm lines "
+                            f"({len(small)} under: {small[:5] or 'none'})")
+    no_fabrication = [designator for designator, footprint in footprints.items() if not any(
+        item.GetClass() in ("PCB_TEXT", "PCB_FIELD") and item.GetLayer() == pcbnew.F_Fab
+        and str(item.GetText()) in ("${REFERENCE}", designator)
+        for item in list(footprint.GraphicalItems()) + list(footprint.GetFields()))]
+    report.check(not no_fabrication, f"every reference designator on F.Fab (missing: {no_fabrication[:8] or 'none'})")
+
+
+def order_notes():
+    """The body of fabrication-notes.md's order-notes section, normalised (empty if the section is missing)."""
+    text = (design_sources.KICAD_DIRECTORY / "fabrication-notes.md").read_text(encoding="utf-8")
+    if ORDER_NOTES_HEADING not in text:
+        return ""
+    section = text.split(ORDER_NOTES_HEADING, 1)[1]
+    return normalised(section.split("\n## ", 1)[0])
+
+
+def check_order_notes(board, netlist, report):
+    """Task 10 Step 6: fabrication-notes.md's order notes, also as text on User.Comments."""
+    import pcbnew
+    notes = order_notes()
+    comments = [normalised(item.GetText()) for item in board.GetDrawings()
+                if item.GetLayer() == pcbnew.Cmts_User and item.GetClass() in ("PCB_TEXT", "PCB_TEXTBOX")]
+    report.check(bool(notes) and any(notes in comment for comment in comments),
+                 f"fabrication-notes.md has '{ORDER_NOTES_HEADING}' ({bool(notes)}) and User.Comments carries its text "
+                 f"({len(comments)} comment texts)")
+
+
+FINISHED_CHECKS = [check_finished_routing, check_flat_bottom, check_outer_fills, check_silkscreen, check_order_notes]
+
+
+def check_finished(board, netlist, report):
+    for check in FINISHED_CHECKS:
+        report.run(check.__name__, lambda check=check: check(board, netlist, report))
 
 
 STAGE_CHECKS = {"created": check_created, "placed": check_placed,
-                "critical": check_critical, "finished": stage_not_written("finished", 10)}
+                "critical": check_critical, "finished": check_finished}
 
 
 def main(arguments=None):

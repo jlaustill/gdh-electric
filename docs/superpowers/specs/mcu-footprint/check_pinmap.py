@@ -110,7 +110,8 @@ BOOTLOADER_INTERFACES = {
 ROUTING_EXCEPTIONS = {"NRST", "PB3"}
 
 # GND holes per row. The outer rows (the breadboard pins) keep three each, at most 9 signals apart. The inner rows
-# gave five of their six to the protection-chip signals (item 9); L inner 10 stays, beside the ADC3 pins.
+# gave five of their six to the protection-chip signals (item 9); L inner 10 stays, beside VREF+ and the left edge's
+# ADC pins (M1, Task 10).
 EXPECTED_GROUND_POSITIONS = {("L", "outer"): [5, 14, 20], ("L", "inner"): [10], ("R", "inner"): [],
                              ("R", "outer"): [9, 16, 26]}
 MAXIMUM_SIGNALS_BETWEEN_GROUNDS = 9  # outer rows only
