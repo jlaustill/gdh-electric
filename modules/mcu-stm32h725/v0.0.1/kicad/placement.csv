@@ -17,7 +17,7 @@ C15,14.955,-7.88,90,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where th
 C16,15.705,-3.76,0,MCU,"blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 103 VCAP [Task 10 ruling: 0.2 mm up, so SWDIO (pin 102) passes under it on L1]"
 C17,15.705,-2.21,0,MCU,"blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 106 [Task 10 ruling: 0.2 mm up with C16]"
 C18,7.065,2.255,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 119
-C19,2.54,2.255,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 129
+C19,1.54,3.005,90,MCU,"blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 129 [Task 10 ruling: on end, its 3V3 pad toward pin 129, so pins 124-128 escape north on L1]"
 C20,-3.96,2.255,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 140 VCAP
 C21,-7.01,2.255,180,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 144
 C22,-14.935,-7.355,180,SMPS,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 16 VDDSMPS; SMPS row
@@ -25,7 +25,7 @@ C23,-14.935,-10.645,180,SMPS,blocks doc §4 (at the pin); footprint doc §8 'Whe
 C24,-19.625,-7.355,0,SMPS,"footprint doc §8 'Where the parts go' SMPS row; blocks doc §4 B5, at the inductor"
 C25,-19.625,-10.645,0,SMPS,"footprint doc §8 'Where the parts go' SMPS row; blocks doc §4 B5, at the inductor"
 C26,18.075,-12.28,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 90 VDD50USB
-C27,-12,-30,0,MCU,"blocks doc §4 B1 bulk on the VDD net, beside the MCU [Task 9 ruling: VREF+ and VDDA leave pins 35/36 under the body and out at the corner, VSSA through the pin 32 capacitor's pad gap; the VDDA parts sit inside the VREF+ trace's loop]"
+C27,17.4,-20.7,90,MCU,"blocks doc §4 B1 bulk on the VDD net, beside the MCU [Task 10 ruling: over the 3V3 pour south-east of the MCU, so its 3V3 pad drops straight into the pour; at (-12, -30), south of the pour, Freerouting could reach it only by 35 mm of L4 or not at all]"
 C28,-11.45,-1.101,180,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 8 VBAT; VBAT row
 C29,-14.585,-19.5,180,Analog,"blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 36 VDDA; VDDA/VREF+ row [Task 9 ruling: VREF+ and VDDA leave pins 35/36 under the body and out at the corner, VSSA through the pin 32 capacitor's pad gap; the VDDA parts sit inside the VREF+ trace's loop]"
 C30,18.075,-9.43,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 91 VDD33USB
@@ -56,8 +56,8 @@ D4,-15.587,0.999,90,MCU,footprint doc §8 'Where the parts go' VBAT row; blocks 
 D5,-16.6,13.2,90,Buttons,blocks doc §4 B12; ESD diode at the RESET button
 D6,-8.5,13.6,0,Buttons,"blocks doc §4 B13; ESD diode at the BOOT0 button [Task 10 ruling: 0.2 mm up, toward the button, so its outline clears U3's pin-1 mark (KiCad's SOT-23-6 prints it outside its courtyard)]"
 FB1,-10.47,-22.86,90,Analog,"footprint doc §8 'Where the parts go' VDDA/VREF+ row; blocks doc §4 B7 [Task 9 ruling: VREF+ and VDDA leave pins 35/36 under the body and out at the corner, VSSA through the pin 32 capacitor's pad gap; the VDDA parts sit inside the VREF+ trace's loop]"
-FID1,-17.5,-27,0,Fiducial,fabrication-notes.md 'Assembly': three fiducials in an asymmetric L on the top
-FID2,18,-27,0,Fiducial,fabrication-notes.md 'Assembly': three fiducials in an asymmetric L on the top
+FID1,-18,-33,0,Fiducial,"fabrication-notes.md 'Assembly': three fiducials in an asymmetric L on the top [Task 10 ruling: FID1 and FID2 on y -33, south of the I4-I8 strip and clear of the in-line holes and their label]"
+FID2,18,-33,0,Fiducial,"fabrication-notes.md 'Assembly': three fiducials in an asymmetric L on the top [Task 10 ruling: the L's corner, on FID1's row]"
 FID3,18,8.8,0,Fiducial,fabrication-notes.md 'Assembly': three fiducials in an asymmetric L on the top
 J1,13.97,31.59,180,USB-C port,"fit-test.scad usb_c_center_x; USB-C doc §0, §2.4 (Molex recommended edge position)"
 L1,-10.845,-9.555,180,SMPS,footprint doc §8 'Where the parts go' SMPS row; blocks doc §4 B4: switch node small
@@ -69,8 +69,8 @@ Q4,4.55,13.601,0,Power,"power-path doc §3.7 constraints 1 and 3; rail-ground MO
 R1,-15.75,-22.74,270,Analog,"footprint doc §8 'Where the parts go' VDDA/VREF+ row; blocks doc §4 B8, VDDA to VREF+ [Task 9 ruling: VREF+ and VDDA leave pins 35/36 under the body and out at the corner, VSSA through the pin 32 capacitor's pad gap; the VDDA parts sit inside the VREF+ trace's loop]"
 R2,-12.101,1.1,0,MCU,footprint doc §8 'Where the parts go' VBAT row; blocks doc §4 B9
 R3,-13,-22.33,180,Analog,"footprint doc §8 'Where the parts go' VDDA/VREF+ row; blocks doc §4 B7 damper [Task 9 ruling: VREF+ and VDDA leave pins 35/36 under the body and out at the corner, VSSA through the pin 32 capacitor's pad gap; the VDDA parts sit inside the VREF+ trace's loop]"
-R4,-15.5,-30.1,90,MCU,"passives doc §5 (zone MCU); blocks doc §4 B12 NRST pull-up [Task 9 ruling: VREF+ and VDDA leave pins 35/36 under the body and out at the corner, VSSA through the pin 32 capacitor's pad gap; the VDDA parts sit inside the VREF+ trace's loop]"
-R5,-0.71,2.475,0,MCU,"passives doc §5 (zone MCU); blocks doc §4 B13, at BOOT0 pin 135"
+R4,17.4,1.1,0,MCU,"passives doc §5 (zone MCU); blocks doc §4 B12 NRST pull-up [Task 10 ruling: over the 3V3 pour east of the MCU, its NRST pad over NRST's L4 run to R outer 20; a pull-up holds NRST at DC anywhere on the net]"
+R5,-8.10,7.00,0,MCU,"passives doc §5 (zone MCU); blocks doc §4 B13, BOOT0 pull-down beside R6, its BOOT0 pad toward R6 [Task 10 ruling: off pins 131-135 so they escape on L1; a pull-down holds BOOT0 at DC anywhere on the net]"
 R6,-11.6,6.9,0,MCU,"passives doc §5 (zone MCU); blocks doc §4 B13, BOOT0 button series, beside the button [Task 10 ruling: 1.7 mm down, out of C41/C42's new place]"
 R7,15.35,25.213,270,USB-C port,USB-C doc §4 to §6 §6: Rd at CC contact A5 [Task 9 ruling: turned 180 degrees so the CC1 pad faces contact A5]
 R8,12.45,25.25,270,USB-C port,"USB-C doc §4 to §6 §6: Rd at CC contact B5 [Task 9 ruling: upright beside the USB pair's D- track, between it and the input capacitor]"

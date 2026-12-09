@@ -58,6 +58,21 @@ def document_position(kicad_x, kicad_y):
             round(BOARD_CENTER_MILLIMETERS[1] - kicad_y, COORDINATE_DECIMALS))
 
 
+PLANE_NETS = ("GND", "3V3")  # each of their vias is one pad's drop into its plane (L2, L3), not a routing via [Task 10 ruling]
+VIA_BUDGET = 2  # vias per net in stage:escape and stage:remaining together, the plane nets aside (Task 10 Step 1) [Task 10 ruling]
+
+
+def seed_uuids(stage):
+    """Seeds KiCad's UUID generator for one pipeline stage, so that a rerun gives its new items the same UUIDs
+    [Task 10 ruling]. KiCad saves a board's items in UUID order and exports the Specctra design in that order, and
+    Freerouting's result follows the order: with random UUIDs two builds of the same sources route differently. Each
+    stage has its own seed (its name's CRC-32), so no two stages mint the same UUID. Call it before the stage adds
+    anything."""
+    import zlib
+    import pcbnew
+    pcbnew.KIID.SeedGenerator(zlib.crc32(stage.encode("utf-8")))
+
+
 def read_tab_separated(path):
     with open(path, encoding="utf-8", newline="") as handle:
         return list(csv.DictReader(handle, delimiter="\t"))

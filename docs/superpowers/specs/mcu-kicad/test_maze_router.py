@@ -7,8 +7,11 @@ import math
 import pathlib
 import sys
 
+import pytest
+
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import maze_router  # noqa: E402
+import stage_boards  # noqa: E402
 
 
 def painted(grid, shape, grow):
@@ -141,3 +144,24 @@ def test_board_router_margin_must_cover_half_a_cell_diagonal():
     with pytest.raises(ValueError):
         maze_router.check_margin(step=0.1, margin=0.05)
     maze_router.check_margin(step=0.05, margin=0.04)
+
+
+def test_outer_pieces_give_each_item_its_copper_on_the_outer_layers_only():
+    """A top pad on L1 alone (its box), a module hole on both outer layers (a disk), a via on both (a disk of its
+    diameter), a track on its own outer layer (a capsule) and an L3 track nowhere."""
+    import pcbnew
+    import route_critical
+    board = stage_boards.critical_board()
+    router = route_critical.Router(board, "test")
+    pad = maze_router.outer_pieces(pcbnew, router.pad("U1", "1"))
+    assert [(layer, kind) for layer, (kind, _) in pad] == [(0, "box")]
+    hole = maze_router.outer_pieces(pcbnew, router.pad("J2", "R-inner-24"))
+    assert [(layer, kind) for layer, (kind, _) in hole] == [(0, "disk"), (1, "disk")]
+    assert hole[0][1][1] == pytest.approx((24.13, 24.13, 0.85), abs=1e-6)
+    via = next(item for item in board.GetTracks() if item.GetClass() == "PCB_VIA")
+    assert [(layer, shape[0], shape[1][2]) for layer, shape in maze_router.outer_pieces(pcbnew, via)] == [
+        (0, "disk", via.GetWidth(pcbnew.F_Cu) / 2e6), (1, "disk", via.GetWidth(pcbnew.F_Cu) / 2e6)]
+    top = next(item for item in board.GetTracks() if item.GetClass() == "PCB_TRACK" and item.GetLayer() == pcbnew.F_Cu)
+    assert [(layer, shape[0]) for layer, shape in maze_router.outer_pieces(pcbnew, top)] == [(0, "capsule")]
+    inner = next(item for item in board.GetTracks() if item.GetClass() == "PCB_TRACK" and item.GetLayer() == pcbnew.In2_Cu)
+    assert maze_router.outer_pieces(pcbnew, inner) == []

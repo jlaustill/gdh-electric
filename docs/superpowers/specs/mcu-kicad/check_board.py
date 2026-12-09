@@ -2107,9 +2107,11 @@ def check_heat(board, netlist, report):
 
 
 # L3 carries only what footprint doc §8 puts there: the 3V3 pour, neck and hole bus; NRST's RESET branch; the five
-# protection-chip signals; the ORed-node area.
+# protection-chip signals; the ORed-node area; and the USB switch's dVdT and OVP hops, outside the pour (§8's one L3
+# prohibition is a signal crossing the pour; on L4 they took half the corridor the top-right inner bus needs) [Task 10
+# ruling].
 L3_NETS = ("3V3", "NRST", "USB_CURRENT_MONITOR", "USB_FAULT", "USB_POWER_GOOD", "USB_LOW_CURRENT_MODE", "3V3_POWER_GOOD",
-           "ORED_SUPPLY")
+           "ORED_SUPPLY", "USB_SWITCH_RAMP", "USB_OVERVOLTAGE_SENSE")
 
 
 def check_l3_nets(board, netlist, report):
@@ -2272,9 +2274,10 @@ def check_critical(board, netlist, report):
 # ---------------------------------------------------------------- the finished stage (KiCad plan Task 10)
 
 REMAINING_GROUP = "stage:remaining"
+ESCAPE_GROUP = "stage:escape"
 FINISHED_GROUP = "stage:finished"
-PLANE_NETS = ("GND", "3V3")  # each of their vias is one pad's drop into its plane (L2, L3), not a routing via [Task 10 ruling]
-REMAINING_VIA_BUDGET = 2  # vias per net in stage:remaining, plane nets aside
+PLANE_NETS = design_sources.PLANE_NETS
+REMAINING_VIA_BUDGET = design_sources.VIA_BUDGET
 NAME_ROW_REACH = 0.6  # mm: a hole name's text centre lies this close to its hole's y
 PIN_ONE_REACH = 1.5  # mm from the MCU's pin 1 pad centre to its silkscreen mark
 BUTTON_LABEL_REACH = 3.0  # mm from a button's courtyard to its name
@@ -2308,8 +2311,8 @@ def silk_texts(board, layer=None):
 
 
 def check_finished_routing(board, netlist, report):
-    """Task 10 Step 1: no unconnected item; no track on L2; per net at most two vias in stage:remaining (GND and 3V3
-    aside) and none in a crystal rule area; every stage:critical:* group and item still locked (route_remaining.py
+    """Task 10 Step 1: no unconnected item; no track on L2; per net at most two vias in stage:escape and stage:remaining
+    together (GND and 3V3 aside) [Task 10 ruling] and none of stage:remaining's in a crystal rule area; every stage:critical:* group and item still locked (route_remaining.py
     compares their digest across the run); the 3V3 pour one piece."""
     import pcbnew
     connectivity = board.GetConnectivity()
@@ -2329,7 +2332,7 @@ def check_finished_routing(board, netlist, report):
     remaining = group_items(board, REMAINING_GROUP)
     vias = [item for item in remaining if item.GetClass() == "PCB_VIA"]
     per_net = {}
-    for via in vias:
+    for via in vias + [item for item in group_items(board, ESCAPE_GROUP) if item.GetClass() == "PCB_VIA"]:
         per_net[str(via.GetNetname())] = per_net.get(str(via.GetNetname()), 0) + 1
     over = {net: count for net, count in per_net.items() if net not in PLANE_NETS and count > REMAINING_VIA_BUDGET}
     areas = [zone for zone in board.Zones() if zone.GetIsRuleArea() and (
@@ -2339,7 +2342,7 @@ def check_finished_routing(board, netlist, report):
                   f"{document_point_of(via.GetPosition())[1]:.1f})" for via in vias
                   if any(area.Outline().Collide(via.GetEffectiveShape(pcbnew.F_Cu)) for area in areas)]
     report.check(bool(remaining) and not over and not in_crystal,
-                 f"stage:remaining: {len(remaining)} items, {len(vias)} vias on {len(per_net)} nets; at most "
+                 f"stage:remaining: {len(remaining)} items, {len(vias)} vias; with stage:escape's, at most "
                  f"{REMAINING_VIA_BUDGET} a net but {', '.join(PLANE_NETS)} (over: {over or 'none'}); none in a crystal "
                  f"rule area ({in_crystal[:4] or 'none'}); plane vias: "
                  f"{ {net: per_net.get(net, 0) for net in PLANE_NETS} }")

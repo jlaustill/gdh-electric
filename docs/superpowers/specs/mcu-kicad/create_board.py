@@ -256,6 +256,7 @@ def main(arguments=None):
     options = parser.parse_args(arguments)
     if board_holds_tracks(options.output) and not options.overwrite:
         raise SystemExit(f"{options.output} holds tracks; pass --overwrite to replace it")
+    design_sources.seed_uuids("create_board")  # the same UUIDs every run [Task 10 ruling]
     create(options.output.resolve())
     return 0
 

@@ -219,6 +219,34 @@ def outline_points(chain):
     return [document_point(chain.CPoint(index)) for index in range(chain.PointCount())]
 
 
+def pad_shape(pcbnew, pad, layer):
+    """A pad's copper on layer as a grid shape: a disk for a round pad, else its bounding box (document mm)."""
+    from route_critical import document_point
+    if pad.GetShape(layer) == pcbnew.PAD_SHAPE_CIRCLE:
+        x, y = document_point(pad.GetPosition())
+        return ("disk", (x, y, pad.GetSize(layer).x / 2e6))
+    box = pad.GetBoundingBox()
+    left, top = document_point(box.GetOrigin())
+    right, bottom = document_point(box.GetEnd())
+    return ("box", (min(left, right), max(left, right), min(top, bottom), max(top, bottom)))
+
+
+def outer_pieces(pcbnew, item):
+    """A pad's, via's or track's copper on the outer layers as [(layer 0 F.Cu or 1 B.Cu, grid shape)]; a track on an
+    inner layer has none."""
+    from route_critical import document_point
+    layers = (pcbnew.F_Cu, pcbnew.B_Cu)
+    if item.GetClass() == "PAD":
+        return [(index, pad_shape(pcbnew, item, layer)) for index, layer in enumerate(layers) if item.IsOnLayer(layer)]
+    if item.GetClass() == "PCB_VIA":
+        return [(index, ("disk", (*document_point(item.GetPosition()), item.GetWidth(pcbnew.F_Cu) / 2e6)))
+                for index in (0, 1)]
+    if item.GetLayer() not in layers:
+        return []
+    start, end = document_point(item.GetStart()), document_point(item.GetEnd())
+    return [(layers.index(item.GetLayer()), ("capsule", (*start, *end, item.GetWidth() / 2e6)))]
+
+
 class BoardRouter:
     """A pcbnew board painted for new tracks of one width and the default via, drawing through a route_critical.Router
     (whose group receives the copper). Painted as Router.stub_fits and Router.via_fits judge: every other net's pads,
@@ -274,15 +302,7 @@ class BoardRouter:
         return max(self.clearance, item.GetOwnClearance(layer) / 1e6)
 
     def _pad_shape(self, pad, layer):
-        from route_critical import document_point
-        pcbnew = self.pcbnew
-        if pad.GetShape(layer) == pcbnew.PAD_SHAPE_CIRCLE:
-            x, y = document_point(pad.GetPosition())
-            return ("disk", (x, y, pad.GetSize(layer).x / 2e6))
-        box = pad.GetBoundingBox()
-        left, top = document_point(box.GetOrigin())
-        right, bottom = document_point(box.GetEnd())
-        return ("box", (min(left, right), max(left, right), min(top, bottom), max(top, bottom)))
+        return pad_shape(self.pcbnew, pad, layer)
 
     def _paint_board(self):
         from route_critical import document_point, VIA_FREE_LANES, BUS_NAME

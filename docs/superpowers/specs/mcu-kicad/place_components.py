@@ -52,6 +52,9 @@ SOLID_GROUND_PADS = {
     "C32": "220 pF from the SMPS switch node to GND, its GND pad on the Y1 fill's edge; its other pad is on the wide "
            "switch-node copper, so the two pads stay thermally even",
     "U4": "the LM74700-Q1's GND pin, between its neighbours in the SOT-23-6 row",
+    "U5": "the TPS25940A-Q1's GND pin 16, between OVP pin 15 and ILIM pin 17: ILIM's L1 run to its hop and OVP's run up "
+          "to its via box the pin's east side in, leaving one spoke toward the exposed pad; the exposed pad (pin 21) "
+          "joins solid with it",
 }
 GUARD_MARGIN = 0.5  # mm around the crystal group's courtyards: room for the GND guard track inside the area
 PIN_STRIP_MARGIN = 0.2  # mm beyond the crystal pins' pads, short of the neighbouring pins' pads (0.2 mm apart)
@@ -192,6 +195,7 @@ def main(arguments=None):
     parser.add_argument("--board", type=pathlib.Path, default=BOARD_PATH)
     parser.add_argument("--placement", type=pathlib.Path, default=design_sources.PLACEMENT_PATH)
     options = parser.parse_args(arguments)
+    design_sources.seed_uuids("place_components")  # the same UUIDs every run [Task 10 ruling]
     import pcbnew
     board = pcbnew.LoadBoard(str(options.board))
     placement = design_sources.read_placement(options.placement)
