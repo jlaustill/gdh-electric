@@ -284,7 +284,8 @@ Freerouting 2.6.0 routes the nets that Task 9 does not route by hand (Task 10, `
   in-line and half-pitch rail holes: VIN 87 mΩ and RAIL_GND 84 mΩ at 20 °C, 123 and 119 mΩ at 125 °C (about 65 mm,
   mostly 0.4 mm on L4 under the MCU; vias not counted). At 0.97 A from the in-line end that is about 0.23 V and
   0.23 W across both legs hot, and the rail-GND pins there sit up to about 0.15 V from module ground. The check fails
-  a leg above 0.10 Ω at 20 °C, the figure footprint doc §2 publishes. The half-pitch end feeds the power path
+  a leg above 0.10 Ω at 20 °C, the limit footprint doc §2 states [proposed: set just above the as-built figure; the
+  owner agrees it or asks for a wider run]. The half-pitch end feeds the power path
   directly. Widening the run would take each leg to about 40 mΩ at 1.0 mm, at the cost of rerouting the critical,
   escape and remaining stages.
 - **SMPS input loop [final review, 2026-12-09; owner decision open].** C22 and C23, the only input capacitors of the
@@ -292,10 +293,13 @@ Freerouting 2.6.0 routes the nets that Task 9 does not route by hand (Task 10, `
   pin 16, but their copper is 12.4 mm (C22) and 14.8 mm (C23) of 0.25-0.3 mm L1 track: in under the package and out
   through VDD pin 13's pad and C3's pad. The snubber C32 hangs on about 6.7 mm of 0.25 mm track from the switch node,
   and the loop parts span 12.9 x 8.3 mm. The inductor L1 stands in front of pins 15-17, about 0.4 mm off the pin
-  toes, so the 1210 capacitors cannot come nearer than the first column. The fix is a 100 nF 0402 or 0603 X8R across
-  pins 16 and 14 with L1 moved out about 1 mm. That is a BOM change, so it is the owner's decision. Expected effect as
-  built: more ripple and ringing on VDDSMPS/VDD and VLXSMPS, not a dead board. Bench check on the first boards: VLXSMPS
-  ringing and VDD ripple on a scope with the core running, and the ADC noise floor.
+  toes, so the 1210 capacitors cannot come nearer than the first column as placed. Expected effect as built: more
+  ripple and ringing on VDDSMPS/VDD and VLXSMPS, not a dead board. Three ways on, the owner's choice: (a) order as
+  built and measure on the first boards: VLXSMPS ringing and VDD ripple on a scope with the core running, and the ADC
+  noise floor; (b) one more 100 nF (the 0603 GCJ part already on the BOM) across pins 16 and 14, with L1 moved out
+  about 1 mm: a BOM quantity change; (c) re-place L1, C22, C23 and C32 for a shorter loop with no BOM change. (c) was
+  not attempted in the final review's single fix pass: it reruns the critical, escape and remaining stages on the
+  board's most crowded corner, and nothing shows that 1210 capacitors fit nearer than the first column.
 
 ## Notes for the order
 

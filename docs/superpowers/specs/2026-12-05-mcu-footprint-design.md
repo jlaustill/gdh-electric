@@ -57,7 +57,8 @@ the MCU, mostly 0.4 mm copper on L4: about 87 mΩ on VIN and 84 mΩ on rail GND 
 Fed from the in-line end at 0.97 A (1.2 A out, 4.4 V in), the two legs drop about 0.23 V and dissipate about 0.23 W
 hot, and the rail-GND pins at that end sit up to about 0.15 V from module ground: the ≤ 37 mV of the ground-leg
 MOSFETs (power-path doc §2.5) plus the link. The half-pitch end feeds the power path directly. `check_board.py` holds
-each leg to at most 0.10 Ω at 20 °C (as built: `kicad/fabrication-notes.md`, "As-built figures"). The silkscreen must name each end ("in line" / "half pitch") so the builder knows which to populate.
+each leg to at most 0.10 Ω at 20 °C **[proposed]**, a limit set just above the as-built figure for the owner to agree
+(as built: `kicad/fabrication-notes.md`, "As-built figures"). The silkscreen must name each end ("in line" / "half pitch") so the builder knows which to populate.
 
 **Assumes exactly one rail strip between the two terminal areas.** If both boards keep their rail strips, the
 four rail rows put one side's outer row in the near strip and its inner row over live holes.
