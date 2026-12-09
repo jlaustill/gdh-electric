@@ -410,7 +410,8 @@ one sequence:
 
 **Decided (b) [user, 2026-12-06, D2].** It meets the owner's "survive indefinitely" rule (footprint doc §6) in every grounding case,
 for two SOT-23s and two resistors, at two costs:
-- a ≤ 37 mV offset on the rail-GND pins;
+- a ≤ 37 mV offset on the rail-GND pins; at the in-line rail end the link between the two rail groups adds up to about
+  115 mV more at 0.97 A and 125 °C (footprint doc §2) [final review, 2026-12-09];
 - the USB-only rail-GND limitation above.
 
 ### 2.6 Why the TPS25940A-Q1 cannot replace the VBUS-side ideal diode [review, checked]

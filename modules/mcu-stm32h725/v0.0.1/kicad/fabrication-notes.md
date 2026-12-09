@@ -280,6 +280,22 @@ Freerouting 2.6.0 routes the nets that Task 9 does not route by hand (Task 10, `
   - The check counts 66 narrower 3V3 segments inside the MCU box apart, at 0.25 and 0.3 mm. Each joins one VDD pin to
     its capacitor or its via to the L3 pour. They carry the MCU's own current, about 0.27 A in all, not the
     regulator's output.
+- **In-line rail link [final review, 2026-12-09].** `check_board.py`'s in-line rail check sums the link between the
+  in-line and half-pitch rail holes: VIN 87 mΩ and RAIL_GND 84 mΩ at 20 °C, 123 and 119 mΩ at 125 °C (about 65 mm,
+  mostly 0.4 mm on L4 under the MCU; vias not counted). At 0.97 A from the in-line end that is about 0.23 V and
+  0.23 W across both legs hot, and the rail-GND pins there sit up to about 0.15 V from module ground. The check fails
+  a leg above 0.10 Ω at 20 °C, the figure footprint doc §2 publishes. The half-pitch end feeds the power path
+  directly. Widening the run would take each leg to about 40 mΩ at 1.0 mm, at the cost of rerouting the critical,
+  escape and remaining stages.
+- **SMPS input loop [final review, 2026-12-09; owner decision open].** C22 and C23, the only input capacitors of the
+  MCU's internal buck (blocks doc §4 B3: "10 µF + 10 µF at the pin"; B6: "shortest loop"), sit 5.6 mm from VDDSMPS
+  pin 16, but their copper is 12.4 mm (C22) and 14.8 mm (C23) of 0.25-0.3 mm L1 track: in under the package and out
+  through VDD pin 13's pad and C3's pad. The snubber C32 hangs on about 6.7 mm of 0.25 mm track from the switch node,
+  and the loop parts span 12.9 x 8.3 mm. The inductor L1 stands in front of pins 15-17, about 0.4 mm off the pin
+  toes, so the 1210 capacitors cannot come nearer than the first column. The fix is a 100 nF 0402 or 0603 X8R across
+  pins 16 and 14 with L1 moved out about 1 mm. That is a BOM change, so it is the owner's decision. Expected effect as
+  built: more ripple and ringing on VDDSMPS/VDD and VLXSMPS, not a dead board. Bench check on the first boards: VLXSMPS
+  ringing and VDD ripple on a scope with the core running, and the ADC noise floor.
 
 ## Notes for the order
 

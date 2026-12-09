@@ -234,7 +234,7 @@ def part_between_problems(rows, nets_by_pin):
                 candidates[row["Identifier"]] = {designator for designator in designators
                                                  if None not in ends and frozenset(ends) == ends_of[designator]}
             matched = maximum_matching(candidates)
-            problems += [f"{identifier} ({manufacturer_part} between {' and '.join(str(n) for n in [binding.get(e, e) if e.startswith(design_sources.NODE_PREFIX) else e for e in design_sources.part_between_ends(next(r for r in part_rows if r['Identifier'] == identifier))])}): "
+            problems += [f"{identifier} ({manufacturer_part} between {' and '.join(str(name) for name in [binding.get(end, end) if end.startswith(design_sources.NODE_PREFIX) else end for end in design_sources.part_between_ends(next(row for row in part_rows if row['Identifier'] == identifier))])}): "
                          f"{'no designator fits' if not candidates[identifier] else 'its designators fit other rows'}"
                          for identifier in sorted(set(candidates) - set(matched))]
         if not problems:

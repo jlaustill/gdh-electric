@@ -1104,17 +1104,17 @@ def check_switching_supply(board, netlist, report):
     own = walk_to_vias(board, pads[(microcontroller, VSSSMPS_PIN)], pcbnew.F_Cu)
     report.check(bool(own), f"VSSSMPS (pin {VSSSMPS_PIN}) reaches its own GND via on L1 (blocks doc §4 B6) "
                             f"({len(own)} vias)")
-    input_caps = sorted(designator for designator, (name, _) in design_sources.at_pin_capacitors().items()
+    input_capacitors = sorted(designator for designator, (name, _) in design_sources.at_pin_capacitors().items()
                         if name == "VDDSMPS")
     supply = Copper(board, "3V3")
     reached = supply.distances([("pad", microcontroller, VDDSMPS_PIN)], skip_kinds=("via", "zone"))
     lengths = {capacitor: next((value for node, value in reached.items() if node[:2] == ("pad", capacitor)), None)
-               for capacitor in input_caps}
-    report.check(input_caps and all(value is not None for value in lengths.values()),
+               for capacitor in input_capacitors}
+    report.check(input_capacitors and all(value is not None for value in lengths.values()),
                  f"VDDSMPS (pin {VDDSMPS_PIN}) joins its input capacitors on L1 tracks, no via or plane (blocks doc §4 B3) "
                  f"({', '.join(f'{key} ' + (f'{value:.1f} mm' if value is not None else 'not joined') for key, value in lengths.items())})")
     core = Copper(board, "CORE_SUPPLY")
-    output_caps = sorted(designator for designator, row in connections_by_designator().items()
+    output_capacitors = sorted(designator for designator, row in connections_by_designator().items()
                          if row["Block"] == "MCU core supply" and designator.startswith("C")
                          and any(str(pad.GetNetname()) == "CORE_SUPPLY" for pad in pads_by_designator(board, designator))
                          and designator not in design_sources.at_pin_capacitors())
@@ -1122,9 +1122,9 @@ def check_switching_supply(board, netlist, report):
                        if designator.startswith("L")]
     reached = core.distances([("pad", microcontroller, VFBSMPS_PIN)])
     missing = [node[1] for node in inductor_output if node not in reached] + \
-              [capacitor for capacitor in output_caps if not any(node[:2] == ("pad", capacitor) for node in reached)]
-    report.check(output_caps and inductor_output and not missing,
-                 f"VFBSMPS (pin {VFBSMPS_PIN}) joins the inductor's output and the output capacitors {output_caps} "
+              [capacitor for capacitor in output_capacitors if not any(node[:2] == ("pad", capacitor) for node in reached)]
+    report.check(output_capacitors and inductor_output and not missing,
+                 f"VFBSMPS (pin {VFBSMPS_PIN}) joins the inductor's output and the output capacitors {output_capacitors} "
                  f"(blocks doc §4 B5) (not joined: {missing or 'none'})")
     loop = [designator for designator, row in connections_by_designator().items() if row["Block"] == "MCU core supply"
             and expected_zone(designator, row["Block"], row["Function"]) == "SMPS"]
@@ -1322,15 +1322,15 @@ def check_analog(board, netlist, report):
                  f"VREF+ on L1 with a GND track on both sides ({samples} points sampled every 0.5 mm away from pads and "
                  f"holes; unguarded: {unguarded})")
     vssa = pads_by(board)[(microcontroller, "34")]
-    caps = [designator for designator, (name, _) in design_sources.at_pin_capacitors().items() if name == "VDDA"]
-    ground_pads = [pad for designator in caps for pad in pads_by_designator(board, designator) if str(pad.GetNetname()) == "GND"]
+    vdda_capacitors = [designator for designator, (name, _) in design_sources.at_pin_capacitors().items() if name == "VDDA"]
+    ground_pads = [pad for designator in vdda_capacitors for pad in pads_by_designator(board, designator) if str(pad.GetNetname()) == "GND"]
     copper = Copper(board, "GND")
     reached = copper.distances([("pad", microcontroller, "34")])
-    at_caps = [pad for pad in ground_pads if ("pad", str(pad.GetParentFootprint().GetReference()), str(pad.GetNumber())) in reached]
+    joined_ground_pads = [pad for pad in ground_pads if ("pad", str(pad.GetParentFootprint().GetReference()), str(pad.GetNumber())) in reached]
     own_via = walk_to_vias(board, vssa, pcbnew.F_Cu) - set().union(*[walk_to_vias(board, pad, pcbnew.F_Cu) for pad in ground_pads]) \
         if ground_pads else set()
-    report.check(at_caps and not own_via, f"VSSA (pin 34) joins the GND pad of a VDDA capacitor {caps} on L1 and has no via "
-                                          f"of its own (joined: {[str(pad.GetParentFootprint().GetReference()) for pad in at_caps]}; "
+    report.check(joined_ground_pads and not own_via, f"VSSA (pin 34) joins the GND pad of a VDDA capacitor {vdda_capacitors} on L1 and has no via "
+                                          f"of its own (joined: {[str(pad.GetParentFootprint().GetReference()) for pad in joined_ground_pads]}; "
                                           f"own vias: {len(own_via)})")
 
 
@@ -1467,9 +1467,9 @@ def check_supply_path(board, netlist, report):
     module = design_sources.MODULE_HOLES_REFERENCE
     vin_holes = [(module, f"half-pitch-VIN-{index}") for index in (1, 2, 3)]
     vbus_contacts = [(find("USB-C receptacle"), pin) for pin in ("A4", "A9", "B4", "B9")]
-    tvs_vin, tvs_connector, cap_connector = find("Bidirectional TVS across the VIN"), find("TVS at the USB-C connector"), \
+    tvs_vin, tvs_connector, connector_capacitor = find("Bidirectional TVS across the VIN"), find("TVS at the USB-C connector"), \
         find("VBUS capacitor at the USB-C connector")
-    switch, tvs_out, cap_out = find("TPS25940A-Q1 over-voltage"), find("TVS at TPS25940A-Q1 OUT"), \
+    switch, tvs_out, switch_output_capacitor = find("TPS25940A-Q1 over-voltage"), find("TVS at TPS25940A-Q1 OUT"), \
         find("Output capacitor at TPS25940A-Q1 OUT")
     vin_fet, usb_fet = find("VIN ideal-diode MOSFET"), find("USB ideal-diode MOSFET")
     order = []
@@ -1483,8 +1483,8 @@ def check_supply_path(board, netlist, report):
         return passed
 
     results = [ordered("VIN", vin_holes, [tvs_vin], [vin_fet]),
-               ordered("VBUS_CONNECTOR", vbus_contacts, [tvs_connector, cap_connector], [switch]),
-               ordered("VBUS_PROTECTED", [(switch, "3")], [tvs_out, cap_out], [usb_fet])]
+               ordered("VBUS_CONNECTOR", vbus_contacts, [tvs_connector, connector_capacitor], [switch]),
+               ordered("VBUS_PROTECTED", [(switch, "3")], [tvs_out, switch_output_capacitor], [usb_fet])]
     rules = design_sources.read_fabrication_rules()
     supply_width = float(rules[(design_sources.DESIGN_VALUE, "Supply track width")])
     escape = float(rules[(design_sources.DESIGN_VALUE, "pad escape length")])
@@ -1895,6 +1895,25 @@ INLINE_RAIL_GROUP = "stage:critical:route_inline_rails"
 # and the right fan east, and the top row just west of the USB pair's split, where only pins 124-126 of the left-going
 # pins lie east of VIN [Task 10 ruling]
 INLINE_RAIL_CROSSINGS = {"bottom": ("60", "63"), "top": ("127", "123")}
+# mOhm per leg at 20 °C: the most the link between the two rail ends may add, as footprint doc §2 publishes it; the
+# as-built legs are about 85 mOhm, 0.4 mm copper for most of their length under the MCU [Final review I2]
+INLINE_RAIL_LINK_LIMIT = 100
+
+
+def link_resistances(tracks, rules):
+    """{net: (mOhm at 20 °C, mOhm at HOT_COPPER)}: each net's tracks added in series, each at the design copper weight
+    of its layer. Vias are not counted (about 1 mOhm each)."""
+    import pcbnew
+    weights = {True: float(rules[(design_sources.DESIGN_VALUE, "outer copper weight")]),
+               False: float(rules[(design_sources.DESIGN_VALUE, "inner copper weight")])}
+    totals = {}
+    for track in tracks:
+        ounces = weights[track.GetLayer() in (pcbnew.F_Cu, pcbnew.B_Cu)]
+        length, width = millimeters(track.GetLength()), millimeters(track.GetWidth())
+        cold, hot = totals.get(str(track.GetNetname()), (0.0, 0.0))
+        totals[str(track.GetNetname())] = (cold + resistance_milliohms(length, width, ounces, 20.0),
+                                           hot + resistance_milliohms(length, width, ounces, HOT_COPPER))
+    return totals
 
 
 def check_inline_rails(board, netlist, report):
@@ -1903,7 +1922,8 @@ def check_inline_rails(board, netlist, report):
     supply run took RAIL_GND round the right side through the fan [Task 10 ruling]. Each rail crosses the MCU's bottom
     and top pad rows only between the pins INLINE_RAIL_CROSSINGS names. Fed from the in-line holes alone (the only end
     with pins on an in-line breadboard), each net meets the VIN TVS before its MOSFETs: VIN the ideal diode, RAIL_GND
-    the ground leg (power-path doc §2.2 and §2.5)."""
+    the ground leg (power-path doc §2.2 and §2.5). The link each rail adds between the two ends stays within
+    INLINE_RAIL_LINK_LIMIT [Final review I2]."""
     module_reference = design_sources.MODULE_HOLES_REFERENCE
     module = board.FindFootprintByReference(module_reference)
     rows = connections_by_designator()
@@ -1940,6 +1960,13 @@ def check_inline_rails(board, netlist, report):
                  f"holes {tvs} before the MOSFETs {mosfets} ({order}); the rails cross the bottom pad row between pins "
                  f"{INLINE_RAIL_CROSSINGS['bottom']} and the top between pins {INLINE_RAIL_CROSSINGS['top']} (outside: "
                  f"{outside or 'none'}; {len(tracks)} tracks in {INLINE_RAIL_GROUP})")
+    links = link_resistances(tracks, design_sources.read_fabrication_rules())
+    over = sorted(net for net, (cold, _) in links.items() if cold > INLINE_RAIL_LINK_LIMIT)
+    legs = ", ".join(f"{net} {cold:.0f} mOhm at 20 °C ({hot:.0f} at {HOT_COPPER:g} °C)"
+                     for net, (cold, hot) in sorted(links.items()))
+    report.check(set(links) == {"VIN", "RAIL_GND"} and not over,
+                 f"in-line rail link: {legs or 'no tracks'}; at most {INLINE_RAIL_LINK_LIMIT} mOhm a leg at 20 °C, "
+                 f"footprint doc §2 (over: {over or 'none'})")
 
 
 SWDIO_NET, SWDIO_PIN, SWDIO_HOLE = "PA13", "102", "R-outer-18"  # footprint doc §8 debug cluster
@@ -2041,10 +2068,10 @@ def check_3v3(board, netlist, report):
     hole = pads[(module, THREE_V3_HOLE)]
     gaps, gap_widths = [], []
     for low, high in THREE_V3_GAPS:
-        a, b = pad_center(pads[(module, low)]), pad_center(pads[(module, high)])
-        middle = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+        first, second = pad_center(pads[(module, low)]), pad_center(pads[(module, high)])
+        middle = ((first[0] + second[0]) / 2, (first[1] + second[1]) / 2)
         gaps.append(bus_fill.Contains(kicad_vector(*middle)))
-        gap_widths.append(fill_chord(bus_fill, middle, abs(b[0] - a[0]) > abs(b[1] - a[1])) if gaps[-1] else 0.0)
+        gap_widths.append(fill_chord(bus_fill, middle, abs(second[0] - first[0]) > abs(second[1] - first[1])) if gaps[-1] else 0.0)
     if not all(gaps) or not bus_fill.Collide(hole.GetEffectiveShape(pcbnew.In2_Cu)):
         problems.append(f"the bus does not reach {THREE_V3_HOLE} through both gaps (gaps {gaps})")
     # as-built figures for fabrication-notes.md "As-built figures": the bus's narrowest cross-section and its IPC-2221

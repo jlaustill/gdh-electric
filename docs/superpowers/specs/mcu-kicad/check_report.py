@@ -51,7 +51,8 @@ def main():
     unwaived = [describe(violation) for violation in violations if not any(waiver_matches(w, violation) for w in waivers)]
     check.check(not unwaived, f"{arguments.kind}: every violation has a waiver ({len(violations)} violations, "
                               f"{len(unwaived)} without a waiver{': ' + ' | '.join(unwaived[:5]) if unwaived else ''})")
-    idle = [f"{w['Rule']} / {w['Item']}" for w in waivers if not any(waiver_matches(w, violation) for violation in violations)]
+    idle = [f"{waiver['Rule']} / {waiver['Item']}" for waiver in waivers
+            if not any(waiver_matches(waiver, violation) for violation in violations)]
     check.check(not idle, f"{arguments.kind}: every waiver matches a violation ({len(waivers)} waivers; matching nothing: "
                           f"{idle or 'none'})")
     return check.finish()

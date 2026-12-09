@@ -305,8 +305,8 @@ def nearest_on_segment(point, start, end):
     dx, dy = end[0] - start[0], end[1] - start[1]
     if dx == dy == 0:
         return start
-    t = max(0.0, min(1.0, ((point[0] - start[0]) * dx + (point[1] - start[1]) * dy) / (dx * dx + dy * dy)))
-    return (start[0] + t * dx, start[1] + t * dy)
+    fraction = max(0.0, min(1.0, ((point[0] - start[0]) * dx + (point[1] - start[1]) * dy) / (dx * dx + dy * dy)))
+    return (start[0] + fraction * dx, start[1] + fraction * dy)
 
 
 def open_ground_ends(board):
@@ -889,22 +889,22 @@ def route_microcontroller_switching_supply(router):
     switch_pad = router.pads_on(inductor, "CORE_SUPPLY_SWITCH_NODE")[0]
     output_pad = router.pads_on(inductor, "CORE_SUPPLY")[0]
     capacitors = design_sources.at_pin_capacitors()
-    input_caps = sorted((designator for designator, (name, _) in capacitors.items() if name == "VDDSMPS"),
+    input_capacitors = sorted((designator for designator, (name, _) in capacitors.items() if name == "VDDSMPS"),
                         key=lambda designator: -router.at(router.pads_on(designator, "3V3")[0])[1])  # top first
-    pin13_cap = next(designator for designator, (_, number) in capacitors.items() if number == "13")
-    pin19_cap = next(designator for designator, (_, number) in capacitors.items() if number == "19")
-    output_caps = sorted((designator for designator, row in rows.items() if row["Block"] == "MCU core supply"
+    pin13_capacitor = next(designator for designator, (_, number) in capacitors.items() if number == "13")
+    pin19_capacitor = next(designator for designator, (_, number) in capacitors.items() if number == "19")
+    output_capacitors = sorted((designator for designator, row in rows.items() if row["Block"] == "MCU core supply"
                           and designator.startswith("C") and designator not in capacitors
                           and router.pads_on(designator, "CORE_SUPPLY")),
                          key=lambda designator: -router.at(router.pads_on(designator, "CORE_SUPPLY")[0])[1])
     snubber = next(designator for designator, row in rows.items() if row["Block"] == "MCU core supply"
                    and designator.startswith("C") and router.pads_on(designator, "CORE_SUPPLY_SWITCH_NODE"))
     switch_box, output_box = pad_box(switch_pad), pad_box(output_pad)
-    pin13_cap_box = pad_box(router.pads_on(pin13_cap, "3V3")[0])
-    pin19_cap_top = max(pad_box(pad)[3] for pad in router.footprints[pin19_cap].Pads())
-    pin19_cap_left = min(pad_box(pad)[0] for pad in router.footprints[pin19_cap].Pads())
-    lower_input_box = pad_box(router.pads_on(input_caps[-1], "3V3")[0])
-    upper_input_box = pad_box(router.pads_on(input_caps[0], "3V3")[0])
+    pin13_capacitor_box = pad_box(router.pads_on(pin13_capacitor, "3V3")[0])
+    pin19_capacitor_top = max(pad_box(pad)[3] for pad in router.footprints[pin19_capacitor].Pads())
+    pin19_capacitor_left = min(pad_box(pad)[0] for pad in router.footprints[pin19_capacitor].Pads())
+    lower_input_box = pad_box(router.pads_on(input_capacitors[-1], "3V3")[0])
+    upper_input_box = pad_box(router.pads_on(input_capacitors[0], "3V3")[0])
     clearance = router.design("clearance")
 
     # switch node: pin 15 to the inductor's inner pad
@@ -913,8 +913,8 @@ def route_microcontroller_switching_supply(router):
     router.track("CORE_SUPPLY_SWITCH_NODE", pcbnew.F_Cu,
                  [at[SWITCH_PIN], escape, (router.at(switch_pad)[0], switch_box[3] - 0.25)], CORE_WIDTH)
     # snubber branch: below the inductor, down between the pin-19 capacitor and VCORE, into the snubber's switch pad
-    channel_y = (switch_box[2] + pin19_cap_top) / 2
-    switch_x = pin19_cap_left - clearance - CHANNEL_WIDTH / 2 - 0.005
+    channel_y = (switch_box[2] + pin19_capacitor_top) / 2
+    switch_x = pin19_capacitor_left - clearance - CHANNEL_WIDTH / 2 - 0.005
     snubber_pad = router.pads_on(snubber, "CORE_SUPPLY_SWITCH_NODE")[0]
     router.track("CORE_SUPPLY_SWITCH_NODE", pcbnew.F_Cu,
                  [(router.at(switch_pad)[0], switch_box[2] + 0.25), (router.at(switch_pad)[0], channel_y),
@@ -934,40 +934,40 @@ def route_microcontroller_switching_supply(router):
                                       shifted(inward(centre, at["16"], bridge_depth), 0.2),
                                       shifted(inward(centre, at["13"], bridge_depth), 0.4),
                                       inward(centre, at["13"], half), at["13"]], CORE_WIDTH)
-    pin13_cap_pad = router.at(router.pads_on(pin13_cap, "3V3")[0])
-    router.track("3V3", pcbnew.F_Cu, [at["13"], pin13_cap_pad], CORE_WIDTH)
-    top_channel_y = (pin13_cap_box[2] + switch_box[3]) / 2
-    router.track("3V3", pcbnew.F_Cu, [pin13_cap_pad, (pin13_cap_pad[0], top_channel_y),
+    pin13_capacitor_pad = router.at(router.pads_on(pin13_capacitor, "3V3")[0])
+    router.track("3V3", pcbnew.F_Cu, [at["13"], pin13_capacitor_pad], CORE_WIDTH)
+    top_channel_y = (pin13_capacitor_box[2] + switch_box[3]) / 2
+    router.track("3V3", pcbnew.F_Cu, [pin13_capacitor_pad, (pin13_capacitor_pad[0], top_channel_y),
                                       (upper_input_box[1] - 0.3, top_channel_y)], CHANNEL_WIDTH)
-    router.track("3V3", pcbnew.F_Cu, [router.at(router.pads_on(input_caps[0], "3V3")[0]),
-                                      router.at(router.pads_on(input_caps[-1], "3V3")[0])], BRIDGE_WIDTH)
+    router.track("3V3", pcbnew.F_Cu, [router.at(router.pads_on(input_capacitors[0], "3V3")[0]),
+                                      router.at(router.pads_on(input_capacitors[-1], "3V3")[0])], BRIDGE_WIDTH)
 
     # VSSSMPS: its own GND via, between the pad and the bridge
     missing = []
     if inward_via(router, centre, microcontroller, pin["14"], offsets=(0.0,)) is None:
         missing.append("VSSSMPS via")
 
-    # VCORE: from the inductor's outer pad down the gap beside the lower input capacitor, under it, to the output caps
+    # VCORE: from the inductor's outer pad down the gap beside the lower input capacitor, under it, to the output capacitors
     vcore_x = lower_input_box[1] + clearance + CHANNEL_WIDTH / 2 + 0.005
     under_y = lower_input_box[2] - 0.41
-    lower_output = router.at(router.pads_on(output_caps[-1], "CORE_SUPPLY")[0])
+    lower_output = router.at(router.pads_on(output_capacitors[-1], "CORE_SUPPLY")[0])
     router.track("CORE_SUPPLY", pcbnew.F_Cu, [(router.at(output_pad)[0], output_box[2] + 0.4),
                                               (vcore_x, output_box[2] + 0.4), (vcore_x, under_y)], CHANNEL_WIDTH)
     router.track("CORE_SUPPLY", pcbnew.F_Cu, [(vcore_x, under_y), (lower_output[0], under_y), lower_output], CORE_WIDTH)
-    router.track("CORE_SUPPLY", pcbnew.F_Cu, [router.at(router.pads_on(output_caps[0], "CORE_SUPPLY")[0]),
+    router.track("CORE_SUPPLY", pcbnew.F_Cu, [router.at(router.pads_on(output_capacitors[0], "CORE_SUPPLY")[0]),
                                               lower_output], BRIDGE_WIDTH)
 
     # the capacitors' GND pads in one block
-    grounds = {designator: router.at(router.pads_on(designator, "GND")[0]) for designator in input_caps + output_caps}
-    router.track("GND", pcbnew.F_Cu, [grounds[input_caps[0]], grounds[input_caps[-1]]], BRIDGE_WIDTH)
-    router.track("GND", pcbnew.F_Cu, [grounds[output_caps[0]], grounds[output_caps[-1]]], BRIDGE_WIDTH)
-    router.track("GND", pcbnew.F_Cu, [grounds[input_caps[0]], grounds[output_caps[0]]], BRIDGE_WIDTH)
-    router.track("GND", pcbnew.F_Cu, [grounds[input_caps[-1]], grounds[output_caps[-1]]], BRIDGE_WIDTH)
+    grounds = {designator: router.at(router.pads_on(designator, "GND")[0]) for designator in input_capacitors + output_capacitors}
+    router.track("GND", pcbnew.F_Cu, [grounds[input_capacitors[0]], grounds[input_capacitors[-1]]], BRIDGE_WIDTH)
+    router.track("GND", pcbnew.F_Cu, [grounds[output_capacitors[0]], grounds[output_capacitors[-1]]], BRIDGE_WIDTH)
+    router.track("GND", pcbnew.F_Cu, [grounds[input_capacitors[0]], grounds[output_capacitors[0]]], BRIDGE_WIDTH)
+    router.track("GND", pcbnew.F_Cu, [grounds[input_capacitors[-1]], grounds[output_capacitors[-1]]], BRIDGE_WIDTH)
     # its vias sit under the capacitors' bodies, between each one's pads: above the block is the LSE guard [Task 9 ruling]
     placed = 0
-    for designator in input_caps + output_caps:
+    for designator in input_capacitors + output_capacitors:
         point = document_point(router.footprints[designator].GetPosition())
-        if router.via_fits(point, "GND", ignore_courtyards=tuple(input_caps + output_caps)) \
+        if router.via_fits(point, "GND", ignore_courtyards=tuple(input_capacitors + output_capacitors)) \
                 and router.stub_fits(grounds[designator], point, "GND", BRIDGE_WIDTH / 2):
             router.track("GND", pcbnew.F_Cu, [grounds[designator], point], BRIDGE_WIDTH / 2)
             router.via("GND", point)
@@ -984,7 +984,7 @@ def route_microcontroller_switching_supply(router):
 
     # VFBSMPS: a via under the body, L4 to a via at the upper output capacitor's outer end
     feedback = inward_via(router, centre, microcontroller, pin["17"], offsets=(0.0,))  # straight in: leaves pin 18 room
-    upper_output_pad = router.pads_on(output_caps[0], "CORE_SUPPLY")[0]
+    upper_output_pad = router.pads_on(output_capacitors[0], "CORE_SUPPLY")[0]
     upper_output = router.at(upper_output_pad)
     landing = router.free_via((upper_output[0], pad_box(upper_output_pad)[3]), "CORE_SUPPLY", start=0.5, stop=1.5,
                               stub_from=upper_output)
@@ -1018,9 +1018,9 @@ class Crystal:
         microcontroller = design_sources.microcontroller_designator()
         self.pin = {net: next(iter(router.pads_on(microcontroller, net))) for net in nets}
         self.crystal_pad = {net: router.pads_on(self.crystal, net)[0] for net in nets}
-        self.cap_pad = {net: next(router.pads_on(designator, net)[0] for designator in self.members
+        self.load_capacitor_pad = {net: next(router.pads_on(designator, net)[0] for designator in self.members
                                   if designator != self.crystal and router.pads_on(designator, net)) for net in nets}
-        self.cap = {net: str(self.cap_pad[net].GetParentFootprint().GetReference()) for net in nets}
+        self.load_capacitor = {net: str(self.load_capacitor_pad[net].GetParentFootprint().GetReference()) for net in nets}
         self.grounds = [pad for designator in self.members for pad in router.pads_on(designator, "GND")]
 
 
@@ -1066,27 +1066,27 @@ def route_high_speed_crystal(router):
     width, gap = router.design("Crystal track width"), router.design("Crystal clearance")
     near = width / 2 + gap + GUARD_WIDTH / 2 + FIT_MARGIN  # centre of a crystal trace to centre of the guard
     pin_in, pin_out = router.at(crystal.pin[crystal.input]), router.at(crystal.pin[crystal.output])
-    cap_in = router.at(crystal.cap_pad[crystal.input])
-    cap_in_box = pad_box(crystal.cap_pad[crystal.input])
+    input_load_capacitor = router.at(crystal.load_capacitor_pad[crystal.input])
+    input_load_capacitor_box = pad_box(crystal.load_capacitor_pad[crystal.input])
     crystal_in, crystal_out = router.at(crystal.crystal_pad[crystal.input]), router.at(crystal.crystal_pad[crystal.output])
     crystal_in_box, crystal_out_box = pad_box(crystal.crystal_pad[crystal.input]), pad_box(crystal.crystal_pad[crystal.output])
-    cap_out, cap_out_box = router.at(crystal.cap_pad[crystal.output]), pad_box(crystal.cap_pad[crystal.output])
+    output_load_capacitor, output_load_capacitor_box = router.at(crystal.load_capacitor_pad[crystal.output]), pad_box(crystal.load_capacitor_pad[crystal.output])
     knee = 1.0  # mm, the 45-degree drop from the pins' row toward the group
 
-    router.track(crystal.input, pcbnew.F_Cu, [pin_in, (cap_in[0] + knee, pin_in[1]), (cap_in[0], pin_in[1] - knee),
-                                              cap_in, crystal_in], width)
-    riser = cap_in_box[1] + gap + width / 2 + FIT_MARGIN  # beside the IN capacitor, toward the pins
+    router.track(crystal.input, pcbnew.F_Cu, [pin_in, (input_load_capacitor[0] + knee, pin_in[1]), (input_load_capacitor[0], pin_in[1] - knee),
+                                              input_load_capacitor, crystal_in], width)
+    riser = input_load_capacitor_box[1] + gap + width / 2 + FIT_MARGIN  # beside the IN capacitor, toward the pins
     channel = (crystal_in_box[2] + crystal_out_box[3]) / 2  # between the crystal's pad rows
     drop = 0.7  # mm, OUT's 45-degree drop: keeps it 0.4 mm and more from IN's
     router.track(crystal.output, pcbnew.F_Cu, [pin_out, (riser + drop, pin_out[1]), (riser, pin_out[1] - drop),
                                                (riser, channel), (crystal_out[0], channel), crystal_out], width)
-    router.track(crystal.output, pcbnew.F_Cu, [crystal_out, cap_out], width)
+    router.track(crystal.output, pcbnew.F_Cu, [crystal_out, output_load_capacitor], width)
 
     top = crystal_in_box[3] + gap + GUARD_WIDTH / 2 + FIT_MARGIN
-    bottom = min(crystal_out_box[2], cap_out_box[2]) - gap - GUARD_WIDTH / 2 - FIT_MARGIN
-    left = cap_out_box[0] - gap - GUARD_WIDTH / 2 - FIT_MARGIN
+    bottom = min(crystal_out_box[2], output_load_capacitor_box[2]) - gap - GUARD_WIDTH / 2 - FIT_MARGIN
+    left = output_load_capacitor_box[0] - gap - GUARD_WIDTH / 2 - FIT_MARGIN
     right = riser + near
-    top_end = cap_in[0] - near - 0.05  # short of IN's drop
+    top_end = input_load_capacitor[0] - near - 0.05  # short of IN's drop
     right_top = pin_out[1] - drop - 0.6  # below OUT's knee
     vias = guard_ring(router, crystal, [(GUARD_WIDTH, [(top_end, top), (left, top), (left, bottom), (right, bottom),
                                                        (right, right_top)])])
@@ -1108,12 +1108,12 @@ def route_low_speed_crystal(router):
     pin_in, pin_out = router.at(crystal.pin[crystal.input]), router.at(crystal.pin[crystal.output])
     crystal_in, crystal_out = router.at(crystal.crystal_pad[crystal.input]), router.at(crystal.crystal_pad[crystal.output])
     crystal_in_box, crystal_out_box = pad_box(crystal.crystal_pad[crystal.input]), pad_box(crystal.crystal_pad[crystal.output])
-    cap_in, cap_in_box = router.at(crystal.cap_pad[crystal.input]), pad_box(crystal.cap_pad[crystal.input])
-    cap_out = router.at(crystal.cap_pad[crystal.output])
+    input_load_capacitor, input_load_capacitor_box = router.at(crystal.load_capacitor_pad[crystal.input]), pad_box(crystal.load_capacitor_pad[crystal.input])
+    output_load_capacitor = router.at(crystal.load_capacitor_pad[crystal.output])
     others = [(str(footprint.GetReference()), pad) for footprint in router.board.GetFootprints()
               if str(footprint.GetReference()) not in crystal.members + [design_sources.microcontroller_designator()]
               for pad in footprint.Pads() if pad.IsOnLayer(pcbnew.F_Cu)]
-    # below the OUT pad's column, the nearest other pad (the SMPS input capacitor); to its right, the VBAT/VDD caps
+    # below the OUT pad's column, the nearest other pad (the SMPS input capacitor); to its right, the VBAT/VDD capacitors
     below = max(pad_box(pad)[1] for _, pad in others if pad_box(pad)[3] < crystal_out_box[2] - 0.5
                 and pad_box(pad)[3] > pin_out[1] - 1.0 and pad_box(pad)[0] < crystal_out_box[1] and pad_box(pad)[1] > crystal_out_box[0])
     beside = [pad_box(pad) for _, pad in others if pad_box(pad)[0] > crystal_out_box[1]
@@ -1137,17 +1137,17 @@ def route_low_speed_crystal(router):
             x = limit
     if x - width / 2 - gap < crystal_out_box[1]:
         raise SystemExit("route_low_speed_crystal: IN would pass the OUT pad too closely")
-    path += [(x, over), (cap_in[0], over)]
+    path += [(x, over), (input_load_capacitor[0], over)]
     router.track(crystal.input, pcbnew.F_Cu, path, width)
     router.track(crystal.input, pcbnew.F_Cu, [(crystal_in[0], over), crystal_in], width)
     router.track(crystal.output, pcbnew.F_Cu, [pin_out, (out_riser, pin_out[1]), (out_riser, crystal_out[1])], width)
-    router.track(crystal.output, pcbnew.F_Cu, [(out_riser, under), (cap_out[0], under), cap_out], width)
+    router.track(crystal.output, pcbnew.F_Cu, [(out_riser, under), (output_load_capacitor[0], under), output_load_capacitor], width)
 
     right = in_riser + near
     right_bottom = pin_in[1] + near
     top = over + near
-    step_x = cap_in_box[1] + gap + GUARD_WIDTH / 2 + FIT_MARGIN
-    upper = cap_in_box[3] + gap + GUARD_WIDTH / 2 + FIT_MARGIN
+    step_x = input_load_capacitor_box[1] + gap + GUARD_WIDTH / 2 + FIT_MARGIN
+    upper = input_load_capacitor_box[3] + gap + GUARD_WIDTH / 2 + FIT_MARGIN
     left = min(pad_box(pad)[0] for pad in crystal.grounds) - 0.3
     bottom = under - near_narrow
     bottom_end = out_riser - near_narrow
@@ -1281,8 +1281,8 @@ def route_analog_supply_and_reference(router):
            "VREF+": router.pads_on(microcontroller, "VREF+")[0], "VDDA": router.pads_on(microcontroller, "VDDA")[0]}
     at_pin = design_sources.at_pin_capacitors()
     values = {designator: part["Name"] for designator, part in design_sources.read_designator_parts().items()}
-    vdda_caps = sorted(designator for designator, (name, _) in at_pin.items() if name == "VDDA")
-    vref_caps = sorted((designator for designator, (name, _) in at_pin.items() if name == "VREF+"),
+    vdda_capacitors = sorted(designator for designator, (name, _) in at_pin.items() if name == "VDDA")
+    vref_capacitors = sorted((designator for designator, (name, _) in at_pin.items() if name == "VREF+"),
                        key=lambda designator: design_sources.capacitance(values[designator]))  # 100 nF first
     link = designator("Link from VDDA")
     damper = designator("Damping resistor")
@@ -1291,26 +1291,26 @@ def route_analog_supply_and_reference(router):
     vssa_at, vref_at, vdda_at = (router.at(pin[name]) for name in ("VSSA", "VREF+", "VDDA"))
     tip = pad_box(pin["VSSA"])[0]
     # the capacitor in front of pins 33-35 (pin 32's): nearest other at-pin capacitor to the VSSA pad tip
-    blocker = min((designator for designator in at_pin if designator not in vdda_caps + vref_caps),
+    blocker = min((designator for designator in at_pin if designator not in vdda_capacitors + vref_capacitors),
                   key=lambda designator: min(distance(router.at(pad), (tip, vssa_at[1]))
                                              for pad in router.footprints[designator].Pads()))
     blocker_supply = pad_box(next(pad for pad in router.footprints[blocker].Pads() if str(pad.GetNetname()) != "GND"))
     blocker_ground = pad_box(router.pads_on(blocker, "GND")[0])
-    vssa_cap = min(vdda_caps, key=lambda designator: distance(router.at(router.pads_on(designator, "GND")[0]), vssa_at))
-    other_vdda_cap = next(designator for designator in vdda_caps if designator != vssa_cap)
-    near_cap, far_cap = vref_caps  # VREF+ 100 nF at the corner, 1 uF below it
+    vssa_capacitor = min(vdda_capacitors, key=lambda designator: distance(router.at(router.pads_on(designator, "GND")[0]), vssa_at))
+    other_vdda_capacitor = next(designator for designator in vdda_capacitors if designator != vssa_capacitor)
+    near_capacitor, far_capacitor = vref_capacitors  # VREF+ 100 nF at the corner, 1 uF below it
 
     # VSSA: outward, down the strip between the blocker's pads and the pad tips, through the blocker's pad gap
     strip_x = (blocker_supply[1] + tip) / 2
     gap_y = (blocker_supply[2] + blocker_ground[3]) / 2
-    vssa_pad = router.pads_on(vssa_cap, "GND")[0]
+    vssa_pad = router.pads_on(vssa_capacitor, "GND")[0]
     vssa_box = pad_box(vssa_pad)
     router.track("GND", pcbnew.F_Cu, [vssa_at, (strip_x, vssa_at[1]), (strip_x, gap_y), (vssa_box[1] - 0.2, gap_y)],
                  VREF_WIDTH)
 
     # VREF+: inward past pin 36's inner end, down, then diagonally out at the corner into the 100 nF capacitor's pad,
     # staying inside the 1.5 mm pad-exit circles of pin 35 and that pad
-    near_pad = router.pads_on(near_cap, "VREF+")[0]
+    near_pad = router.pads_on(near_capacitor, "VREF+")[0]
     near_box = pad_box(near_pad)
     under_x = pad_box(pin["VDDA"])[1] + clearance + VREF_WIDTH / 2 + 0.125
     corner_y = pad_box(pin["VDDA"])[2] - 0.04
@@ -1318,16 +1318,16 @@ def route_analog_supply_and_reference(router):
     router.track("VREF+", pcbnew.F_Cu, [vref_at, (under_x, vref_at[1]), (under_x, corner_y),
                                         (drop_x, corner_y - (under_x - drop_x)), (drop_x, near_box[3]),
                                         router.at(near_pad)], VREF_WIDTH)
-    far_pad = router.pads_on(far_cap, "VREF+")[0]
+    far_pad = router.pads_on(far_capacitor, "VREF+")[0]
     far_box = pad_box(far_pad)
     column_x = (max(near_box[0], far_box[0]) + min(near_box[1], far_box[1])) / 2
 
     # VDDA: off pin 36's underside, down, then left under the blocker to both VDDA capacitors, the damper and the link
     vdda_x = (strip_x + drop_x) / 2
-    near_ground = pad_box(router.pads_on(near_cap, "GND")[0])
+    near_ground = pad_box(router.pads_on(near_capacitor, "GND")[0])
     run_y = (blocker_ground[2] + near_ground[3]) / 2
-    vssa_supply = router.pads_on(vssa_cap, "VDDA")[0]
-    other_supply = pad_box(router.pads_on(other_vdda_cap, "VDDA")[0])
+    vssa_supply = router.pads_on(vssa_capacitor, "VDDA")[0]
+    other_supply = pad_box(router.pads_on(other_vdda_capacitor, "VDDA")[0])
     router.track("VDDA", pcbnew.F_Cu, [vdda_at, (vdda_x, vdda_at[1]), (vdda_x, run_y), (router.at(vssa_supply)[0], run_y),
                                        router.at(vssa_supply)], ANALOG_WIDTH)
     router.track("VDDA", pcbnew.F_Cu, [router.at(vssa_supply), (other_supply[1] - 0.15, run_y)], ANALOG_WIDTH)
@@ -1345,24 +1345,24 @@ def route_analog_supply_and_reference(router):
     router.track(str(bead_out.GetNetname()), pcbnew.F_Cu, [router.at(damper_in), router.at(bead_out)], ANALOG_WIDTH)
 
     # GND vias: the two VREF+ capacitors share one between their GND pads; the other VDDA capacitor has its own
-    far_ground = pad_box(router.pads_on(far_cap, "GND")[0])
-    shared = (router.at(router.pads_on(near_cap, "GND")[0])[0], (near_ground[2] + far_ground[3]) / 2)
-    router.track("GND", pcbnew.F_Cu, [router.at(router.pads_on(near_cap, "GND")[0]),
-                                      router.at(router.pads_on(far_cap, "GND")[0])], ANALOG_WIDTH)
+    far_ground = pad_box(router.pads_on(far_capacitor, "GND")[0])
+    shared = (router.at(router.pads_on(near_capacitor, "GND")[0])[0], (near_ground[2] + far_ground[3]) / 2)
+    router.track("GND", pcbnew.F_Cu, [router.at(router.pads_on(near_capacitor, "GND")[0]),
+                                      router.at(router.pads_on(far_capacitor, "GND")[0])], ANALOG_WIDTH)
     router.via("GND", shared)
-    other_ground_pad = router.pads_on(other_vdda_cap, "GND")[0]
+    other_ground_pad = router.pads_on(other_vdda_capacitor, "GND")[0]
     other_ground = pad_box(other_ground_pad)
     other_via = (other_ground[0] - 0.36, router.at(other_ground_pad)[1])
     router.track("GND", pcbnew.F_Cu, [router.at(other_ground_pad), other_via], ANALOG_WIDTH)
     router.via("GND", other_via)
 
     # the loop: down the column past both capacitors, left under the VDDA parts, up beside them, under the HSE guard
-    inside = [pad for designator in (vssa_cap, other_vdda_cap, near_cap, far_cap, damper, bead)
+    inside = [pad for designator in (vssa_capacitor, other_vdda_capacitor, near_capacitor, far_capacitor, damper, bead)
               for pad in router.footprints[designator].Pads()]
     inner_y = min(pad_box(pad)[2] for pad in inside) - clearance - GUARD_WIDTH / 2 - 0.1
     low_y = inner_y - VREF_GUARD_PITCH
-    far_ground_via = (router.at(router.pads_on(far_cap, "GND")[0])[0], inner_y + 0.15)
-    router.track("GND", pcbnew.F_Cu, [router.at(router.pads_on(far_cap, "GND")[0]), far_ground_via], ANALOG_WIDTH)
+    far_ground_via = (router.at(router.pads_on(far_capacitor, "GND")[0])[0], inner_y + 0.15)
+    router.track("GND", pcbnew.F_Cu, [router.at(router.pads_on(far_capacitor, "GND")[0]), far_ground_via], ANALOG_WIDTH)
     router.via("GND", far_ground_via)
     inner_x = other_via[0] - 0.3 + 0.05  # the riser's inner guard runs through the other VDDA capacitor's GND via
     riser_vref_x = inner_x - VREF_GUARD_PITCH
@@ -1422,7 +1422,7 @@ def route_analog_supply_and_reference(router):
     # the inner side's ends, which join nothing, are tied [Task 10 ruling]: beside the link stub and in the corner below
     # the 1 uF capacitor (whose courtyard alone keeps a via from that tip). Both guards' ends at the hole wait for the
     # remaining stage: their vias would stand in the strip kept for PA0-PA4 and on the I11 climb's gate via.
-    inner_right = tied_guard(router, inner_right, -1, ignore_courtyards=(far_cap,))
+    inner_right = tied_guard(router, inner_right, -1, ignore_courtyards=(far_capacitor,))
     inner_right = tied_guard(router, inner_right[::-1], +1)[::-1]
     inner_left = tied_guard(router, inner_left, -1)
     for points in (inner_right, inner_left, upper, outer):
@@ -1436,7 +1436,7 @@ def route_analog_supply_and_reference(router):
     # last, inside the loop: the bead's 3V3 via into the L3 pour, and the VSSA capacitor's plane via
     bead_supply = router.pads_on(bead, "3V3")[0]
     pour = next(zone for zone in router.board.Zones() if str(zone.GetZoneName()) == POUR_NAME)
-    loop_parts = (vssa_cap, other_vdda_cap, near_cap, far_cap, damper, bead, blocker)
+    loop_parts = (vssa_capacitor, other_vdda_capacitor, near_capacitor, far_capacitor, damper, bead, blocker)
     for pad, net, inside_outline in ((bead_supply, "3V3", pour.Outline()), (vssa_pad, "GND", None)):
         spot = router.free_via(router.at(pad), net, inside=inside_outline, start=0.6, stop=2.0, stub_from=router.at(pad),
                                stub_width=ANALOG_WIDTH, ignore_courtyards=loop_parts)
@@ -2037,23 +2037,23 @@ def route_protection_signals(router):
                                                                            FLT_RUN_Y),
                                (hole("R-inner-25")[0] - 0.85, gap_y), (strip_x, gap_y),
                                (strip_x, hole("R-inner-19")[1] + 0.7), (strip_x - 0.7, hole("R-inner-19")[1])], width)
-    r28 = hole("R-inner-28")
+    right_inner_28 = hole("R-inner-28")
     router.track(imon, layer3, [up[imon], (8.6, up[imon][1]), (8.6, IMON_RUN_Y), (19.6, IMON_RUN_Y),
-                                (19.6, r28[1] - 0.6), (20.2, r28[1]), r28], width)
-    l28 = hole("L-inner-28")
+                                (19.6, right_inner_28[1] - 0.6), (20.2, right_inner_28[1]), right_inner_28], width)
+    left_inner_28 = hole("L-inner-28")
     router.track(devslp, layer3, [up[devslp], (up[devslp][0], DEVSLP_RUN_Y),
-                                  (l28[0] + DEVSLP_RUN_Y - l28[1], DEVSLP_RUN_Y), l28], width)
+                                  (left_inner_28[0] + DEVSLP_RUN_Y - left_inner_28[1], DEVSLP_RUN_Y), left_inner_28], width)
     # PGOOD: west off the pin, down beside the left pins to its via; on L3 out of the pocket and down to R inner 10
     pgood, pgood_pin = "USB_POWER_GOOD", pin("U5", 2)
     router.track(pgood, top, [pgood_pin, (9.15, pgood_pin[1]), (9.15, PGOOD_VIA[1] + 0.15), PGOOD_VIA], width)
     router.via(pgood, PGOOD_VIA)
-    r10 = hole("R-inner-10")
+    right_inner_10 = hole("R-inner-10")
     router.track(pgood, layer3, [PGOOD_VIA, (PGOOD_VIA[0], PGOOD_RUN_Y + 0.275), (PGOOD_VIA[0] + 0.275, PGOOD_RUN_Y),
-                                 (PGOOD_DOWN_X, PGOOD_RUN_Y), (PGOOD_DOWN_X, r10[1]), r10], width)
+                                 (PGOOD_DOWN_X, PGOOD_RUN_Y), (PGOOD_DOWN_X, right_inner_10[1]), right_inner_10], width)
     # PG: over the bus's left end, down the left corridor and into L inner 19 from inboard
-    l19 = hole("L-inner-19")
+    left_inner_19 = hole("L-inner-19")
     router.track("3V3_POWER_GOOD", layer3, [PG_VIA, (PG_VIA[0] - (PG_RUN_Y - PG_VIA[1]), PG_RUN_Y), (PG_DOWN_X, PG_RUN_Y),
-                                            (PG_DOWN_X, l19[1]), l19], width)
+                                            (PG_DOWN_X, left_inner_19[1]), left_inner_19], width)
 
 
 # VCORE trunk (document mm along each pair's VSS pin: depth inward from its pad centre, sideways from its line)

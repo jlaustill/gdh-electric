@@ -149,7 +149,7 @@ def placements(designators=None, connection_rows=()):
     """One entry per symbol unit to place: BOM designators in BOM order, then the module-holes units, then (for the
     whole sheet) one power flag per #FLG row."""
     parts = design_sources.read_designator_parts()
-    chosen = list(parts) if designators is None else [d for d in parts if d in designators]
+    chosen = list(parts) if designators is None else [designator for designator in parts if designator in designators]
     unknown = sorted(set(designators or []) - set(parts) - {design_sources.MODULE_HOLES_REFERENCE})
     if unknown:
         raise SystemExit(f"unknown designators: {', '.join(unknown)}")
@@ -421,7 +421,8 @@ def sheet_layout(placed, nets, blocks, functions):
     names = [name for name in BLOCK_ORDER if any(unit["block"] == name for unit in placed)]
     for paper, paper_width, paper_height in PAPERS:
         usable_width, usable_height = paper_width - 2 * MARGIN, paper_height - 2 * MARGIN
-        members = {name: sorted((u for u in placed if u["block"] == name), key=lambda u: (natural_key(u["reference"]), u["unit"]))
+        members = {name: sorted((unit for unit in placed if unit["block"] == name),
+                          key=lambda unit: (natural_key(unit["reference"]), unit["unit"]))
                    for name in names}
         inner = {name: block_layout(name, members[name], usable_width) for name in names}
         title_block = (usable_width - TITLE_BLOCK_SIZE[0], usable_height - TITLE_BLOCK_SIZE[1], usable_width, usable_height)
