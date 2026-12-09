@@ -101,6 +101,52 @@ def test_via_fits_keeps_off_the_usb_pair_channel_before_the_pair_is_routed(monke
     assert router.via_fits(CHANNEL_SPOT, "GND")  # the lane, nothing else, keeps the via out
 
 
+def hole_and_reach():
+    """The router, the module hole R-outer-1 (its centre and net) and the distance from that centre at which a default
+    via's drill, grown by the soldermask web, meets the hole pad's opening."""
+    import pcbnew
+    board = pcbnew.LoadBoard(str(route_critical.BOARD_PATH))
+    router = route_critical.Router(board, "test")
+    pad = router.pad(design_sources.MODULE_HOLES_REFERENCE, "R-outer-1")
+    reach = pad.GetSize(pcbnew.F_Cu).x / 2e6 + router.design("default via drill") / 2 + router.design("soldermask web")
+    return router, router.at(pad), str(pad.GetNetname()), reach
+
+
+def toward_the_board(centre, distance):
+    """A point distance from centre, up and to the left (diagonally between the neighbouring holes)."""
+    return (centre[0] - distance / 2 ** 0.5, centre[1] + distance / 2 ** 0.5)
+
+
+def test_via_fits_keeps_its_drill_and_the_soldermask_web_off_a_pad_of_its_own_net():
+    """fabrication-notes.md: vias are covered by soldermask on both sides. A via whose drill, grown by the soldermask
+    web, reaches a pad's opening cannot be covered, the pad's own net included (Task 10, check_tented_vias)."""
+    router, centre, net, reach = hole_and_reach()
+    ignore = (design_sources.MODULE_HOLES_REFERENCE,)
+    assert router.via_fits(toward_the_board(centre, reach + 0.01), net, ignore_courtyards=ignore)
+    assert not router.via_fits(toward_the_board(centre, reach - 0.01), net, ignore_courtyards=ignore)
+
+
+def test_board_router_keeps_a_via_of_the_pads_own_net_off_its_opening():
+    """The maze plans vias where via_fits will pass them: off every pad's opening by drill and web, its own net's too."""
+    router, centre, net, reach = hole_and_reach()
+    maze = maze_router.BoardRouter(router, (centre[0] - 3.0, centre[0], centre[1], centre[1] + 3.0), 0.2, step=0.025,
+                                   margin=0.02, ignore_courtyards=(design_sources.MODULE_HOLES_REFERENCE,))
+    _, vias = maze.free(net)
+    assert vias[maze.grid.cell(toward_the_board(centre, reach + 0.05))]
+    assert not vias[maze.grid.cell(toward_the_board(centre, reach - 0.05))]
+
+
+def test_shared_ground_joins_a_capacitor_ground_pad_to_the_nearest_served_neighbour_in_reach():
+    """C2 (VBAT) has no GND via spot once vias keep off the pads' openings: its GND pad joins C1's, which has its via;
+    C3's, farther than SHARED_GROUND_REACH, is not taken (Task 10)."""
+    import pcbnew
+    board = pcbnew.LoadBoard(str(route_critical.BOARD_PATH))
+    router = route_critical.Router(board, "test")
+    near, far = router.at(router.pad("C1", "2")), router.at(router.pad("C3", "2"))
+    assert route_critical.shared_ground(router, router.pad("C2", "2"), [far]) is None
+    assert route_critical.shared_ground(router, router.pad("C2", "2"), [far, near]) == near
+
+
 def test_freerouting_runs_on_one_thread_so_a_design_routes_the_same_every_time():
     # one design routes the same every time (two runs wrote the same session byte for byte); the runs used one thread,
     # and the flag pins it

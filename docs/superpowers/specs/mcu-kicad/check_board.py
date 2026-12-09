@@ -2129,7 +2129,40 @@ def check_copper_conflicts(board, netlist, report):
     report.check(not violations, f"no copper conflict between nets in KiCad's DRC ({len(violations)}: {details[:4] or 'none'})")
 
 
-WHOLE_BOARD_CRITICAL_CHECKS = [check_heat, check_l3_nets, check_copper_conflicts]
+def untented_vias(board):
+    """Each via whose drill, grown by the design soldermask web, reaches a pad's soldermask opening (the pad's copper
+    grown by its mask expansion), as (group name, net, designator.pad, document point)."""
+    import pcbnew
+    rules = design_sources.read_fabrication_rules()
+    web = from_millimeters(float(rules[(design_sources.DESIGN_VALUE, "soldermask web")]))
+    pads = [pad for footprint in board.GetFootprints() for pad in footprint.Pads()]
+    found = []
+    for via in board.GetTracks():
+        if via.GetClass() != "PCB_VIA":
+            continue
+        hole = pcbnew.SHAPE_CIRCLE(via.GetPosition(), via.GetDrillValue() // 2)
+        for pad in pads:
+            if any(pad.IsOnLayer(mask) and pad.IsOnLayer(copper) and pad.GetEffectiveShape(copper).Collide(
+                    hole, web + pad.GetSolderMaskExpansion(copper))
+                   for copper, mask in ((pcbnew.F_Cu, pcbnew.F_Mask), (pcbnew.B_Cu, pcbnew.B_Mask))):
+                group = via.GetParentGroup()
+                found.append((str(group.GetName()) if group else "", str(via.GetNetname()),
+                              f"{pad.GetParentFootprint().GetReference()}.{pad.GetNumber()}",
+                              tuple(round(value, 2) for value in document_point_of(via.GetPosition()))))
+    return found
+
+
+def check_tented_vias(board, netlist, report):
+    """fabrication-notes.md "Vias: covered by soldermask on both sides": no via's drill, grown by the design soldermask
+    web (fabrication-rules.csv), reaches a pad's soldermask opening. Inside the opening the via cannot be covered, and
+    the pad's solder runs down it; for the 0.6/0.3 via the rule is "its copper does not overlap a pad" [Task 10
+    ruling]."""
+    found = untented_vias(board)
+    report.check(not found, f"every via covered by soldermask, clear of the pads' openings ({len(found)} not: "
+                            f"{found[:8] or 'none'})")
+
+
+WHOLE_BOARD_CRITICAL_CHECKS = [check_heat, check_l3_nets, check_copper_conflicts, check_tented_vias]
 ONLY = None  # set by main from --only
 
 
@@ -2444,7 +2477,8 @@ def check_order_notes(board, netlist, report):
                  f"({len(comments)} comment texts)")
 
 
-FINISHED_CHECKS = [check_finished_routing, check_flat_bottom, check_outer_fills, check_silkscreen, check_order_notes]
+FINISHED_CHECKS = [check_finished_routing, check_flat_bottom, check_outer_fills, check_silkscreen, check_order_notes,
+                   check_tented_vias]
 
 
 def check_finished(board, netlist, report):

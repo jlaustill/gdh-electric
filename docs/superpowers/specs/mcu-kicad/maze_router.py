@@ -222,10 +222,11 @@ def outline_points(chain):
 class BoardRouter:
     """A pcbnew board painted for new tracks of one width and the default via, drawing through a route_critical.Router
     (whose group receives the copper). Painted as Router.stub_fits and Router.via_fits judge: every other net's pads,
-    tracks, vias and fills; every via's drill grown by the hole-to-hole distance (its own net's too); courtyards (but those of
-    ignore_courtyards), the no-via rule areas, the crystal guard areas, the 3V3 hole bus and VIA_FREE_LANES for vias; the
-    board edge. margin covers the grid: a centre on a free cell, or on a straight line between free cells, keeps its
-    clearance."""
+    tracks, vias and fills; every via's drill grown by the hole-to-hole distance (its own net's too); every pad's
+    soldermask opening grown by the via drill's radius and the soldermask web (its own net's too: check_board.py
+    check_tented_vias); courtyards (but those of ignore_courtyards), the no-via rule areas, the crystal guard areas, the
+    3V3 hole bus and VIA_FREE_LANES for vias; the board edge. margin covers the grid: a centre on a free cell, or on a
+    straight line between free cells, keeps its clearance."""
 
     def __init__(self, router, box, width, step=0.05, margin=0.04, ignore_courtyards=()):
         import route_critical
@@ -243,6 +244,7 @@ class BoardRouter:
         self.via_radius = router.design("default via diameter") / 2
         self.hole_to_hole = router.design("hole to hole")
         self.drill_radius = router.design("default via drill") / 2
+        self.web = router.design("soldermask web")
         self.guard_prefix = design_sources.CRYSTAL_GUARD_AREA.format("")
         self.tracks = [self.grid.blank(), self.grid.blank()]
         self.vias = self.grid.blank()
@@ -299,6 +301,9 @@ class BoardRouter:
                         shape = self._pad_shape(pad, layer)
                         self._add(net, index, shape, self._pair(pad, layer))
                         self._add(net, "via", shape, self._pair(pad, layer))
+                    if pad.IsOnLayer(layer) and pad.IsOnLayer((pcbnew.F_Mask, pcbnew.B_Mask)[index]):
+                        self._fixed("via", self._pad_shape(pad, layer),
+                                    self.drill_radius + self.web + pad.GetSolderMaskExpansion(layer) / 1e6)
         for item in self.board.GetTracks():
             net = str(item.GetNetname())
             if item.GetClass() == "PCB_VIA":

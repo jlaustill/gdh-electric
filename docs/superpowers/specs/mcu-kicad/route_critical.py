@@ -148,7 +148,9 @@ class Router:
 
     def via_fits(self, point, net, diameter=None, inside=None, avoid=(), ignore_courtyards=()):
         """True when a via of net at point clears every pad, every other net's copper, every courtyard, the no-via rule
-        areas and the 3V3 hole bus (another net's via would pierce it), and lies inside the outline `inside` if given."""
+        areas and the 3V3 hole bus (another net's via would pierce it), and lies inside the outline `inside` if given.
+        Its drill, grown by the soldermask web, stays off every pad's soldermask opening, its own net's included
+        (check_board.py check_tented_vias)."""
         pcbnew = self.pcbnew
         diameter = diameter or self.design("default via diameter")
         clearance = to_nm(self.design("clearance"))
@@ -157,6 +159,8 @@ class Router:
         probe.SetWidth(to_nm(diameter))
         probe.SetDrill(to_nm(self.design("default via drill")))
         shape = probe.GetEffectiveShape(pcbnew.F_Cu)
+        hole = pcbnew.SHAPE_CIRCLE(probe.GetPosition(), probe.GetDrillValue() // 2)
+        web = to_nm(self.design("soldermask web"))
         reach = to_nm(diameter / 2 + 3.0)
         centre = probe.GetPosition()
 
@@ -187,6 +191,11 @@ class Router:
                         pad.IsOnLayer(layer) and pad.GetEffectiveShape(layer).Collide(
                             shape, max(clearance, pad.GetOwnClearance(layer))) for layer in (pcbnew.F_Cu, pcbnew.B_Cu)):
                     return False
+                if near(pad) and any(
+                        pad.IsOnLayer(mask) and pad.IsOnLayer(copper)
+                        and pad.GetEffectiveShape(copper).Collide(hole, web + pad.GetSolderMaskExpansion(copper))
+                        for copper, mask in ((pcbnew.F_Cu, pcbnew.F_Mask), (pcbnew.B_Cu, pcbnew.B_Mask))):
+                    return False  # inside the opening the via cannot be covered by soldermask
         for item in self.board.GetTracks():
             if not near(item):
                 continue
@@ -702,18 +711,45 @@ def straight_join(router, centre, net, pins):
     return False
 
 
+# VSS pins whose via goes in after the capacitors' vias: pin 33, so VDD pin 32 takes the spot under the body first. Its
+# capacitor C6 has no via spot of its own (the VSSA track through its pad gap, C5's GND pad 0.6 mm above, the HSE guard's
+# corner via to the west), and pin 33's via, drawn first, left pin 32's stub no room between it and the PC3_C lane
+# [Task 10 ruling]
+LATE_VSS_PINS = ("33",)
+SHARED_GROUND_REACH = 2.0  # mm: how far a capacitor's GND pad with no via spot looks for a neighbour's GND pad
+
+
+def shared_ground(router, ground_pad, served):
+    """A capacitor's GND pad with no via spot of its own, joined on L1 by a straight stub to the nearest GND pad of a
+    neighbouring capacitor that has its via (served: those pads' points), within SHARED_GROUND_REACH. Draws the stub;
+    returns the neighbour's pad point or None."""
+    start = router.at(ground_pad)
+    for target in sorted(served, key=lambda point: distance(start, point)):
+        if 0 < distance(start, target) <= SHARED_GROUND_REACH and router.stub_fits(start, target, "GND", STUB_WIDTH):
+            router.track("GND", router.pcbnew.F_Cu, [start, target], STUB_WIDTH)
+            return target
+    return None
+
+
 def route_decoupling_and_ground_vias(router):
     """Blocks doc §4 B1, B2, B5 (VCAP), B9, B10, B12: each VSS pin through its own via to L2, inside the pad ring; each
-    capacitor at the pin joined to its pin on L1, its GND pad through a via to L2 and, on 3V3, its supply pad through a via
-    to the L3 pour."""
+    capacitor at the pin joined to its pin on L1, its GND pad through a via to L2 (or, where no via fits, to a
+    neighbouring capacitor's GND pad and its via; see shared_ground) and, on 3V3, its supply pad through a via to the L3
+    pour."""
     pcbnew = router.pcbnew
     microcontroller = design_sources.microcontroller_designator()
     centre = document_point(router.footprints[microcontroller].GetPosition())
     missing = []
-    for row in design_sources.read_connections():
-        if row["Designator"] == microcontroller and row["Pin name"] == "VSS":
-            if inward_via(router, centre, microcontroller, router.pad(microcontroller, row["Pin number"])) is None:
-                missing.append(f"VSS pin {row['Pin number']}")
+    vss_pins = [row["Pin number"] for row in design_sources.read_connections()
+                if row["Designator"] == microcontroller and row["Pin name"] == "VSS"]
+
+    def vss_via(number):
+        if inward_via(router, centre, microcontroller, router.pad(microcontroller, number)) is None:
+            missing.append(f"VSS pin {number}")
+
+    for number in vss_pins:
+        if number not in LATE_VSS_PINS:
+            vss_via(number)
     pour = next(zone for zone in router.board.Zones() if str(zone.GetZoneName()) == POUR_NAME)
     capacitors = [(capacitor, number) for capacitor, (pin_name, number) in sorted(design_sources.at_pin_capacitors().items())
                   if pin_name not in OWN_FUNCTION_CAPACITORS]
@@ -726,6 +762,7 @@ def route_decoupling_and_ground_vias(router):
     unrouted = freeroute_joins(router, joins, layers=("F.Cu",), width=DECOUPLING_WIDTH)
     passives = tuple(designator for designator in router.footprints
                      if designator != microcontroller and not designator.startswith("Y"))
+    served, unserved = [], []
     for capacitor, number in capacitors:
         pin_pad = router.pad(microcontroller, number)
         net = str(pin_pad.GetNetname())
@@ -736,10 +773,11 @@ def route_decoupling_and_ground_vias(router):
             ground = router.free_via(router.at(ground_pad), "GND", start=0.5, stub_from=router.at(ground_pad),
                                      ignore_courtyards=passives)
         if ground is None:
-            missing.append(f"{capacitor} GND")
+            unserved.append((capacitor, ground_pad))
         else:
             router.track("GND", pcbnew.F_Cu, [router.at(ground_pad), ground], STUB_WIDTH)
             router.via("GND", ground)
+            served.append(router.at(ground_pad))
         if net == "3V3":
             supply = router.free_via(router.at(supply_pad), "3V3", inside=pour.Outline(), stop=4.5,
                                      stub_from=router.at(supply_pad))
@@ -756,6 +794,12 @@ def route_decoupling_and_ground_vias(router):
                 else:
                     router.track("3V3", pcbnew.F_Cu, [router.at(supply_pad), supply], STUB_WIDTH)
                     router.via("3V3", supply)
+    for capacitor, ground_pad in unserved:
+        if shared_ground(router, ground_pad, served) is None:
+            missing.append(f"{capacitor} GND")
+    for number in vss_pins:
+        if number in LATE_VSS_PINS:
+            vss_via(number)
     still = []
     for net, pins in unrouted:  # a pin and one capacitor: try the straight path out of the pin, then to the pad
         if len(pins) != 2 or not straight_join(router, centre, net, pins):
