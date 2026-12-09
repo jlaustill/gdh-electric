@@ -824,10 +824,20 @@ class Copper:
                         self._link(node, ("end", layer, *(round(value, 3) for value in end)), math.dist(point, end))
         for index, via in enumerate(self.vias):  # a via joins every layer's items at its spot
             self.edges.setdefault(("via", index), {})
+            centre = document_point_of(via.GetPosition())
             for layer in (self.pcbnew.F_Cu, self.pcbnew.In1_Cu, self.pcbnew.In2_Cu, self.pcbnew.B_Cu):
-                for other in self._point_nodes(layer, document_point_of(via.GetPosition())):
+                for other in self._point_nodes(layer, centre):
                     if other != ("via", index):
                         self._link(("via", index), other)
+            for track in self.tracks:  # and a track it sits on the middle of, as KiCad's connectivity does
+                start, end = document_point_of(track.GetStart()), document_point_of(track.GetEnd())
+                if via.IsOnLayer(track.GetLayer()) and distance_to_segment(centre, start, end) <= millimeters(
+                        track.GetWidth()) / 2:
+                    layer = track.GetLayer()
+                    self._link(("via", index), ("end", layer, *(round(value, 3) for value in start)),
+                               math.dist(centre, start))
+                    self._link(("via", index), ("end", layer, *(round(value, 3) for value in end)),
+                               math.dist(centre, end))
         for designator, pad in self.pads:  # a through-hole pad joins zones on every layer it fills into
             node = ("pad", designator, str(pad.GetNumber()))
             self.edges.setdefault(node, {})
@@ -1459,7 +1469,8 @@ def check_supply_path(board, netlist, report):
 def check_rail_ground(board, netlist, report):
     """Review Focus 1 (footprint doc §6 D2; power-path doc §2.5): rail GND copper touches only rail-GND pads; the VIN TVS
     across VIN and rail GND, before the ideal diode; the two ground-leg MOSFETs share no pour; the half-pitch end's leg
-    joined (the far end's holes and the controller's pins are joined by Task 10 and asserted at the finished stage)."""
+    joined (the far end's holes join in route_inline_rails, check_inline_rails; the controller's pins are joined by
+    Task 10 and asserted at the finished stage)."""
     import pcbnew
     net = "RAIL_GND"
     rail_pads = [pad for footprint in board.GetFootprints() for pad in footprint.Pads() if str(pad.GetNetname()) == net]
@@ -1502,8 +1513,9 @@ def check_rail_ground(board, netlist, report):
                           for pad in pads_by_designator(board, designator) if pad.IsOnLayer(zone.GetLayer()))
                       for designator in ground_leg)]
     # the leg this group routes: the half-pitch holes, the VIN TVS, the ground-leg MOSFETs' drains and the VIN ideal diode's
-    # source. The in-line holes at the far end and the VIN controller's supply and gate-resistor pins are plain joins for
-    # Task 10; their joins are asserted at the finished stage (Task 9 rulings)
+    # source. The VIN controller's supply and gate-resistor pins are plain joins for Task 10, asserted at the finished
+    # stage (Task 9 rulings); the in-line holes at the far end join in route_inline_rails (check_inline_rails, a Task 10
+    # ruling)
     module = design_sources.MODULE_HOLES_REFERENCE
     tvs = next(designator for designator, row in rows.items() if row["Function"].startswith("Bidirectional TVS across the VIN"))
     vin_fet = next(designator for designator, row in rows.items() if row["Function"].startswith("VIN ideal-diode MOSFET"))
@@ -1788,6 +1800,45 @@ def check_vin_charge_pump(board, netlist, report):
                  f"{net}: {controller} pin 1 joins {len(pads) - 1} capacitor pads in copper (apart: {apart or 'none'})")
 
 
+INLINE_RAIL_GROUP = "stage:critical:route_inline_rails"
+# the MCU pins each rail passes between where it crosses a pad row: the bottom row's seam, where the left fan turns west
+# and the right fan east, and the top row beside the USB pair's split, where only pin 124 of the left-going pins lies
+# east of VIN [Task 10 ruling]
+INLINE_RAIL_CROSSINGS = {"bottom": ("60", "63"), "top": ("125", "120")}
+
+
+def check_inline_rails(board, netlist, report):
+    """Footprint doc §2 "the two groups are wired together": each in-line rail hole (VIN and RAIL_GND, the end opposite
+    the USB-C) joins its half-pitch holes in copper by the end of the critical stage. Left to the remaining route, the
+    supply run took RAIL_GND round the right side through the fan [Task 10 ruling]. Each rail crosses the MCU's bottom
+    and top pad rows only between the pins INLINE_RAIL_CROSSINGS names."""
+    module = board.FindFootprintByReference(design_sources.MODULE_HOLES_REFERENCE)
+    apart = {}
+    for net in ("VIN", "RAIL_GND"):
+        holes = [str(pad.GetNumber()) for pad in module.Pads() if str(pad.GetNetname()) == net]
+        reached = nearest_pads(Copper(board, net), [(design_sources.MODULE_HOLES_REFERENCE, holes[0])])
+        apart[net] = [number for number in holes
+                      if (design_sources.MODULE_HOLES_REFERENCE, number) not in reached]
+    microcontroller = design_sources.microcontroller_designator()
+    pads = {str(pad.GetNumber()): pad_center(pad) for pad in pads_by_designator(board, microcontroller)}
+    outside = []
+    tracks = [item for item in group_items(board, INLINE_RAIL_GROUP) if item.GetClass() == "PCB_TRACK"]
+    for row, (first, second) in INLINE_RAIL_CROSSINGS.items():
+        row_y = pads[first][1]
+        low, high = sorted((pads[first][0], pads[second][0]))
+        for track in tracks:
+            start, end = document_point_of(track.GetStart()), document_point_of(track.GetEnd())
+            if (start[1] - row_y) * (end[1] - row_y) <= 0 and start[1] != end[1]:
+                x = start[0] + (row_y - start[1]) * (end[0] - start[0]) / (end[1] - start[1])
+                if not low < x < high:
+                    outside.append(f"{track.GetNetname()} {row} row at x {x:.2f}")
+    report.check(tracks and not any(apart.values()) and not outside,
+                 f"in-line rail holes joined to their half-pitch holes in copper (apart: {apart}); the rails cross the "
+                 f"bottom pad row between pins {INLINE_RAIL_CROSSINGS['bottom']} and the top between pins "
+                 f"{INLINE_RAIL_CROSSINGS['top']} (outside: {outside or 'none'}; {len(tracks)} tracks in "
+                 f"{INLINE_RAIL_GROUP})")
+
+
 SWDIO_NET, SWDIO_PIN, SWDIO_HOLE = "PA13", "102", "R-outer-18"  # footprint doc §8 debug cluster
 
 
@@ -2032,6 +2083,7 @@ CRITICAL_CHECKS = {
     "route_swdio": [check_swdio],
     "route_under_body_signals": [check_under_body],
     "route_reset_branch": [check_reset_branch],
+    "route_inline_rails": [check_inline_rails],
     "route_protection_signals": [check_protection_signals],
 }
 # KiCad DRC violation types where one net's copper or drill meets another's (KiCad 9 names)

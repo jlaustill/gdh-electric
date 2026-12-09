@@ -1682,6 +1682,60 @@ def route_reset_branch(router):
     router.track("NRST", top, [RESET_BUTTON_VIA, (-17.55, 13.95), (-17.55, 12.6)], SIGNAL_WIDTH)  # the diode's pin 1
 
 
+# The in-line rail holes' joins to the rest of VIN and RAIL_GND (footprint doc §2: the two rail groups are wired
+# together), document mm, in order, each piece a track (net, layer, points, width) or a via [Task 10 ruling].
+# Left to the remaining route, the supply run took RAIL_GND round the right side through the fan. Each hole column is
+# joined on L1 at the half-pitch end's widths; on L4 both rails run east to the bottom pad row's seam (pin 60 and 61,
+# where the left fan turns west and the right fan east), VIN west of RAIL_GND, and north under the package. Each hops
+# NRST on L1 inside the trunk's east sector, runs north-west on L4 under the trunk's north-east spoke, hops PB3 (and
+# RAIL_GND the USB pair's east legs) on L1 inside its north sector, and crosses the top pad row on L4 beside the USB
+# pair's split: VIN west of it, under pin 124, to the VIN track between U3 and Q1; RAIL_GND east of it, to Q4's drain,
+# through a via beside the drain pad inside Q4's courtyard but off its body (R14's and Q4's courtyards meet below it and
+# VBUS_PROTECTED runs east of it). A via piece is (net, point, courtyards it may enter besides the MCU's). Placed before
+# the at-pin vias, which must leave its path, and after the under-body signals it hops
+INLINE_RAIL_PIECES = [
+    ("VIN", "F.Cu", [(-1.27, -34.29), (-1.27, -31.75), (-1.27, -29.21)], 1.0),
+    ("RAIL_GND", "F.Cu", [(1.27, -34.29), (1.27, -31.75), (1.27, -29.21)], 0.8),
+    ("VIN", "B.Cu", [(-1.27, -29.21), (0.09, -27.85), (5.75, -27.85), (5.75, -12.6)], SUPPLY_WIDTH),
+    ("RAIL_GND", "B.Cu", [(1.27, -29.21), (6.35, -29.21), (6.35, -19.0), (6.6, -18.75), (6.6, -12.0)], SUPPLY_WIDTH),
+    ("VIN", (5.75, -12.6), ()), ("VIN", "F.Cu", [(5.75, -12.6), (5.75, -10.2)], SUPPLY_WIDTH),
+    ("VIN", (5.75, -10.2), ()),
+    ("RAIL_GND", (6.6, -12.0), ()), ("RAIL_GND", "F.Cu", [(6.6, -12.0), (6.6, -9.6)], SUPPLY_WIDTH),
+    ("RAIL_GND", (6.6, -9.6), ()),
+    ("VIN", "B.Cu", [(5.75, -10.2), (3.55, -8.0)], SUPPLY_WIDTH), ("VIN", (3.55, -8.0), ()),
+    ("VIN", "F.Cu", [(3.55, -8.0), (3.55, -5.4)], SUPPLY_WIDTH), ("VIN", (3.55, -5.4), ()),
+    ("RAIL_GND", "B.Cu", [(6.6, -9.6), (4.9, -7.9), (4.9, -7.06)], SUPPLY_WIDTH), ("RAIL_GND", (4.9, -7.06), ()),
+    ("RAIL_GND", "F.Cu", [(4.9, -7.06), (4.9, -5.0), (5.3, -4.6), (5.3, -4.2)], SUPPLY_WIDTH),
+    ("RAIL_GND", (5.3, -4.2), ()),
+    ("VIN", "B.Cu", [(3.55, -5.4), (3.55, 10.0), (2.85, 10.7), (-3.7, 10.7), (-5.3, 12.3)], SUPPLY_WIDTH),
+    ("VIN", (-5.3, 12.3), ()),
+    ("RAIL_GND", "B.Cu", [(5.3, -4.2), (5.3, 12.35), (5.65, 12.7)], SUPPLY_WIDTH), ("RAIL_GND", (5.65, 12.7), ("Q4",)),
+    ("RAIL_GND", "F.Cu", [(5.65, 12.7), (5.65, 13.6)], SUPPLY_WIDTH),
+]
+
+
+def route_inline_rails(router):
+    """Joins each in-line rail hole to the rest of its net along INLINE_RAIL_PIECES, each piece checked against the
+    copper already there (the earlier pieces included). Stops if a piece does not fit."""
+    pcbnew = router.pcbnew
+    layers = {"F.Cu": pcbnew.F_Cu, "B.Cu": pcbnew.B_Cu}
+    microcontroller = design_sources.microcontroller_designator()
+    blocked = []
+    for piece in INLINE_RAIL_PIECES:
+        if len(piece) == 3:
+            net, point, courtyards = piece
+            if not router.via_fits(point, net, ignore_courtyards=(microcontroller,) + courtyards):
+                blocked.append((net, point))
+            router.via(net, point)
+            continue
+        net, layer, points, width = piece
+        blocked += [(net, layer, start, end) for start, end in zip(points, points[1:])
+                    if not router.stub_fits(start, end, net, width, layer=layers[layer])]
+        router.track(net, layers[layer], points, width)
+    if blocked:
+        raise SystemExit(f"{router.name}: in-line rail copper blocked at {blocked}")
+
+
 # The protection chips' five signals (document mm) [Task 9 ruling]. The TPS25940A-Q1 sits below the L3 3V3-hole bus band
 # (y 19.9-26.9) while IMON's, FLT's and DEVSLP's holes lie above it, so those three hop the band: on L1 from their pins to a
 # via just above the USB pair's L4 run, north on L4 inside the pair's hook (no fan-out runs there), west below J1's left
@@ -1864,6 +1918,7 @@ FUNCTIONS = {"route_3v3_pour_neck_and_hole_bus": route_3v3_pour_neck_and_hole_bu
              "route_under_body_signals": route_under_body_signals,  # before the at-pin vias: they must leave its path
              "route_swdio": route_swdio,  # the same
              "route_reset_branch": route_reset_branch,
+             "route_inline_rails": route_inline_rails,  # after the signals it hops, before the vias that must leave it
              "route_decoupling_and_ground_vias": route_decoupling_and_ground_vias,
              "route_lone_supply_pins": route_lone_supply_pins,
              "route_core_supply_trunk": route_core_supply_trunk,  # after the at-pin vias: it passes between them
