@@ -386,6 +386,15 @@ def with_layers_off(text, layers):
     return text.replace("    (boundary", f"    (autoroute_settings {off})\n    (boundary", 1) if off else text
 
 
+def freerouting_command(dsn, ses, passes, optimize, settings):
+    """The command line for one Freerouting run: headless, on one thread, settings as "router.KEY=VALUE". The runs so far
+    already used one thread (CPU time equal to wall time) and repeat exactly for one design; the flag pins that against
+    another default [Task 10 ruling]."""
+    return FREEROUTING_COMMAND + ["-de", str(dsn), "-do", str(ses), "-mp", str(passes), "--gui.enabled=false",
+                                  f"--router.optimizer.enabled={'true' if optimize else 'false'}",
+                                  "--router.autorouter.max_threads=1"] + [f"--{setting}" for setting in settings]
+
+
 def run_freerouting(text, passes, optimize=False, timeout=1800, log=None, settings=()):
     """Freerouting 2.6.0, headless (no display variables, its GUI off), on a Specctra design. Its output goes to log (a
     path; a file in a temporary directory if None) as it runs; with a log path, the design and the session are kept
@@ -404,10 +413,9 @@ def run_freerouting(text, passes, optimize=False, timeout=1800, log=None, settin
         environment = {key: value for key, value in os.environ.items() if key not in ("DISPLAY", "WAYLAND_DISPLAY")}
         with log.open("w", encoding="utf-8") as output:
             try:
-                result = subprocess.run(FREEROUTING_COMMAND + [
-                    "-de", str(dsn), "-do", str(ses), "-mp", str(passes), "--gui.enabled=false",
-                    f"--router.optimizer.enabled={'true' if optimize else 'false'}"] + [f"--{setting}" for setting in settings],
-                    stdout=output, stderr=subprocess.STDOUT, text=True, env=environment, timeout=timeout, check=False)
+                result = subprocess.run(freerouting_command(dsn, ses, passes, optimize, settings), stdout=output,
+                                        stderr=subprocess.STDOUT, text=True, env=environment, timeout=timeout,
+                                        check=False)
             except subprocess.TimeoutExpired:
                 raise SystemExit(f"Freerouting ran past {timeout} s ({passes} passes); its output is in {log}")
         if not ses.exists():

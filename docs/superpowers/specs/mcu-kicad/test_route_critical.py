@@ -99,3 +99,13 @@ def test_via_fits_keeps_off_the_usb_pair_channel_before_the_pair_is_routed(monke
     assert not router.via_fits(CHANNEL_SPOT, "GND")
     monkeypatch.setattr(route_critical, "VIA_FREE_LANES", {})
     assert router.via_fits(CHANNEL_SPOT, "GND")  # the lane, nothing else, keeps the via out
+
+
+def test_freerouting_runs_on_one_thread_so_a_design_routes_the_same_every_time():
+    # one design routes the same every time (two runs wrote the same session byte for byte); the runs used one thread,
+    # and the flag pins it
+    command = route_critical.freerouting_command(pathlib.Path("in.dsn"), pathlib.Path("out.ses"), 5, False,
+                                                 ("router.neck_width_um=150",))
+    assert "--router.autorouter.max_threads=1" in command
+    assert command[-1] == "--router.neck_width_um=150"
+    assert command[command.index("-mp") + 1] == "5"
