@@ -237,14 +237,19 @@ def place_hole_names(board, router, space, layer, required, reach):
 
 def place_references(board, top):
     """Each part's reference designator beside its courtyard, else beside its body, where it fits; hidden where it does
-    not (it stays on F.Fab). Returns (shown, hidden)."""
+    not (it stays on F.Fab). The module holes' designator is hidden too, outside both lists. Returns (shown, hidden)."""
     import pcbnew
     shown, hidden = [], []
     footprints = sorted(board.GetFootprints(), key=lambda footprint: str(footprint.GetReference()))
     for footprint in footprints:
         field = footprint.Reference()
         designator = str(footprint.GetReference())
-        if field.GetLayer() != pcbnew.F_SilkS or designator == design_sources.MODULE_HOLES_REFERENCE:
+        if designator == design_sources.MODULE_HOLES_REFERENCE:
+            # the hole rows are not an assembled part, and the footprint puts its designator past the -y edge, where it
+            # would print on the panel or be cut [Task 11 ruling]
+            field.SetVisible(False)
+            continue
+        if field.GetLayer() != pcbnew.F_SilkS:
             continue
         outlines = [box for box in (check_board.courtyard_box(footprint), check_board.body_box(footprint)) if box]
         field.SetVisible(True)

@@ -2460,8 +2460,8 @@ def check_silkscreen(board, netlist, report):
     """Task 10 Step 1: the module name and version; the rail-end names; RAIL GND; the USB-only note; the VREF+ resistor's
     note; RESET and BOOT0 at the buttons; every hole's name on the bottom beside it (the owner's question 7 answer: the
     name nearer the holes is the inner row's), and on the top where it fits (reported); the MCU's pin-1 mark; no
-    silkscreen on a pad or a hole; every text within the fab's height and line limits; every reference designator on
-    F.Fab."""
+    silkscreen on a pad or a hole; all silkscreen inside the board outline (a text past the edge prints on the panel or
+    is cut) [Task 11 ruling]; every text within the fab's height and line limits; every reference designator on F.Fab."""
     import pcbnew
     rules = design_sources.read_fabrication_rules()
     minimum_height = float(rules[(design_sources.FABRICATION_LIMIT, "silkscreen text height")])
@@ -2544,6 +2544,14 @@ def check_silkscreen(board, netlist, report):
                 or millimeters(item.GetTextThickness()) < minimum_line - TOLERANCE_MILLIMETERS):
             small.append(f"{owner} '{normalised(item.GetText())}'")
     report.check(not on_pads, f"no silkscreen on a pad or a hole ({len(on_pads)}: {on_pads[:5] or 'none'})")
+    edge = document_box(board.GetBoardEdgesBoundingBox())
+    off_board = []
+    for owner, item in silk_items(board):
+        box = document_box(item.GetBoundingBox())
+        if box[0] < edge[0] or box[1] > edge[1] or box[2] < edge[2] or box[3] > edge[3]:
+            off_board.append(f"{owner} '{normalised(item.GetText()) if hasattr(item, 'GetText') else item.GetClass()}'")
+    report.check(not off_board, f"all silkscreen inside the board outline ({len(off_board)} outside: "
+                                f"{off_board[:5] or 'none'})")
     report.check(not small, f"every silkscreen text at least {minimum_height} mm tall with {minimum_line} mm lines "
                             f"({len(small)} under: {small[:5] or 'none'})")
     no_fabrication = [designator for designator, footprint in footprints.items() if not any(
