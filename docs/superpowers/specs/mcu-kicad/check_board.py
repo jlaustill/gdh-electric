@@ -1759,6 +1759,18 @@ def resistance_milliohms(length_millimeters, width_millimeters, ounces, temperat
     return resistivity * length_millimeters * 1e-3 / (width_millimeters * 1e-3 * thickness) * 1e3
 
 
+def check_supply_pins_joined(board, netlist, report):
+    """Blocks doc §4 B1: every 3V3 pin of the microcontroller joins the others in copper (pin to capacitor or branch,
+    via, L3 pour) by the end of the critical stage, so no supply pin is left to the remaining route [Task 10 ruling]."""
+    microcontroller = design_sources.microcontroller_designator()
+    pins = sorted((str(pad.GetNumber()) for pad in board.FindFootprintByReference(microcontroller).Pads()
+                   if str(pad.GetNetname()) == "3V3"), key=int)
+    reached = nearest_pads(Copper(board, "3V3"), [(microcontroller, pins[0])])
+    apart = [number for number in pins if (microcontroller, number) not in reached]
+    report.check(pins and not apart, f"every 3V3 pin of {microcontroller} ({len(pins)}) joins the others in copper "
+                                     f"(apart: {apart or 'none'})")
+
+
 SWDIO_NET, SWDIO_PIN, SWDIO_HOLE = "PA13", "102", "R-outer-18"  # footprint doc §8 debug cluster
 
 
@@ -1989,6 +2001,7 @@ def check_protection_signals(board, netlist, report):
 CRITICAL_CHECKS = {
     "route_3v3_pour_neck_and_hole_bus": [check_3v3],
     "route_decoupling_and_ground_vias": [check_ground_return, decoupling_join_check(), check_signal_lanes],
+    "route_lone_supply_pins": [check_supply_pins_joined],
     "route_core_supply_trunk": [check_core_trunk],
     "route_microcontroller_switching_supply": [check_switching_supply],
     "route_high_speed_crystal": [crystal_check("HSE crystal")],

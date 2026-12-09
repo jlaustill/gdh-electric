@@ -1589,6 +1589,25 @@ def route_under_body_signals(router):
     router.track("PB3", top, [SWO_WEDGE_VIA, (22.84, 15.24), (25.4, 15.24), (26.2, 16.04)], SIGNAL_WIDTH)
 
 
+# VDD pins with no capacitor of their own, each joined to a neighbouring 3V3 branch on L1 (document mm) [Task 10
+# ruling]. Pin 142 sits between pin 141's GND via inside the pad ring and C20's VCAP pad outside: it goes out over pin
+# 143's toe, 0.16 mm from it and from C20, onto pin 144's branch to C21. A branch inside the MCU box (check_board's
+# supply rule)
+LONE_SUPPLY_PIN_BRANCHES = {"142": [(-5.21, 0.5), (-5.21, 1.5125), (-6.21, 1.5125)]}
+
+
+def route_lone_supply_pins(router):
+    """Blocks doc §4 B1: each LONE_SUPPLY_PIN_BRANCHES pin joins 3V3 copper on L1, after the decoupling joins it lands
+    on. Stops if a segment does not fit."""
+    pcbnew = router.pcbnew
+    for number, points in LONE_SUPPLY_PIN_BRANCHES.items():
+        blocked = [(start, end) for start, end in zip(points, points[1:])
+                   if not router.stub_fits(start, end, "3V3", SIGNAL_WIDTH)]
+        if blocked:
+            raise SystemExit(f"{router.name}: pin {number} branch blocked at {blocked}")
+        router.track("3V3", pcbnew.F_Cu, points, SIGNAL_WIDTH)
+
+
 # SWDIO (PA13, pin 102) on L1 (document mm) [Task 10 ruling]. Boxed in by the VCORE spoke to pin 103 under the body,
 # PA12's stub below and pin 103's capacitor C16 at the pad toe, it runs east under C16 (raised 0.2 mm for it), up inside
 # the USB pair's turn, and between R inner 17 and 18 into R outer 18
@@ -1812,6 +1831,7 @@ FUNCTIONS = {"route_3v3_pour_neck_and_hole_bus": route_3v3_pour_neck_and_hole_bu
              "route_swdio": route_swdio,  # the same
              "route_reset_branch": route_reset_branch,
              "route_decoupling_and_ground_vias": route_decoupling_and_ground_vias,
+             "route_lone_supply_pins": route_lone_supply_pins,
              "route_core_supply_trunk": route_core_supply_trunk,  # after the at-pin vias: it passes between them
              "route_regulator_loops": route_regulator_loops,
              "route_supply_path": route_supply_path,

@@ -7,8 +7,8 @@ C5,-9.875,-15.735,270,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where 
 C6,-9.875,-18.785,270,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 32
 C7,-8.13,-21.18,180,Analog,"blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 35 VREF+; VDDA/VREF+ row [Task 9 ruling: VREF+ and VDDA leave pins 35/36 under the body and out at the corner, VSSA through the pin 32 capacitor's pad gap; the VDDA parts sit inside the VREF+ trace's loop]"
 C8,-11.445,-19.775,90,Analog,"blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 36 VDDA; VDDA/VREF+ row [Task 9 ruling: VREF+ and VDDA leave pins 35/36 under the body and out at the corner, VSSA through the pin 32 capacitor's pad gap; the VDDA parts sit inside the VREF+ trace's loop]"
-C9,-3.71,-22.575,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 42
-C10,3.29,-22.575,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 56
+C9,-3.71,-23.175,0,MCU,"blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 42 [Task 10 ruling: 0.6 mm down, so the bottom-row pins beside it have room for a via under their toes]"
+C10,3.29,-23.175,0,MCU,"blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 56 [Task 10 ruling: 0.6 mm down, so the bottom-row pins beside it have room for a via under their toes]"
 C11,8.74,-22.575,180,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 68 VCAP
 C12,11.84,-22.575,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 71
 C13,15.705,-15.91,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 79
