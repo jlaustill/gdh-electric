@@ -1804,6 +1804,15 @@ def check_supply_pins_joined(board, netlist, report):
                                      f"(apart: {apart or 'none'})")
 
 
+def pads_apart(board, net, anchor):
+    """Every pad of net as (designator, number), and those of them, as "designator.number", that copper does not join
+    to anchor, a (designator, number) pad of the net."""
+    pads = sorted((str(footprint.GetReference()), str(pad.GetNumber())) for footprint in board.GetFootprints()
+                  for pad in footprint.Pads() if str(pad.GetNetname()) == net)
+    reached = nearest_pads(Copper(board, net), [anchor])
+    return pads, [f"{designator}.{number}" for designator, number in pads if (designator, number) not in reached]
+
+
 def charge_pump_check(supply):
     """Power-path doc §3.6: the ideal-diode controller of supply's input ("VIN" or "USB") has its VCAP pin joined to
     both charge-pump capacitors in copper by the end of the critical stage. Left to the remaining route, the VIN supply
@@ -1815,15 +1824,38 @@ def charge_pump_check(supply):
                           if row["Function"].startswith(f"LM74700-Q1 ideal-diode controller for the {supply} input"))
         vcap = next(pad for pad in board.FindFootprintByReference(controller).Pads() if str(pad.GetNumber()) == "1")
         net = str(vcap.GetNetname())
-        pads = sorted((str(footprint.GetReference()), str(pad.GetNumber())) for footprint in board.GetFootprints()
-                      for pad in footprint.Pads() if str(pad.GetNetname()) == net)
-        reached = nearest_pads(Copper(board, net), [(controller, "1")])
-        apart = [f"{designator}.{number}" for designator, number in pads if (designator, number) not in reached]
+        pads, apart = pads_apart(board, net, (controller, "1"))
         report.check(len(pads) > 1 and not apart, f"{net}: {controller} pin 1 joins {len(pads) - 1} capacitor pads in "
                                                   f"copper (apart: {apart or 'none'})")
 
     check_charge_pump.__name__ = f"check_{supply.lower()}_charge_pump"
     return check_charge_pump
+
+
+USB_SWITCH_SETTING_PINS = ("15", "17", "18")  # the USB switch's OVP, ILIM and dVdT pins
+ILIM_COPPER_LIMIT = 7.0  # mm of track from ILIM pin 17 to its resistor [Task 10 ruling]
+
+
+def check_usb_switch_settings(board, netlist, report):
+    """TPS25940A-Q1 datasheet §12.1 (p. 40): R(ILIM), C(dVdT) and the OVP resistors close to their pins, and the ILIM
+    trace as short as possible. By the end of the critical stage the switch's OVP, ILIM and dVdT pins each join every
+    pad of their nets in copper, and the ILIM net has at most ILIM_COPPER_LIMIT mm of track. Left to the remaining route,
+    Freerouting left ILIM and dVdT open, or took ILIM 12 mm round the switch and OVP 15 mm round the TVS [Task 10
+    ruling]."""
+    rows = connections_by_designator()
+    switch = next(designator for designator, row in rows.items()
+                  if row["Function"].startswith("TPS25940A-Q1 over-voltage switch"))
+    nets = {str(pad.GetNumber()): str(pad.GetNetname()) for pad in board.FindFootprintByReference(switch).Pads()}
+    problems = []
+    for number in USB_SWITCH_SETTING_PINS:
+        pads, apart = pads_apart(board, nets[number], (switch, number))
+        if len(pads) < 2 or apart:
+            problems.append(f"{nets[number]} apart: {apart}")
+    limit_copper = track_length(net_tracks(board, nets["17"]))
+    report.check(not problems and limit_copper <= ILIM_COPPER_LIMIT,
+                 f"{switch} pins {', '.join(USB_SWITCH_SETTING_PINS)} join their parts in copper (problems: "
+                 f"{problems or 'none'}); {nets['17']} has {limit_copper:.2f} mm of track (at most "
+                 f"{ILIM_COPPER_LIMIT:g})")
 
 
 INLINE_RAIL_GROUP = "stage:critical:route_inline_rails"
@@ -2118,6 +2150,7 @@ CRITICAL_CHECKS = {
     "route_supply_path": [check_supply_path, check_supply_capacitor_grounds],
     "route_vin_controller": [charge_pump_check("VIN")],
     "route_usb_controller": [charge_pump_check("USB")],
+    "route_usb_switch_settings": [check_usb_switch_settings],
     "route_rail_ground_leg": [check_rail_ground],
     "route_usb_pair": [check_usb_pair],
     "route_swdio": [check_swdio],

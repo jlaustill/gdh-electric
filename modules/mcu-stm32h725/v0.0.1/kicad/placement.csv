@@ -83,7 +83,7 @@ R14,5.033,10.843,0,Power,power-path doc §3.7 constraints 1 and 3; rail-ground g
 R15,0.782,22.902,0,Power,power-path doc §3.7 constraints 1 and 3; rail-ground gate to source
 R16,15.725,15.029,0,USB-C port,"TPS25940-Q1 datasheet §12.1 p. 40, Figure 12-1 p. 41; USB-C doc §4 to §6 (OVP divider at its pin)"
 R17,15.775,13.021,0,USB-C port,"TPS25940-Q1 datasheet §12.1 p. 40, Figure 12-1 p. 41; USB-C doc §4 to §6 (OVP divider at its pin)"
-R18,11,11,0,USB-C port,"TPS25940-Q1 datasheet §12.1 p. 40, Figure 12-1 p. 41; USB-C doc §4 to §6 (ILIM at its pin)"
+R18,12.3,11.6,180,USB-C port,"TPS25940-Q1 datasheet §12.1 p. 40, Figure 12-1 p. 41; USB-C doc §4 to §6 (ILIM at its pin) [Task 10 ruling: turned and moved under U5's south-east corner, ILIM pad up, so ILIM drops straight down on L4: 6.8 mm of track, not 12]"
 R19,8.128,16.647,90,USB-C port,"TPS25940-Q1 datasheet §12.1 p. 40, Figure 12-1 p. 41; USB-C doc §4 to §6 (DEVSLP pull-down)"
 SW1,-16.5,20,90,Buttons,fit-test.scad buttons; footprint doc §8 RESET row; button doc §2 (long axis along y)
 SW2,-8.5,20,90,Buttons,fit-test.scad buttons; footprint doc §8 BOOT0 row; button doc §2 (long axis along y)

@@ -1355,7 +1355,8 @@ SUPPLY_PLACEMENT = {
     "U6": (12.25, 20.88, 90),
     "D3": (16.45, 19.74, 90), "R16": (15.725, 15.029, 0), "U5": (11.151, 15.297, 0), "C46": (8.074, 13.137, 90),
     "SW1": (-16.5, 20.0, 90), "D5": (-16.6, 13.2, 90), "R19": (8.128, 16.647, 90), "C43": (9.415, 7.6, 0),
-    "C44": (9.415, 9.181, 0),
+    "C44": (9.415, 9.181, 0), "R18": (12.3, 11.6, 180), "C49": (14.321, 9.685, 0), "R17": (15.775, 13.021, 0),
+    "C50": (15.677, 11.244, 0),
     "D2": (4.836, 19.05, 90), "U4": (5.725, 8.101, 0), "Q1": (-3.0, 11.5, 0), "Q2": (0.825, 11.699, 90),
     "Q3": (0.532, 15.526, 0), "Q4": (4.55, 13.601, 0), "D1": (-1.2, 19.6, 0), "C47": (-3.2, 14.4, 0),
     "C48": (0.604, 8.686, 0), "U3": (-7.3, 9.903, 0), "R15": (0.782, 22.902, 0),
@@ -1815,23 +1816,60 @@ USB_CONTROLLER_VIAS = [("USB_CHARGE_PUMP", (5.6, 9.05), ("U4",)),
                        ("USB_CHARGE_PUMP", (8.05, 8.4), ("U4", "C43", "C44"))]
 
 
+def lay_pieces(router, what, tracks, vias):
+    """Lays the track pieces (net, layer name, points, width) and via pieces (net, point, courtyards it may enter), or
+    stops, laying nothing, if any piece does not fit."""
+    pcbnew = router.pcbnew
+    layers = {"F.Cu": pcbnew.F_Cu, "B.Cu": pcbnew.B_Cu}
+    blocked = [(net, layer, start, end) for net, layer, points, width in tracks
+               for start, end in zip(points, points[1:])
+               if not router.stub_fits(start, end, net, width, layer=layers[layer])]
+    blocked += [(net, point) for net, point, courtyards in vias
+                if not router.via_fits(point, net, ignore_courtyards=courtyards)]
+    if blocked:
+        raise SystemExit(f"{router.name}: {what} copper blocked at {blocked}")
+    for net, layer, points, width in tracks:
+        router.track(net, layers[layer], points, width)
+    for net, point, _ in vias:
+        router.via(net, point)
+
+
 def route_usb_controller(router):
     """Joins U4's VCAP pin to C43 and C44, and their VBUS_PROTECTED pads to each other (USB_CONTROLLER_*). Stops if a
     piece does not fit."""
-    pcbnew = router.pcbnew
     expect_placement(router, ("U4", "C43", "C44"))
-    layers = {"F.Cu": pcbnew.F_Cu, "B.Cu": pcbnew.B_Cu}
-    blocked = [(net, layer, start, end) for net, layer, points, width in USB_CONTROLLER_TRACKS
-               for start, end in zip(points, points[1:])
-               if not router.stub_fits(start, end, net, width, layer=layers[layer])]
-    blocked += [(net, point) for net, point, courtyards in USB_CONTROLLER_VIAS
-                if not router.via_fits(point, net, ignore_courtyards=courtyards)]
-    if blocked:
-        raise SystemExit(f"{router.name}: USB controller copper blocked at {blocked}")
-    for net, layer, points, width in USB_CONTROLLER_TRACKS:
-        router.track(net, layers[layer], points, width)
-    for net, point, _ in USB_CONTROLLER_VIAS:
-        router.via(net, point)
+    lay_pieces(router, "USB controller", USB_CONTROLLER_TRACKS, USB_CONTROLLER_VIAS)
+
+
+# The USB switch's settings (TPS25940A-Q1 datasheet §12.1, p. 40: the parts close to their pins, the ILIM trace as short
+# as possible), document mm [Task 10 ruling]. ILIM pin 17 and dVdT pin 18 face U6 and the USB pair, OVP pin 15 faces the
+# TVS, and no part fits beside them, so each net hops once on L4 past the switch's east side. R18 stands turned below
+# the switch's south-east corner, ILIM pad up, so ILIM drops straight down on L4. dVdT runs east above the pins and
+# down outside OVP to a via below C49. OVP's L4 hop lies between the other two; on L1 it joins R17, C50 and R16's OVP
+# pad.
+USB_SWITCH_SETTING_TRACKS = [
+    ("USB_CURRENT_LIMIT_SET", "F.Cu", [(11.901, 17.197), (12.076, 17.022), (13.15, 17.022)], SIGNAL_WIDTH),
+    ("USB_CURRENT_LIMIT_SET", "B.Cu", [(13.15, 17.022), (13.15, 12.9)], SIGNAL_WIDTH),
+    ("USB_CURRENT_LIMIT_SET", "F.Cu", [(13.15, 12.9), (13.2125, 11.6)], SIGNAL_WIDTH),
+    ("USB_SWITCH_RAMP", "F.Cu", [(11.401, 17.197), (11.401, 17.485), (11.69, 17.774), (13.8, 17.774)], SIGNAL_WIDTH),
+    ("USB_SWITCH_RAMP", "B.Cu", [(13.8, 17.774), (14.4, 17.174), (14.4, 9.5), (13.546, 8.646), (13.546, 8.6)],
+     SIGNAL_WIDTH),
+    ("USB_SWITCH_RAMP", "F.Cu", [(13.546, 8.6), (13.546, 9.685)], SIGNAL_WIDTH),
+    ("USB_OVERVOLTAGE_SENSE", "F.Cu", [(12.551, 16.047), (13.75, 16.3)], SIGNAL_WIDTH),
+    ("USB_OVERVOLTAGE_SENSE", "B.Cu", [(13.75, 16.3), (13.75, 13.45)], SIGNAL_WIDTH),
+    ("USB_OVERVOLTAGE_SENSE", "F.Cu", [(13.75, 13.45), (14.8625, 13.021), (14.902, 11.244)], SIGNAL_WIDTH),
+    ("USB_OVERVOLTAGE_SENSE", "F.Cu", [(14.8625, 13.254), (16.6375, 15.029)], SIGNAL_WIDTH)]
+USB_SWITCH_SETTING_VIAS = [("USB_CURRENT_LIMIT_SET", (13.15, 17.022), ("U5",)),
+                           ("USB_CURRENT_LIMIT_SET", (13.15, 12.9), ("U5",)),
+                           ("USB_SWITCH_RAMP", (13.8, 17.774), ()), ("USB_SWITCH_RAMP", (13.546, 8.6), ()),
+                           ("USB_OVERVOLTAGE_SENSE", (13.75, 16.3), ()), ("USB_OVERVOLTAGE_SENSE", (13.75, 13.45), ())]
+
+
+def route_usb_switch_settings(router):
+    """Joins U5's ILIM, dVdT and OVP pins to R18, C49 and the OVP resistors and capacitor (USB_SWITCH_SETTING_*). Stops
+    if a piece does not fit."""
+    expect_placement(router, ("U5", "R18", "C49", "R16", "R17", "C50"))
+    lay_pieces(router, "USB switch settings", USB_SWITCH_SETTING_TRACKS, USB_SWITCH_SETTING_VIAS)
 
 
 PGOOD_DOWN_X = 21.9  # between the pour's right edge (20.54) and the R inner pads (23.28)
@@ -2005,6 +2043,7 @@ FUNCTIONS = {"route_3v3_pour_neck_and_hole_bus": route_3v3_pour_neck_and_hole_bu
              "route_supply_path": route_supply_path,
              "route_vin_controller": route_vin_controller,
              "route_usb_controller": route_usb_controller,
+             "route_usb_switch_settings": route_usb_switch_settings,
              "route_rail_ground_leg": route_rail_ground_leg,
              "route_usb_pair": route_usb_pair,
              "route_protection_signals": route_protection_signals}  # last: it threads between all the others
