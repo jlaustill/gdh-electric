@@ -1494,6 +1494,10 @@ def route_supply_path(router):
     router.track("VBUS_PROTECTED", top, [(10.4, 13.25), (9.75, 12.6), (8.4, 12.6)], SUPPLY_WIDTH)
     router.track("VBUS_PROTECTED", top, [(7.6, 12.2), (6.9, 12.9), (6.9, 15.0), (5.6, 16.3)], SUPPLY_WIDTH)
     router.track("VBUS_PROTECTED", top, [(7.5, 11.9), (7.0, 11.4), (7.0, 9.75), (7.0, 9.1)], SUPPLY_WIDTH)
+    # the output capacitor's ground pad to its via between its pads, under its body: the switch's OUT bar, R19 and the
+    # VBUS_PROTECTED tracks leave no spot beside it, and a via in the pad cannot be covered (check_tented_vias)
+    router.track("GND", top, [(8.074, 14.087), (7.9, 13.17)], SUPPLY_WIDTH)
+    router.via("GND", (7.9, 13.17))
     router.track("VBUS_PROTECTED", top, [(7.0, 9.75), (3.3, 9.75), (2.6, 9.75), (1.9, 10.45)], SUPPLY_WIDTH)
     router.track("VBUS_PROTECTED", top, [(3.3, 9.75), (3.3, 7.15), (4.2, 7.15)], SUPPLY_WIDTH)
     # the ORed node: L1 pads to vias, an L3 zone below the bus band and one above, joined on L4 under the band

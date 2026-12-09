@@ -1402,6 +1402,27 @@ def narrow_pad_under(board, track, point, width, step=0.005):
     return False
 
 
+# the supply stacks' capacitors whose ground pad reaches its own GND via on L1 in the critical stage (USB-C doc §5.4)
+SUPPLY_STACK_CAPACITORS = ("VBUS capacitor at the USB-C connector", "Output capacitor at TPS25940A-Q1 OUT")
+
+
+def check_supply_capacitor_grounds(board, netlist, report):
+    """USB-C doc §5.4 "Stack": each capacitor of SUPPLY_STACK_CAPACITORS reaches a GND via from its ground pad over L1
+    tracks by the end of the critical stage. Left to the remaining route, the output capacitor's ground pad had no via
+    spot once vias kept off the pads' openings (check_tented_vias), and it stayed apart from the plane [Task 10
+    ruling]."""
+    import pcbnew
+    rows = connections_by_designator()
+    without = []
+    for prefix in SUPPLY_STACK_CAPACITORS:
+        designator = next(designator for designator, row in rows.items() if row["Function"].startswith(prefix))
+        ground = next(pad for pad in pads_by_designator(board, designator) if str(pad.GetNetname()) == "GND")
+        if not walk_to_vias(board, ground, pcbnew.F_Cu):
+            without.append(designator)
+    report.check(not without, f"each supply-stack capacitor's ground pad reaches its own GND via on L1 "
+                              f"({len(SUPPLY_STACK_CAPACITORS)}; without: {without or 'none'})")
+
+
 def check_supply_path(board, netlist, report):
     """Power-path doc §2.2 "Series stacks" and USB-C doc §5.4 "Stack": pads in the doc's order from each source; Supply
     tracks at least their class width; the ORed-node copper area printed beside constraint 6."""
@@ -2094,7 +2115,7 @@ CRITICAL_CHECKS = {
     "route_low_speed_crystal": [crystal_check("LSE crystal")],
     "route_analog_supply_and_reference": [check_analog, decoupling_join_check(("VDDA", "VREF+"))],
     "route_regulator_loops": [check_regulator],
-    "route_supply_path": [check_supply_path],
+    "route_supply_path": [check_supply_path, check_supply_capacitor_grounds],
     "route_vin_controller": [charge_pump_check("VIN")],
     "route_usb_controller": [charge_pump_check("USB")],
     "route_rail_ground_leg": [check_rail_ground],
