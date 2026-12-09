@@ -437,13 +437,17 @@ def run_freerouting(text, passes, optimize=False, timeout=1800, log=None, settin
 
 
 def session_items(tree):
-    """([(net, layer, width, points)], [(net, point)]): the wires and vias of a Freerouting session, in document mm. The
-    session holds only what Freerouting added, not the design's fixed wiring."""
+    """([(net, layer, width, points)], [(net, point)]): the wires and vias Freerouting added in a session, in document
+    mm. The session repeats the design's fixed wiring, each wire and via marked (type protect); those are on the board
+    already (a repeated via would be a second hole on the first), so they are left out."""
     resolution = 1.0
     wires, vias = [], []
 
     def millimetres(x, y):
         return design_sources.document_position(float(x) / resolution / 1000, -float(y) / resolution / 1000)
+
+    def fixed(item):
+        return any(isinstance(part, list) and part[:2] == ["type", "protect"] for part in item[1:])
 
     def walk(node):
         nonlocal resolution
@@ -453,12 +457,14 @@ def session_items(tree):
             resolution = float(node[2])
         if node[0] == "net" and len(node) > 1:
             for item in node[2:]:
-                if isinstance(item, list) and item and item[0] == "wire":
+                if not (isinstance(item, list) and item) or fixed(item):
+                    continue
+                if item[0] == "wire":
                     path = next(part for part in item[1:] if isinstance(part, list) and part[0] == "path")
                     values = path[3:]
                     wires.append((str(node[1]), str(path[1]), float(path[2]) / resolution / 1000,
                                   [millimetres(values[index], values[index + 1]) for index in range(0, len(values) - 1, 2)]))
-                if isinstance(item, list) and item and item[0] == "via":
+                if item[0] == "via":
                     vias.append((str(node[1]), millimetres(item[2], item[3])))
             return
         for child in node[1:]:

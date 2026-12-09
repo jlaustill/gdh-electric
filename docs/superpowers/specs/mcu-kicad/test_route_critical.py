@@ -155,3 +155,44 @@ def test_freerouting_runs_on_one_thread_so_a_design_routes_the_same_every_time()
     assert "--router.autorouter.max_threads=1" in command
     assert command[-1] == "--router.neck_width_um=150"
     assert command[command.index("-mp") + 1] == "5"
+
+
+SESSION_WITH_FIXED_WIRING = """(session board
+  (routes
+    (resolution um 10)
+    (network_out
+      (net PA0
+        (wire
+          (path B.Cu 2000
+            1362000 -1196000
+            1437700 -1196000
+          )
+        )
+        (wire
+          (path F.Cu 2000
+            1437900 -1203900
+            1437900 -1208225
+          )
+          (type protect)
+        )
+        (via "Via[0-3]_600:300_um" 1286000 -1151500
+          (type protect)
+        )
+        (via "Via[0-3]_600:300_um" 1362000 -1196000
+        )
+      )
+    )
+  )
+)"""
+
+
+def test_session_items_leaves_out_the_fixed_wiring_a_session_repeats():
+    """A Freerouting session repeats the design's fixed wires and vias, marked (type protect). They are on the board
+    already: a repeated via is a second hole on the first (DRC holes_co_located), so only what Freerouting added comes
+    back (Task 10)."""
+    import s_expression
+    wires, vias = route_critical.session_items(s_expression.parse(SESSION_WITH_FIXED_WIRING))
+    assert [(net, layer) for net, layer, _, _ in wires] == [("PA0", "B.Cu")]
+    assert len(vias) == 1
+    net, (x, y) = vias[0]
+    assert net == "PA0" and (round(x, 2), round(y, 2)) == (-13.8, -19.6)
