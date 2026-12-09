@@ -197,6 +197,24 @@ Research and alternates: `2026-12-05-mcu-crystal-research.md`. Datasheets: `modu
   2026-12-06, D7 (b)]: ESDA6V1LY on both, D5 on NRST and D6 on BOOT0**, so the BOOT0 hole is limited to 0–5 V (§8 BOOT0 note, §9).
   The BOM carries option (b) in one row [Task 7c, 2026-12-06]; option (a), ESDA14V2LY on BOOT0, is the record (circuit-blocks §6.6).
 - ~~Spec amendments~~ approved by the owner 2026-12-05 and made in `spec/README.md` (Part 1 §3, Part 2 §1, §5).
+- ~~Deferred layout items the KiCad plan owned~~ **Closed [KiCad plan Task 12, 2026-12-09]**, each by the task named
+  (`docs/superpowers/plans/2026-12-06-mcu-kicad-schematic-layout.md`):
+  - the Datasheet-field check: `check_netlist.py`'s `datasheet links` check (Task 2);
+  - the module-holes footprint: the missing-courtyard flag `allow_missing_courtyard` (Task 6), and its exclusion from the BOM
+    and the position files (Task 7), checked against `BOM.csv` and `PickAndPlace.csv` by `check_outputs.py` (Task 12);
+  - the thermal vias under U5: TI's pattern, covered on the bottom [user, 2026-12-06, KiCad plan question 3]; footprint
+    (Task 6) and the order notes in `kicad/fabrication-notes.md` (Task 10);
+  - the J1 shell-leg method: the assembler solders them as through-hole legs and trims them flush, the owner as the fallback
+    [user, 2026-12-06, KiCad plan question 4]; the order notes (Task 10);
+  - the rail silkscreen word: "RAIL GND" (§9; footprint generator, Task 6; on two lines, Task 8);
+  - the J1 shell termination: straight to module ground [user, 2026-12-06, KiCad plan question 1]; the connection table
+    (Task 4), and on the board the DRC with schematic parity passes (Task 10);
+  - the designator table: `2026-12-06-mcu-designator-table.md` (Task 5);
+  - the 3V3-hole bus rise figure and the inner-pad note: recomputed from the built board in `kicad/fabrication-notes.md`
+    "As-built figures" (Task 9); inner-layer pads kept (Task 6), in the order notes (Task 10);
+  - the ground-leg MOSFET copper: separate tracks and vias (Task 9) and an L1 fill keep-out round each MOSFET's ground
+    copper (Task 10) (§9).
+  The bench tests and the owner to-dos in §9 stay open.
 
 ## 8. Pin map **[user, 2026-12-06]**
 
@@ -901,9 +919,12 @@ it is listed here. Each line points to the doc that holds the evidence. This lis
   receptacle. At the +y end the VIN and RAIL / GND labels sit half a pitch higher, RAIL / GND 0.6 mm further left, and
   "half pitch" 1.2 mm higher [user, 2026-12-07: "move up and to left a bit", "up a bit"], so no label touches the
   receptacle's or the BOOT0 button's pads (`fit-test.scad` top markings; checked on the board by `check_board.py`).
+  **Closed [KiCad plan Task 12]:** printed by the footprint generator (KiCad plan Task 6), on two lines (Task 8).
 - **Ground-leg MOSFETs: separate copper [user, 2026-12-06, KiCad plan question 5].** The two rail-ground-leg MOSFETs get their own
   copper and vias, so they do not heat each other. Accepted: a single MOSFET that fails open is not detected (detecting it needs a
   circuit outside this module's scope). See `2026-12-05-mcu-power-path-parts.md` §2.5.
+  **Closed [KiCad plan Task 12]:** built as separate tracks and vias (KiCad plan Task 9), with an L1 fill keep-out round each
+  MOSFET's ground copper (Task 10).
 - **GND holes in the rows: 7 [user, 2026-12-06, item 9].** Three on each outer row and one on L inner (position 10). The other five
   inner-row grounds carry the protection-chip signals, so a carrier that uses inner-row signals takes its ground from the nearest
   outer-row GND hole (§3, §8 rationale "GND").
@@ -1018,7 +1039,9 @@ it is listed here. Each line points to the doc that holds the evidence. This lis
   - **Sourcing.** See the per-row sourcing list above.
 - **Assembly step [Task 7b, 2026-12-06]: trim J1 shell legs flush with the bottom face.** The Molex 201267-0005 shell legs
   reach 2.30 mm below the seating plane, about 0.70 mm proud of the 1.60 mm board. Trimmed flush, they meet the flat-bottom
-  constraint. See `2026-12-05-mcu-usb-c-parts.md` §0.
+  constraint. See `2026-12-05-mcu-usb-c-parts.md` §0. **Method closed [user, 2026-12-06, KiCad plan question 4]:** the assembler
+  solders the legs as through-hole legs and trims them flush; if the assembler declines, the owner does. It is in the order notes
+  (`kicad/fabrication-notes.md`, KiCad plan Task 10).
 - **Open owner to-dos, in one list [Task 7c, 2026-12-06]:**
   1. Coilcraft's hot Isat for L2 XAL5030-222MEC, or a bench measurement (power-path §3.6).
   2. Download the TDK per-part PDFs for every TDK code (`2026-12-05-mcu-passives.md` §8 item 1).
