@@ -1589,11 +1589,37 @@ def route_under_body_signals(router):
     router.track("PB3", top, [SWO_WEDGE_VIA, (22.84, 15.24), (25.4, 15.24), (26.2, 16.04)], SIGNAL_WIDTH)
 
 
+# The VIN ideal-diode controller's charge pump (power-path doc §3.6), document mm [Task 10 ruling]. C41 and C42 stand
+# beside U3, VCAP pads level with VCAP pin 1 and VIN pads level with EN pin 3 (also VIN), so the VCAP joins are laid
+# before any VIN branch can wall pin 1 in. GND pin 2 leaves down between U3's pad rows to a via clear of the L3 3V3
+# trunk. The remaining route joins the VIN pads to the rest of VIN (round C42 and C45, over U3 to ANODE pin 6)
+VIN_CONTROLLER_TRACKS = [("VIN_CHARGE_PUMP", [(-11.81, 10.678), (-10.2, 10.678), (-8.438, 10.853)], SIGNAL_WIDTH),
+                         ("VIN", [(-11.81, 9.128), (-10.2, 9.128), (-8.438, 8.953)], SUPPLY_WIDTH),
+                         ("GND", [(-8.438, 9.903), (-7.3, 9.903), (-7.3, 7.8), (-6.95, 7.45)], SIGNAL_WIDTH)]
+VIN_CONTROLLER_VIAS = [("GND", (-6.95, 7.45))]
+
+
+def route_vin_controller(router):
+    """Joins U3's VCAP pin to C41 and C42, their VIN pads to EN pin 3, and GND pin 2 to a via (VIN_CONTROLLER_*). Stops
+    if a piece does not fit."""
+    pcbnew = router.pcbnew
+    expect_placement(router, ("U3",))
+    blocked = [(net, start, end) for net, points, width in VIN_CONTROLLER_TRACKS
+               for start, end in zip(points, points[1:]) if not router.stub_fits(start, end, net, width)]
+    blocked += [(net, point) for net, point in VIN_CONTROLLER_VIAS if not router.via_fits(point, net)]
+    if blocked:
+        raise SystemExit(f"{router.name}: VIN controller copper blocked at {blocked}")
+    for net, points, width in VIN_CONTROLLER_TRACKS:
+        router.track(net, pcbnew.F_Cu, points, width)
+    for net, point in VIN_CONTROLLER_VIAS:
+        router.via(net, point)
+
+
 # VDD pins with no capacitor of their own, each joined to a neighbouring 3V3 branch on L1 (document mm) [Task 10
 # ruling]. Pin 142 sits between pin 141's GND via inside the pad ring and C20's VCAP pad outside: it goes out over pin
-# 143's toe, 0.16 mm from it and from C20, onto pin 144's branch to C21. A branch inside the MCU box (check_board's
-# supply rule)
-LONE_SUPPLY_PIN_BRANCHES = {"142": [(-5.21, 0.5), (-5.21, 1.5125), (-6.21, 1.5125)]}
+# 143's toe, 0.16 mm from it and from C20, and ends in pin 144's pad (pin 144's own join to C21 is freerouted, so its
+# path varies). A branch inside the MCU box (check_board's supply rule)
+LONE_SUPPLY_PIN_BRANCHES = {"142": [(-5.21, 0.5), (-5.21, 1.5125), (-6.21, 1.5125), (-6.21, 0.5)]}
 
 
 def route_lone_supply_pins(router):
@@ -1835,6 +1861,7 @@ FUNCTIONS = {"route_3v3_pour_neck_and_hole_bus": route_3v3_pour_neck_and_hole_bu
              "route_core_supply_trunk": route_core_supply_trunk,  # after the at-pin vias: it passes between them
              "route_regulator_loops": route_regulator_loops,
              "route_supply_path": route_supply_path,
+             "route_vin_controller": route_vin_controller,
              "route_rail_ground_leg": route_rail_ground_leg,
              "route_usb_pair": route_usb_pair,
              "route_protection_signals": route_protection_signals}  # last: it threads between all the others
