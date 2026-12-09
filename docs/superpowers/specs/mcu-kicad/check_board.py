@@ -1802,23 +1802,36 @@ def check_vin_charge_pump(board, netlist, report):
 
 INLINE_RAIL_GROUP = "stage:critical:route_inline_rails"
 # the MCU pins each rail passes between where it crosses a pad row: the bottom row's seam, where the left fan turns west
-# and the right fan east, and the top row beside the USB pair's split, where only pin 124 of the left-going pins lies
-# east of VIN [Task 10 ruling]
-INLINE_RAIL_CROSSINGS = {"bottom": ("60", "63"), "top": ("125", "120")}
+# and the right fan east, and the top row just west of the USB pair's split, where only pins 124-126 of the left-going
+# pins lie east of VIN [Task 10 ruling]
+INLINE_RAIL_CROSSINGS = {"bottom": ("60", "63"), "top": ("127", "123")}
 
 
 def check_inline_rails(board, netlist, report):
     """Footprint doc §2 "the two groups are wired together": each in-line rail hole (VIN and RAIL_GND, the end opposite
     the USB-C) joins its half-pitch holes in copper by the end of the critical stage. Left to the remaining route, the
     supply run took RAIL_GND round the right side through the fan [Task 10 ruling]. Each rail crosses the MCU's bottom
-    and top pad rows only between the pins INLINE_RAIL_CROSSINGS names."""
-    module = board.FindFootprintByReference(design_sources.MODULE_HOLES_REFERENCE)
-    apart = {}
+    and top pad rows only between the pins INLINE_RAIL_CROSSINGS names. Fed from the in-line holes alone (the only end
+    with pins on an in-line breadboard), each net meets the VIN TVS before its MOSFETs: VIN the ideal diode, RAIL_GND
+    the ground leg (power-path doc §2.2 and §2.5)."""
+    module_reference = design_sources.MODULE_HOLES_REFERENCE
+    module = board.FindFootprintByReference(module_reference)
+    rows = connections_by_designator()
+    tvs = next(designator for designator, row in rows.items()
+               if row["Function"].startswith("Bidirectional TVS across the VIN"))
+    mosfets = {net: [designator for designator, row in rows.items() if row["Function"].startswith(prefix)]
+               for net, prefix in (("VIN", "VIN ideal-diode MOSFET"), ("RAIL_GND", "Rail-ground MOSFET"))}
+    apart, order = {}, {}
     for net in ("VIN", "RAIL_GND"):
         holes = [str(pad.GetNumber()) for pad in module.Pads() if str(pad.GetNetname()) == net]
-        reached = nearest_pads(Copper(board, net), [(design_sources.MODULE_HOLES_REFERENCE, holes[0])])
-        apart[net] = [number for number in holes
-                      if (design_sources.MODULE_HOLES_REFERENCE, number) not in reached]
+        copper = Copper(board, net)
+        reached = nearest_pads(copper, [(module_reference, holes[0])])
+        apart[net] = [number for number in holes if (module_reference, number) not in reached]
+        inline_holes = [(module_reference, number) for number in holes if number.startswith("in-line-")]
+        from_inline = nearest_pads(copper, inline_holes)
+        first = [value for (designator, _), value in from_inline.items() if designator == tvs]
+        then = [value for (designator, _), value in from_inline.items() if designator in mosfets[net]]
+        order[net] = bool(first) and bool(then) and max(first) < min(then)
     microcontroller = design_sources.microcontroller_designator()
     pads = {str(pad.GetNumber()): pad_center(pad) for pad in pads_by_designator(board, microcontroller)}
     outside = []
@@ -1832,11 +1845,11 @@ def check_inline_rails(board, netlist, report):
                 x = start[0] + (row_y - start[1]) * (end[0] - start[0]) / (end[1] - start[1])
                 if not low < x < high:
                     outside.append(f"{track.GetNetname()} {row} row at x {x:.2f}")
-    report.check(tracks and not any(apart.values()) and not outside,
-                 f"in-line rail holes joined to their half-pitch holes in copper (apart: {apart}); the rails cross the "
-                 f"bottom pad row between pins {INLINE_RAIL_CROSSINGS['bottom']} and the top between pins "
-                 f"{INLINE_RAIL_CROSSINGS['top']} (outside: {outside or 'none'}; {len(tracks)} tracks in "
-                 f"{INLINE_RAIL_GROUP})")
+    report.check(tracks and not any(apart.values()) and not outside and all(order.values()),
+                 f"in-line rail holes joined to their half-pitch holes in copper (apart: {apart}); from the in-line "
+                 f"holes {tvs} before the MOSFETs {mosfets} ({order}); the rails cross the bottom pad row between pins "
+                 f"{INLINE_RAIL_CROSSINGS['bottom']} and the top between pins {INLINE_RAIL_CROSSINGS['top']} (outside: "
+                 f"{outside or 'none'}; {len(tracks)} tracks in {INLINE_RAIL_GROUP})")
 
 
 SWDIO_NET, SWDIO_PIN, SWDIO_HOLE = "PA13", "102", "R-outer-18"  # footprint doc §8 debug cluster
