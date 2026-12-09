@@ -1258,6 +1258,38 @@ def segment_hits_box(start, end, box):
     return any(first_hit(start, end, corners[index], corners[(index + 1) % 4]) is not None for index in range(4))
 
 
+BOTTOM_LEFT_STRIP = 2.5  # mm east of the inner hole column's pads kept free of critical copper, rows 7 to 9 [Task 10 ruling]
+
+
+def check_bottom_left_strip(board, netlist, report):
+    """The VREF+ climb and its guards keep a strip BOTTOM_LEFT_STRIP wide free of critical-stage copper, east of the L
+    inner pads from L inner 7's centre to L inner 9's pad. PA0-PA4 run north through it to the hole gaps beside L inner 8,
+    and two of them drop to L4 there: with the climb in the corridor's middle, its west guard and a stitching via left
+    1.74 mm, which takes four tracks and no via [Task 10 ruling]."""
+    import pcbnew
+    holes = {str(pad.GetNumber()): pad for pad in board.FindFootprintByReference(design_sources.MODULE_HOLES_REFERENCE).Pads()}
+    row7, row9 = holes["L-inner-7"], holes["L-inner-9"]
+    radius = millimeters(row9.GetSize(pcbnew.F_Cu).x) / 2
+    left = document_point_of(row9.GetPosition())[0] + radius
+    bottom = document_point_of(row7.GetPosition())[1]
+    top = document_point_of(row9.GetPosition())[1] - radius
+    box = pcbnew.BOX2I(pcbnew.VECTOR2I(pcbnew.FromMM(150 + left), pcbnew.FromMM(100 - top)),
+                       pcbnew.VECTOR2L(pcbnew.FromMM(BOTTOM_LEFT_STRIP), pcbnew.FromMM(top - bottom)))
+    outline = pcbnew.SHAPE_RECT(box)
+    inside = []
+    for item in board.GetTracks():
+        group = item.GetParentGroup()
+        if not group or not str(group.GetName()).startswith("stage:critical:"):
+            continue
+        for layer in (pcbnew.F_Cu, pcbnew.B_Cu):
+            if item.IsOnLayer(layer) and item.GetEffectiveShape(layer).Collide(outline, 0):
+                inside.append(f"{item.GetClass()} {item.GetNetname()} at {document_point_of(item.GetPosition())}")
+                break
+    report.check(not inside, f"no critical copper within {BOTTOM_LEFT_STRIP:g} mm east of the L inner pads from row 7 to "
+                             f"row 9 (x {left:.2f} to {left + BOTTOM_LEFT_STRIP:.2f}, y {bottom:.2f} to {top:.2f}; inside: "
+                             f"{inside[:6] or 'none'}{' ...' if len(inside) > 6 else ''})")
+
+
 def check_analog(board, netlist, report):
     """Footprint doc §8 VDDA/VREF+ row: the VREF+ trace has GND on both sides; blocks doc §4 B7: VSSA joins the plane at the
     VDDA capacitors."""
@@ -2145,7 +2177,8 @@ CRITICAL_CHECKS = {
     "route_microcontroller_switching_supply": [check_switching_supply],
     "route_high_speed_crystal": [crystal_check("HSE crystal")],
     "route_low_speed_crystal": [crystal_check("LSE crystal")],
-    "route_analog_supply_and_reference": [check_analog, decoupling_join_check(("VDDA", "VREF+"))],
+    "route_analog_supply_and_reference": [check_analog, decoupling_join_check(("VDDA", "VREF+")),
+                                          check_bottom_left_strip],
     "route_regulator_loops": [check_regulator],
     "route_supply_path": [check_supply_path, check_supply_capacitor_grounds],
     "route_vin_controller": [charge_pump_check("VIN")],

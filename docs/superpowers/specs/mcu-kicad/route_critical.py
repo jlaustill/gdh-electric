@@ -1297,7 +1297,10 @@ def route_analog_supply_and_reference(router):
                          if str(footprint.GetReference()) != design_sources.MODULE_HOLES_REFERENCE
                          for pad in footprint.Pads() if pad_box(pad)[0] > corridor_left
                          and pad_box(pad)[2] < target_at[1] and pad_box(pad)[3] > hse_leg_y)
-    climb_x = (corridor_left + corridor_right) / 2
+    # the climb hugs the corridor's east side, just outside the HSE guard area, leaving the strip beside the inner holes to
+    # PA0-PA4 (check_bottom_left_strip) [Task 10 ruling]
+    area_left = area_box.GetLeft() / 1e6 - 150
+    climb_x = min(corridor_right - clearance - GUARD_WIDTH / 2 - VREF_GUARD_PITCH, area_left - VREF_WIDTH / 2 - 0.11)
     if corridor_right - corridor_left < 2 * VREF_GUARD_PITCH + GUARD_WIDTH + 2 * clearance:
         raise SystemExit(f"route_analog_supply_and_reference: corridor {corridor_left:.2f}..{corridor_right:.2f} too narrow")
     pitch = target_at[1] - max(router.at(pad)[1] for pad in inner_row if router.at(pad)[1] < target_at[1])
@@ -1328,7 +1331,8 @@ def route_analog_supply_and_reference(router):
     for pad in inner_row:
         if str(pad.GetNetname()) == "GND" and hse_leg_y < router.at(pad)[1] < turn_y:
             router.track("GND", pcbnew.F_Cu, [(climb_x - VREF_GUARD_PITCH, router.at(pad)[1]), router.at(pad)], GUARD_WIDTH)
-    stitched = guard_vias(router, outer, away=+1) + guard_vias(router, upper, away=-1)
+    # the west guard is stitched only south of the climb: its vias would stand in the strip beside the inner holes
+    stitched = guard_vias(router, outer[:-len(entry.outer)], away=+1) + guard_vias(router, upper, away=-1)
     # last, inside the loop: the bead's 3V3 via into the L3 pour, and the VSSA capacitor's plane via
     bead_supply = router.pads_on(bead, "3V3")[0]
     pour = next(zone for zone in router.board.Zones() if str(zone.GetZoneName()) == POUR_NAME)
