@@ -1783,21 +1783,26 @@ def check_supply_pins_joined(board, netlist, report):
                                      f"(apart: {apart or 'none'})")
 
 
-def check_vin_charge_pump(board, netlist, report):
-    """Power-path doc §3.6: the VIN ideal-diode controller's VCAP pin joins both charge-pump capacitors in copper by the
-    end of the critical stage. Left to the remaining route, the supply run's VIN branches walled the pin in [Task 10
-    ruling]."""
-    rows = connections_by_designator()
-    controller = next(designator for designator, row in rows.items()
-                      if row["Function"].startswith("LM74700-Q1 ideal-diode controller for the VIN input"))
-    vcap = next(pad for pad in board.FindFootprintByReference(controller).Pads() if str(pad.GetNumber()) == "1")
-    net = str(vcap.GetNetname())
-    pads = sorted((str(footprint.GetReference()), str(pad.GetNumber())) for footprint in board.GetFootprints()
-                  for pad in footprint.Pads() if str(pad.GetNetname()) == net)
-    reached = nearest_pads(Copper(board, net), [(controller, "1")])
-    apart = [f"{designator}.{number}" for designator, number in pads if (designator, number) not in reached]
-    report.check(len(pads) > 1 and not apart,
-                 f"{net}: {controller} pin 1 joins {len(pads) - 1} capacitor pads in copper (apart: {apart or 'none'})")
+def charge_pump_check(supply):
+    """Power-path doc §3.6: the ideal-diode controller of supply's input ("VIN" or "USB") has its VCAP pin joined to
+    both charge-pump capacitors in copper by the end of the critical stage. Left to the remaining route, the VIN supply
+    run's branches walled the VIN controller's pin in, and Freerouting reached the USB controller's pin only by a via in
+    its pad [Task 10 rulings]."""
+    def check_charge_pump(board, netlist, report):
+        rows = connections_by_designator()
+        controller = next(designator for designator, row in rows.items()
+                          if row["Function"].startswith(f"LM74700-Q1 ideal-diode controller for the {supply} input"))
+        vcap = next(pad for pad in board.FindFootprintByReference(controller).Pads() if str(pad.GetNumber()) == "1")
+        net = str(vcap.GetNetname())
+        pads = sorted((str(footprint.GetReference()), str(pad.GetNumber())) for footprint in board.GetFootprints()
+                      for pad in footprint.Pads() if str(pad.GetNetname()) == net)
+        reached = nearest_pads(Copper(board, net), [(controller, "1")])
+        apart = [f"{designator}.{number}" for designator, number in pads if (designator, number) not in reached]
+        report.check(len(pads) > 1 and not apart, f"{net}: {controller} pin 1 joins {len(pads) - 1} capacitor pads in "
+                                                  f"copper (apart: {apart or 'none'})")
+
+    check_charge_pump.__name__ = f"check_{supply.lower()}_charge_pump"
+    return check_charge_pump
 
 
 INLINE_RAIL_GROUP = "stage:critical:route_inline_rails"
@@ -2090,7 +2095,8 @@ CRITICAL_CHECKS = {
     "route_analog_supply_and_reference": [check_analog, decoupling_join_check(("VDDA", "VREF+"))],
     "route_regulator_loops": [check_regulator],
     "route_supply_path": [check_supply_path],
-    "route_vin_controller": [check_vin_charge_pump],
+    "route_vin_controller": [charge_pump_check("VIN")],
+    "route_usb_controller": [charge_pump_check("USB")],
     "route_rail_ground_leg": [check_rail_ground],
     "route_usb_pair": [check_usb_pair],
     "route_swdio": [check_swdio],

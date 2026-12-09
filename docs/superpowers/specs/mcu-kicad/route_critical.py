@@ -1354,7 +1354,8 @@ SUPPLY_PLACEMENT = {
     "J1": (13.97, 31.59, 180), "C39": (8.8, 24.62, 270), "R8": (12.45, 25.25, 270), "R7": (15.35, 25.213, 270),
     "U6": (12.25, 20.88, 90),
     "D3": (16.45, 19.74, 90), "R16": (15.725, 15.029, 0), "U5": (11.151, 15.297, 0), "C46": (8.074, 13.137, 90),
-    "SW1": (-16.5, 20.0, 90), "D5": (-16.6, 13.2, 90), "R19": (8.128, 16.647, 90), "C43": (7.907, 19.911, 90),
+    "SW1": (-16.5, 20.0, 90), "D5": (-16.6, 13.2, 90), "R19": (8.128, 16.647, 90), "C43": (9.415, 7.6, 0),
+    "C44": (9.415, 9.181, 0),
     "D2": (4.836, 19.05, 90), "U4": (5.725, 8.101, 0), "Q1": (-3.0, 11.5, 0), "Q2": (0.825, 11.699, 90),
     "Q3": (0.532, 15.526, 0), "Q4": (4.55, 13.601, 0), "D1": (-1.2, 19.6, 0), "C47": (-3.2, 14.4, 0),
     "C48": (0.604, 8.686, 0), "U3": (-7.3, 9.903, 0), "R15": (0.782, 22.902, 0),
@@ -1796,6 +1797,39 @@ FLT_RUN_Y = 27.1  # just above the bus band (26.9), 0.18 mm below J1's lower shi
 IMON_RUN_Y = 31.0  # between J1's vias (tops at 30.55) and its upper shield legs (31.49)
 DEVSLP_RUN_Y = 34.6  # above the ORed node's upper L3 area (34.0) and the rail holes, 0.86 mm inside the edge
 PGOOD_RUN_Y = 3.125  # the slot between the 3V3 pour's top (2.84) and the bus's bottom (3.41)
+# The USB ideal-diode controller's charge pump (power-path doc §3.6), document mm [Task 10 ruling]. C43 stands below
+# C44, pad for pad. VCAP pin 1 is walled in on L1 by VBUS_PROTECTED (over the package to the USB MOSFET's source and
+# down its west side to EN pin 3), so it leaves by a via between U4's pad columns, clear of pin 1's soldermask opening,
+# runs east on L4 and comes up between the two VCAP pads' ends. The capacitors' VBUS_PROTECTED pads are joined to each
+# other; the remaining route joins them to the rest of the net. A track piece is (net, layer, points, width); a via
+# piece is (net, point, courtyards it may enter)
+USB_CONTROLLER_TRACKS = [("USB_CHARGE_PUMP", "F.Cu", [(4.585, 9.05), (5.6, 9.05)], SIGNAL_WIDTH),
+                         ("USB_CHARGE_PUMP", "B.Cu", [(5.6, 9.05), (7.4, 9.05), (8.05, 8.4)], SIGNAL_WIDTH),
+                         ("USB_CHARGE_PUMP", "F.Cu", [(8.64, 9.181), (8.05, 8.4), (8.64, 7.6)], SIGNAL_WIDTH),
+                         ("VBUS_PROTECTED", "F.Cu", [(10.19, 7.6), (10.19, 9.181)], SUPPLY_WIDTH)]
+USB_CONTROLLER_VIAS = [("USB_CHARGE_PUMP", (5.6, 9.05), ("U4",)),
+                       ("USB_CHARGE_PUMP", (8.05, 8.4), ("U4", "C43", "C44"))]
+
+
+def route_usb_controller(router):
+    """Joins U4's VCAP pin to C43 and C44, and their VBUS_PROTECTED pads to each other (USB_CONTROLLER_*). Stops if a
+    piece does not fit."""
+    pcbnew = router.pcbnew
+    expect_placement(router, ("U4", "C43", "C44"))
+    layers = {"F.Cu": pcbnew.F_Cu, "B.Cu": pcbnew.B_Cu}
+    blocked = [(net, layer, start, end) for net, layer, points, width in USB_CONTROLLER_TRACKS
+               for start, end in zip(points, points[1:])
+               if not router.stub_fits(start, end, net, width, layer=layers[layer])]
+    blocked += [(net, point) for net, point, courtyards in USB_CONTROLLER_VIAS
+                if not router.via_fits(point, net, ignore_courtyards=courtyards)]
+    if blocked:
+        raise SystemExit(f"{router.name}: USB controller copper blocked at {blocked}")
+    for net, layer, points, width in USB_CONTROLLER_TRACKS:
+        router.track(net, layers[layer], points, width)
+    for net, point, _ in USB_CONTROLLER_VIAS:
+        router.via(net, point)
+
+
 PGOOD_DOWN_X = 21.9  # between the pour's right edge (20.54) and the R inner pads (23.28)
 PG_RUN_Y, PG_DOWN_X = 31.5, -20.5  # above the bus's left end (31.0); outboard of its left edge (-19.89)
 
@@ -1966,6 +2000,7 @@ FUNCTIONS = {"route_3v3_pour_neck_and_hole_bus": route_3v3_pour_neck_and_hole_bu
              "route_regulator_loops": route_regulator_loops,
              "route_supply_path": route_supply_path,
              "route_vin_controller": route_vin_controller,
+             "route_usb_controller": route_usb_controller,
              "route_rail_ground_leg": route_rail_ground_leg,
              "route_usb_pair": route_usb_pair,
              "route_protection_signals": route_protection_signals}  # last: it threads between all the others
