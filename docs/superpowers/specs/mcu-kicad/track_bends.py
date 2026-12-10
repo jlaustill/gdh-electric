@@ -7,7 +7,7 @@ allowed, only the bends are limited]:
   2. Junction. Where three or more meet, or a segment ends on the middle of another, no two of them lie less than
      JUNCTION_LIMIT (90 degrees) apart: a tee, or a fork with its arms spread.
   3. Corner cut. Bends that lie closer together along the track than CUT_SPAN track widths count as one bend, so a
-     right angle with a 0.07 mm diagonal across it is still a right angle [proposed: one track width].
+     right angle with a 0.07 mm diagonal across it is still a right angle [owner, 2026-12-10: accepted at checkpoint 4].
 A meeting point inside a pad or a via of the net is not judged: that copper covers the bend. Segments of one net that
 lie along each other are one piece of copper, not a bend.
 
@@ -33,7 +33,9 @@ import sys
 BEND_LIMIT = 45.0  # degrees a track may turn at one bend [owner, 2026-12-10]
 JUNCTION_LIMIT = 90.0  # degrees between any two tracks at a junction [owner, 2026-12-10: tees allowed]
 ANGLE_TOLERANCE = 0.05  # degrees: a diagonal laid on whole nanometres is 45 degrees to well within this
-CUT_SPAN = 1.0  # track widths: bends closer together along the track than this count as one bend [proposed]
+# track widths: bends closer together along the track than this count as one bend [owner, 2026-12-10: accepted at
+# checkpoint 4]
+CUT_SPAN = 1.0
 POINT_TOLERANCE = 0.001  # mm: two points closer than this are one point
 DEFAULT_CUT = 0.5  # mm a corner cut takes off each leg where the legs and the copper around it allow
 CUT_WIDTHS = 1.5  # track widths a corner cut takes off each leg where that is more than DEFAULT_CUT

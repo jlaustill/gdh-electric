@@ -7,7 +7,7 @@ maze searches in scratch steps, and the whole board routed with them (the census
 data, row by row: the left row's fanout to the M1 holes, VBAT's L1 run to L outer 18, the bottom-left and top-left
 escapes and PD6 (each row's Source names its step). Since the in-line rails were widened [owner, 2026-12-10: "widen"]
 it also lays the right row's fan-out from pin 73 to pin 99 and the bottom row's right half (pins 61 to 72), as the
-remaining stage had laid them on the board of commit c7d5ff8 [proposed, for the owner's checkpoint 4 review]: with
+remaining stage had laid them on the board of commit c7d5ff8 [owner, 2026-12-10: accepted at checkpoint 4]: with
 less room under the package, Freerouting no longer brought every one of those pins out within the via budget, and the
 old routes still fit, a few moved by a fraction of a millimetre (their rows' Sources say which). Freerouting is left
 the reset net and the nets of the power section. Deletes group stage:escape, then lays every row in it, each item and

@@ -59,9 +59,9 @@ layer through two vias at a time. With the vias counted, that is about 39 mΩ on
 55 and 51 mΩ at 125 °C. Fed from the in-line end at 0.97 A (1.2 A out, 4.4 V in), the two legs drop about 0.10 V and
 dissipate about 0.10 W hot, and the rail-GND pins at that end sit up to about 0.09 V from module ground: the ≤ 37 mV of
 the ground-leg MOSFETs (power-path doc §2.5) plus the link. The half-pitch end feeds the power path directly.
-`check_board.py` holds each leg to at most 45 mΩ at 20 °C **[proposed]**, the as-built figures with a little room (as
-built: `kicad/fabrication-notes.md`, "As-built figures"). The silkscreen must name each end ("in line" / "half pitch")
-so the builder knows which to populate.
+`check_board.py` holds each leg to at most 45 mΩ at 20 °C **[user, 2026-12-10: accepted at checkpoint 4]**, the
+as-built figures with a little room (as built: `kicad/fabrication-notes.md`, "As-built figures"). The silkscreen must
+name each end ("in line" / "half pitch") so the builder knows which to populate.
 
 **Assumes exactly one rail strip between the two terminal areas.** If both boards keep their rail strips, the
 four rail rows put one side's outer row in the near strip and its inner row over live holes.

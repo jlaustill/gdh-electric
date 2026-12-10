@@ -46,6 +46,25 @@ Said 2026-12-10, on the final review's two open items (GitHub issue #1 lists the
   (Recommended)". On tracks that run at other angles than 0, 45 and 90 degrees: "Only limit the bends (Recommended)".
   The rule as it is checked: "Track bends" below.
 
+Said 2026-12-10, after the rework, when the owner had seen the reworked board in KiCad's PCB editor:
+
+- **Checkpoint 4 [user, 2026-12-10]:** "Looks great". The layout agent then asked whether to record checkpoint 4 as
+  passed with five proposed items accepted. The owner answered "Yes". The owner gave this one answer for the whole
+  review and none for a single line of its checklist (GitHub issue #1 holds the checklist). The five items:
+  1. The check limits: 2.5 mm for C23, 7.5 mm for C22, and 45 mΩ for each leg of the in-line rail link.
+  2. Two details of the bend rule: no two tracks at a junction lie less than 90 degrees apart, and bends closer
+     together than one track width count as one bend.
+  3. Seven parts moved where choice (c) named four.
+  4. `escape-routes.csv` lays the fan-out of 29 more nets as data.
+  5. The backup diode D4's 3V3 feed stays under the inductor, as the autorouter laid it.
+
+  Where these notes state one of the five, it carries the tag **[user, 2026-12-10: accepted at checkpoint 4]**.
+- **What needs the owner's approval [user, 2026-12-10]:** "the only things that can't be moved are the boards physical
+  size, and pin locations and everything else doesn't need my approval if it improves the design, routing, labeling,
+  etc". The board's outline and the positions of the module's holes stay as they are. The layout agent reads "pin
+  locations" to include the signal on each hole. The layout agent decides every other change that improves the
+  design. It records each such choice in these notes with the tag **[layout agent, date]**.
+
 ## Decisions made where the docs are silent
 
 - **J1 unused contacts:** TX1±, TX2±, RX1±, RX2± (A2, A3, B2, B3, A10, A11, B10, B11) and SBU1, SBU2 (A8, B8) connect to nothing.
@@ -263,7 +282,7 @@ Freerouting 2.6.0 routes the nets that Task 9 does not route by hand (Task 10, `
     scratch copy of the board. It then copies only the new tracks and vias into the real board.
   - If a later Freerouting or Java setup cannot run without a display, Task 10 Step 3 routes every remaining net with
     explicit functions instead.
-- **What is left to Freerouting [proposed, with owner decisions 1 (c) and 2 of 2026-12-10].** The widened in-line
+- **What is left to Freerouting [user, 2026-12-10: accepted at checkpoint 4].** The widened in-line
   rails take room under the package and through the bottom pad row. On that layout Freerouting no longer brought every
   pin out within the budget of two vias a net. In a first scratch run it gave PG7 three vias. In a second, with PG7's
   old route laid as data, it left PC7 without a route, and the repair's maze search found none either.
@@ -288,10 +307,10 @@ checks every track of the board against it:
 
 1. **Bend.** Where two track segments of one net meet on a layer, the track turns by 45 degrees at most.
 2. **Junction.** Where three or more meet, or one ends on the middle of another, no two lie less than 90 degrees apart:
-   a tee, or a fork with its arms spread **[proposed: this reading of "allow tees" also bars a branch that leaves a
-   track at 45 degrees]**.
+   a tee, or a fork with its arms spread. This reading of "allow tees" also bars a branch that leaves a track at
+   45 degrees **[user, 2026-12-10: accepted at checkpoint 4]**.
 3. **Corner cut.** Bends closer together along the track than one track width count as one bend, so a right angle with
-   a 0.07 mm diagonal across it is still a right angle **[proposed: one track width]**.
+   a 0.07 mm diagonal across it is still a right angle **[user, 2026-12-10: accepted at checkpoint 4]**.
 
 A meeting point under a pad or a via of the net is not judged: that copper covers the bend.
 
@@ -305,11 +324,11 @@ A meeting point under a pad or a via of the net is not judged: that copper cover
   the legs or the copper around them leave less, it takes less, down to a diagonal just over one track width long. A
   jog is taken out instead: a run of legs, each shorter than one track width, between two longer legs (an autorouter's
   0.15 mm step into a pin). The two longer legs then run on to the point where their lines meet, if that point lies
-  within two track widths of the jog **[proposed: two track widths]**. Two legs that run the same way on parallel
+  within two track widths of the jog **[layout agent, 2026-12-10]**. Two legs that run the same way on parallel
   lines have no such point (an autorouter's 0.07 mm sidestep): there one link at 45 degrees to both replaces the jog,
-  midway along the step, within the same reach **[proposed]**. A cut keeps the board's clearance and enters no
-  rule area that its track keeps out of (a crystal's guard area). A corner that takes no cut stops the stage. Three
-  places are laid for the rule from the start:
+  midway along the step, within the same reach **[layout agent, 2026-12-10]**. A cut keeps the board's clearance and
+  enters no rule area that its track keeps out of (a crystal's guard area). A corner that takes no cut stops the
+  stage. Three places are laid for the rule from the start:
   - the core supply's star under the package: its spokes meet at the centre as a cross, and each pair of pin stubs
     meets its spoke a quarter turn apart;
   - VREF+'s east guard at the hole: it used to stop 0.22 mm short of the VREF+ hole's pad, where only a stub that
@@ -373,12 +392,13 @@ A meeting point under a pad or a via of the net is not judged: that copper cover
   As built: **VIN 39 mΩ and RAIL_GND 36 mΩ at 20 °C, 55 and 51 mΩ at 125 °C** (before: 87 and 84 mΩ, 123 and 119 mΩ,
   with the vias not counted). At 0.97 A from the in-line end that is about 0.10 V and 0.10 W across both legs hot, and
   the rail-GND pins there sit up to about 0.09 V from module ground: the 37 mV of the ground-leg MOSFETs and about
-  50 mV of link. The check fails a leg above 45 mΩ at 20 °C, the limit footprint doc §2 states **[proposed: the
-  as-built figures with a little room; it replaces the 0.10 Ω proposed on 2026-12-09, which the owner did not take]**.
-  The half-pitch end feeds the power path directly.
+  50 mV of link. The check fails a leg above 45 mΩ at 20 °C, the limit footprint doc §2 states **[user, 2026-12-10:
+  accepted at checkpoint 4]**. The limit is the as-built figures with a little room. It replaces the 0.10 Ω proposed
+  on 2026-12-09, which the owner did not take. The half-pitch end feeds the power path directly.
 - **SMPS input loop [user, 2026-12-10: choice (c)].** The parts of the MCU's internal buck are placed again, with no
-  BOM change (blocks doc §4 B3: "10 µF + 10 µF at the pin"; B6: "shortest loop"). Choice (c) named four parts; seven
-  moved, because the inductor stood in front of pins 15 to 17 and kept the 1210 capacitors one column away:
+  BOM change (blocks doc §4 B3: "10 µF + 10 µF at the pin"; B6: "shortest loop"). Choice (c) named four parts. Seven
+  moved **[user, 2026-12-10: accepted at checkpoint 4]**, because the inductor stood in front of pins 15 to 17
+  and kept the 1210 capacitors one column away:
   - L1 moves one column out, so that an input capacitor stands at the pins;
   - C23 takes the first column, its 3V3 pad facing pins 16 and 19;
   - C22, the second 10 µF, stands behind C23, one column out;
@@ -389,9 +409,10 @@ A meeting point under a pad or a via of the net is not judged: that copper cover
   What the move bought, as `check_board.py --stage critical` prints it:
   - **C23: 1.6 mm of L1 track from VDDSMPS pin 16** (before: 14.8 mm, in under the package and out through VDD pin 13's
     pad and C3's pad). Its GND pad reaches two GND vias on L1 without passing another pad, and VSSSMPS pin 14 has its
-    own GND via. The check holds C23's track to 2.5 mm **[proposed]**.
+    own GND via. The check holds C23's track to 2.5 mm **[user, 2026-12-10: accepted at checkpoint 4]**.
   - C22: 7.2 mm of L1 track from pin 16 (before: 12.4 mm). It is the bulk capacitor behind C23 and not part of the fast
-    loop. The check holds it within 7.5 mm of the pin **[proposed]**; the rule for the other at-pin capacitors is 4.0 mm.
+    loop. The check holds it within 7.5 mm of the pin **[user, 2026-12-10: accepted at checkpoint 4]**. The rule for
+    the other at-pin capacitors is 4.0 mm.
   - The loop parts span 14.1 x 8.0 mm (before: 12.9 x 8.3 mm).
 
   What it cost:
@@ -408,8 +429,9 @@ A meeting point under a pad or a via of the net is not judged: that copper cover
     commit c7d5ff8, where that track ended in a via between the inductor's pads. It now runs 1.8 mm on L1 from the
     diode, 9.1 mm on L4 between two vias, and 4.2 mm on L1 to C22's pad. Of the last piece, 2.9 mm lies under the
     inductor between its pads, 0.55 mm from each. The track is on the buck's input net, which the two 10 µF capacitors
-    hold, and it carries only the backup supply's current. **[proposed: left as the autorouter laid it; a feed laid
-    by hand clear of the inductor needs one more rebuild]**
+    hold, and it carries only the backup supply's current. The feed stays as the autorouter laid it **[user,
+    2026-12-10: accepted at checkpoint 4]**. A feed laid by hand clear of the inductor is a possible improvement for
+    the next rebuild.
 
   To measure on the first boards, as before: VLXSMPS ringing and VDD ripple on a scope with the core running, the ADC
   noise floor, and now also the 32.768 kHz oscillator's start-up and drift with the buck running.

@@ -297,9 +297,10 @@ AT_PIN_REACH = 4.0  # mm, pad centre to pad centre, below 1 uF [plan decision: t
 # mm, the same for capacitors of 1 uF and more: bulk charge, not the high-frequency loop [Task 8 ruling, owner grant]
 BULK_AT_PIN_REACH = 6.0
 BULK_CAPACITANCE = 1e-6  # farads: from here up a capacitor is bulk charge
-# mm [proposed, with owner decision 1 (c) of 2026-12-10]. VDDSMPS has two 10 uF and no 100 nF, so one of the two closes
-# its high-frequency loop: that one stands at the pin, within AT_PIN_REACH, and the other one part-column behind it.
-# A 1210 is 4.7 mm long: its near pad is 6.5 mm from the pin in the same row and 7.2 mm one row down, where it stands
+# mm [owner, 2026-12-10: accepted at checkpoint 4, a consequence of decision 1 (c)]. VDDSMPS has two 10 uF and no
+# 100 nF, so one of the two closes its high-frequency loop: that one stands at the pin, within AT_PIN_REACH, and the
+# other one part-column behind it. A 1210 is 4.7 mm long: its near pad is 6.5 mm from the pin in the same row and
+# 7.2 mm one row down, where it stands
 SECOND_BULK_AT_PIN_REACH = 7.5
 
 
@@ -559,7 +560,7 @@ def check_placed(board, netlist, report):
     report.check(at_pin and not far, f"each of the {len(at_pin)} capacitors blocks doc §4 places at the pin has a pad "
                                      f"within {AT_PIN_REACH} mm of its pin's pad, {BULK_AT_PIN_REACH} mm from 1 uF up; "
                                      f"on a pin with such capacitors only, the nearest within {AT_PIN_REACH} mm and "
-                                     f"the others {SECOND_BULK_AT_PIN_REACH} mm [proposed] (farther: {far or 'none'})")
+                                     f"the others {SECOND_BULK_AT_PIN_REACH} mm (farther: {far or 'none'})")
 
     # zones
     wrong_zone = [f"{designator} {row['Zone']} (want {expected_zone(designator, connections[designator]['Block'], connections[designator]['Function'])})"
@@ -1114,9 +1115,10 @@ def decoupling_join_check(pin_names=None):
 
 
 VSSSMPS_PIN, VDDSMPS_PIN, VFBSMPS_PIN = "14", "16", "17"  # blocks doc §4 B6, B3, B5
-# mm of L1 track from VDDSMPS to its nearest input capacitor [proposed, with owner decision 1 (c) of 2026-12-10; issue #1
-# left the limit to be set once the capacitors stood at the pin]. A 0.3 mm track over the L2 plane adds about 0.4 nH for
-# each mm and a 1210 capacitor has about 1 nH of its own: within 2.5 mm the track adds no more than the capacitor does
+# mm of L1 track from VDDSMPS to its nearest input capacitor [owner, 2026-12-10: accepted at checkpoint 4, a
+# consequence of decision 1 (c); issue #1 left the limit to be set once the capacitors stood at the pin]. A 0.3 mm
+# track over the L2 plane adds about 0.4 nH for each mm and a 1210 capacitor has about 1 nH of its own: within 2.5 mm
+# the track adds no more than the capacitor does
 INPUT_LOOP_LIMIT = 2.5
 
 
@@ -1154,7 +1156,7 @@ def check_switching_supply(board, netlist, report):
         ground_vias = walk_to_vias(board, ground_pad, pcbnew.F_Cu)
     report.check(nearest is not None and joined[nearest] <= INPUT_LOOP_LIMIT and bool(ground_vias),
                  f"VDDSMPS input loop: " + (f"{nearest} {joined[nearest]:.1f}" if nearest else "no capacitor within any")
-                 + f" mm of L1 track from pin {VDDSMPS_PIN} (limit {INPUT_LOOP_LIMIT} mm [proposed]); its GND pad reaches "
+                 + f" mm of L1 track from pin {VDDSMPS_PIN} (limit {INPUT_LOOP_LIMIT} mm); its GND pad reaches "
                    f"{len(ground_vias)} GND vias on L1 without passing another pad (blocks doc §4 B3, B6)")
     core = Copper(board, "CORE_SUPPLY")
     output_capacitors = sorted(designator for designator, row in connections_by_designator().items()
@@ -2059,8 +2061,8 @@ INLINE_RAIL_GROUP = "stage:critical:route_inline_rails"
 # pins lie east of VIN [Task 10 ruling]
 INLINE_RAIL_CROSSINGS = {"bottom": ("60", "63"), "top": ("127", "123")}
 # mOhm per leg at 20 °C, vias counted: the most the link between the two rail ends may add, as footprint doc §2
-# publishes it [proposed: the owner asked for the wider run on 2026-12-10 ("widen"); the as-built legs are about
-# 40 mOhm, the figure the final review named for a 1 mm run, and the limit leaves them a little room]
+# publishes it [owner, 2026-12-10: accepted at checkpoint 4. The owner asked for the wider run ("widen"); the as-built
+# legs are about 40 mOhm, the figure the final review named for a 1 mm run, and the limit leaves them a little room]
 INLINE_RAIL_LINK_LIMIT = 45
 INLINE_HOLE_PREFIX = "in-line-"  # the module's rail holes at the in-line end; its other rail holes are the half-pitch end
 

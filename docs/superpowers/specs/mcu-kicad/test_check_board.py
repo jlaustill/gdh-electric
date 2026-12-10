@@ -306,6 +306,16 @@ def test_the_switching_supply_names_its_input_loop_within_the_limit(board, netli
     assert float(loop.group(2)) <= float(loop.group(3)) == check_board.INPUT_LOOP_LIMIT, output
 
 
+@pytest.mark.parametrize("check", [check_board.check_placed, check_board.check_switching_supply])
+def test_no_limit_the_owner_accepted_at_checkpoint_4_is_printed_as_proposed(check, board, netlist, capsys):
+    """The reach of the second bulk capacitor and the input loop's limit [owner, 2026-12-10: checkpoint 4]."""
+    report = design_sources.CheckReport()
+    check(board, netlist, report)
+    lines = capsys.readouterr().out.splitlines()
+    assert report.failures == 0, [line for line in lines if line.startswith("FAIL")]
+    assert not [line for line in lines if "[proposed" in line]
+
+
 def test_an_input_loop_over_its_limit_fails_the_switching_supply(board, netlist, capsys, monkeypatch):
     monkeypatch.setattr(check_board, "INPUT_LOOP_LIMIT", 0.5)
     failures, lines = run(check_board.check_switching_supply, board, netlist, capsys)
