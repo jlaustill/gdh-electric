@@ -58,6 +58,15 @@ def document_position(kicad_x, kicad_y):
             round(BOARD_CENTER_MILLIMETERS[1] - kicad_y, COORDINATE_DECIMALS))
 
 
+def refuse_extra_fields(row, columns, where):
+    """Raises ValueError for a csv.DictReader row that has more fields than the header's columns. The reader keeps
+    those fields under the key None, so a Source with an unquoted comma would be cut at the comma unnoticed. `where`
+    names the file and the row for the message."""
+    if None in row:
+        raise ValueError(f"{where}: {len(columns) + len(row[None])} fields, expected {len(columns)}: quote a Source "
+                         "that holds a comma")
+
+
 PLANE_NETS = ("GND", "3V3")  # each of their vias is one pad's drop into its plane (L2, L3), not a routing via [Task 10 ruling]
 VIA_BUDGET = 2  # vias per net in stage:escape and stage:remaining together, the plane nets aside (Task 10 Step 1) [Task 10 ruling]
 
@@ -338,14 +347,15 @@ MAXIMUM_RULES = ("board thickness",)  # the fab's figure is a maximum; every oth
 NET_CLASS_NAMES = ("Signal", "Supply", "Core supply", "USB pair", "Crystal")
 DEFAULT_NET_CLASS = "Signal"
 NET_CLASS_PROPERTIES = ("track width", "clearance", "nets")
-# Other design values later tasks read: every class's via, the two 3V3 coppers of footprint doc section 8, and the
-# length over which a track may narrow to a pad smaller than its class width.
-EXTRA_DESIGN_RULES = ("default via drill", "default via diameter", "USB pair gap", "3V3 neck width",
+# Other design values later tasks read: every class's via and the copper the fab plates on its wall, the two 3V3
+# coppers of footprint doc section 8, and the length over which a track may narrow to a pad smaller than its class width.
+EXTRA_DESIGN_RULES = ("default via drill", "default via diameter", "via wall plating", "USB pair gap", "3V3 neck width",
                       "3V3 hole bus width", "pad escape length")
 
 
 def read_fabrication_rules(path=None):
-    """{(Kind, Rule): Value} from kicad/fabrication-rules.csv. Raises on a bad header or a repeated (Kind, Rule)."""
+    """{(Kind, Rule): Value} from kicad/fabrication-rules.csv. Raises on a bad header, a repeated (Kind, Rule) or a row
+    with more fields than the header's (a Source with a comma must be quoted)."""
     path = FABRICATION_RULES_PATH if path is None else path
     with open(path, encoding="utf-8", newline="") as handle:
         reader = csv.DictReader(handle)
@@ -355,6 +365,7 @@ def read_fabrication_rules(path=None):
     rules = {}
     for row in rows:
         key = (row["Kind"], row["Rule"])
+        refuse_extra_fields(row, FABRICATION_RULE_COLUMNS, f"{path.name}: {key}")
         if key in rules:
             raise ValueError(f"{path.name}: {key} appears twice")
         rules[key] = row["Value"]
@@ -420,8 +431,8 @@ def left_row_pad(point, centre):
 
 def read_placement(path=None):
     """{Designator: row} from kicad/placement.csv; X and Y in document millimetres, Rotation in KiCad degrees.
-    Raises on a bad header, a repeated designator, an unknown zone, a coordinate that is not a number or an empty
-    Source."""
+    Raises on a bad header, a repeated designator, an unknown zone, a coordinate that is not a number, an empty
+    Source or a row with more fields than the header's (a Source with a comma must be quoted)."""
     path = PLACEMENT_PATH if path is None else path
     with open(path, encoding="utf-8", newline="") as handle:
         reader = csv.DictReader(handle)
@@ -431,6 +442,7 @@ def read_placement(path=None):
     placement = {}
     for row in rows:
         designator = row["Designator"]
+        refuse_extra_fields(row, PLACEMENT_COLUMNS, f"{path.name}: {designator}")
         if designator in placement:
             raise ValueError(f"{path.name}: {designator} appears twice")
         if row["Zone"] not in PLACEMENT_ZONES + (FIDUCIAL_ZONE,):
@@ -875,7 +887,8 @@ def self_test():
                   "a repeated designator": f"{header}\n{good}\n{good}\n",
                   "an unknown zone": f"{header}\nJ1,0,33.5,0,Elsewhere,doc\n",
                   "a coordinate that is not a number": f"{header}\nJ1,zero,33.5,0,USB-C port,doc\n",
-                  "an empty source": f"{header}\nJ1,0,33.5,0,USB-C port,\n"}
+                  "an empty source": f"{header}\nJ1,0,33.5,0,USB-C port,\n",
+                  "a source with an unquoted comma": f"{header}\nJ1,0,33.5,0,USB-C port,doc, section 8\n"}
         accepted = []
         with tempfile.TemporaryDirectory(prefix="gdh-placement-test-") as scratch:
             for name, text in broken.items():

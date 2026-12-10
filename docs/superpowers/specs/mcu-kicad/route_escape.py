@@ -5,7 +5,12 @@ The stage between route_critical.py and route_remaining.py. Freerouting alone do
 assignment moved, nor the left row's pins out of their crowded corner [Task 10 rulings]: they were laid by hand and by
 maze searches in scratch steps, and the whole board routed with them (the census). This stage lays that copper again as
 data, row by row: the left row's fanout to the M1 holes, VBAT's L1 run to L outer 18, the bottom-left and top-left
-escapes and PD6 (each row's Source names its step). Deletes group stage:escape, then lays every row in it, each item and
+escapes and PD6 (each row's Source names its step). Since the in-line rails were widened [owner, 2026-12-10: "widen"]
+it also lays the right row's fan-out from pin 73 to pin 99 and the bottom row's right half (pins 61 to 72), as the
+remaining stage had laid them on the board of commit c7d5ff8 [proposed, for the owner's checkpoint 4 review]: with
+less room under the package, Freerouting no longer brought every one of those pins out within the via budget, and the
+old routes still fit, a few moved by a fraction of a millimetre (their rows' Sources say which). Freerouting is left
+the reset net and the nets of the power section. Deletes group stage:escape, then lays every row in it, each item and
 the group locked, so route_remaining.py exports it as fixed wiring and keeps it (it deletes only stage:remaining).
 
 Each piece is checked against the board as it is laid: a track segment clears every other net's pads and copper and
@@ -15,6 +20,10 @@ under parts by design). Each track piece's ends must meet its net at a shared en
 (loose_ends): Freerouting does not join copper that only overlaps, and routes such a net again. A piece that does not
 fit, or a loose end, stops the stage before anything is saved, naming it: the table's coordinates hold only for the
 placement and the critical copper they were laid on.
+
+The table holds each lane's corner points. A corner sharper than the bend rule allows (track_bends.py: 45 degrees) is
+cut as the stage is laid, by a diagonal that clears the other nets' copper (route_critical's Router.cut_bends); a
+corner with no room for a cut stops the stage like a piece that does not fit.
 Dedicated to the public domain under CC0 1.0.
 
 Usage:
@@ -58,9 +67,7 @@ def read_escape_routes(path=None):
     pieces = []
     for line, row in enumerate(rows, start=2):
         where = f"{path.name} line {line}"
-        if None in row:  # DictReader's key for the fields past the header's
-            raise ValueError(f"{where}: {len(ESCAPE_COLUMNS) + len(row[None])} fields, expected {len(ESCAPE_COLUMNS)}: "
-                             "quote a Source that holds a comma")
+        design_sources.refuse_extra_fields(row, ESCAPE_COLUMNS, where)
         if row["Layer"] not in LAYERS + (VIA,):
             raise ValueError(f"{where}: layer {row['Layer']!r} is not one of {LAYERS + (VIA,)}")
         try:
@@ -125,9 +132,10 @@ def loose_ends(board, pieces):
 
 
 def lay_escape(board, pieces):
-    """Deletes group stage:escape, then lays each piece in it, checked as it is laid (see the module docstring); every
-    item and the group locked. Returns the number of items laid. Raises SystemExit, with the board's escape copper
-    taken away again, when any piece does not fit or has a loose end (loose_ends)."""
+    """Deletes group stage:escape, then lays each piece in it, checked as it is laid, and cuts the corners sharper than
+    the bend rule (see the module docstring); every item and the group locked. Returns the number of items laid.
+    Raises SystemExit, with the board's escape copper taken away again, when any piece does not fit, has a loose end
+    (loose_ends) or has a corner that cannot be cut."""
     import pcbnew
     route_critical.delete_group(board, ESCAPE_GROUP)
     loose = loose_ends(board, pieces)
@@ -155,6 +163,12 @@ def lay_escape(board, pieces):
         for item in router.items:
             board.Remove(item)
         raise SystemExit(f"route_escape: {len(blocked)} pieces do not fit: {blocked[:8]}")
+    try:
+        router.cut_bends()
+    except SystemExit:
+        for item in router.items:
+            board.Remove(item)
+        raise
     return router.finish()
 
 

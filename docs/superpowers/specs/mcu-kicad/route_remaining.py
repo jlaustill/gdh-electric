@@ -11,7 +11,9 @@ session's wires and vias:
 Then deletes the tracks of the run that end in nothing (see prune_dangling_tracks), and repairs each net the runs left
 apart or over the via budget (two vias a net, its stage:escape vias counted; see repair_nets): its run copper taken
 away, then the net joined by the maze router within the budget, or the copper put back. All of it in group
-stage:remaining, locked. The design given to Freerouting:
+stage:remaining, locked. Last, the run's copper is brought to the bend rule (track_bends.py; see keep_bend_rule): its
+sharp corners cut, its branches that leave a track at 45 degrees squared; a bend that is left stops the stage before
+the board is saved (run with --log, and --session lays the same routes again). The design given to Freerouting:
   - the copper-free strip's keep-out is dropped (the rule area forbids fill only; KiCad exports it as a track keep-out);
   - a via keep-out covers the 3V3 hole bus, so no via of another net thins it (check_board.py's bus cuts);
   - L2 (the GND plane) and L3 (the 3V3 pour, hole bus and ORed zones) are off for wires; GND and 3V3 pads reach their
@@ -43,6 +45,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import route_critical  # noqa: E402
+import track_bends  # noqa: E402
 
 REMAINING_GROUP = "stage:remaining"
 ESCAPE_GROUP = "stage:escape"
@@ -82,7 +85,6 @@ def signal_settings(router):
     return (f"router.hole_to_hole_um={router.design('hole to hole') * 1000:.0f}",
             f"router.neck_width_um={router.design('track width') * 1000:.0f}",
             f"router.autorouter.ignore_net_classes={','.join(SUPPLY_CLASSES)}")
-GUARD_TURN = 45.0  # degrees: a stub that ties a guard end turns at least this far off the guard (else it retraces it)
 GUARD_TIE_STEP, GUARD_TIE_REACH = 0.1, 1.5  # mm: a guard end's via is searched for on rings this far apart, out to
 KEEPOUT_CORE = 0.005  # mm: half the width left of a pad's via keep-out where the full shrink would erase it
 KEEPOUT_SIDES = 16  # sides of the polygon drawn round a fiducial's keep-out circle (its corners on the circle's outside)
@@ -248,14 +250,15 @@ def remaining_design(board, via_costs=VIA_COSTS):
 def tie_guard_ends(board, router):
     """Ties each end of an L1 GND track that joins no other GND copper (the critical stage's crystal and analog guards
     end where the guarded trace leaves them), nearest first: a straight stub, as wide as the guard, onto other L1 GND
-    copper (a GND pad's centre or the nearest point of a GND track) within GUARD_TIE_REACH and at least GUARD_TURN off
-    the guard's direction (along it lies only the guard itself); else a GND via over the end itself, just off the guard
-    (route_critical.tie_guard_end untrimmed: beside VREF+ at its hole only such a sliver fits); else a GND via down to
-    the In1 plane, on such a stub where the end itself is too near the guarded trace, never in a crystal rule area
-    (check_board.py's finished stage: no stage:remaining via there; the crystal's L1 GND fill covers such an end
-    instead). Each tie is locked at once, so the design exports it as fixed.
+    copper (a GND pad's centre or the nearest point of a GND track) within GUARD_TIE_REACH; else a GND via over the
+    end itself, just off the guard (route_critical.tie_guard_end untrimmed: beside VREF+ at its hole only such a
+    sliver fits); else a GND via down to the In1 plane, on such a stub where the end itself is too near the guarded
+    trace, never in a crystal rule area (check_board.py's finished stage: no stage:remaining via there; the crystal's
+    L1 GND fill covers such an end instead). A stub keeps the bend rule (track_bends.py) [owner, 2026-12-10]: it runs
+    on from the guard's end within the bend limit of the guard's own direction, and meets the copper it ties to as
+    the rule allows (a tee on a track, a pad's or a via's copper over the joint); an end that only a sharper stub
+    could tie is left open. Each tie is locked at once, so the design exports it as fixed.
     Returns (ties as (end, "stub" or "via"), ends left open), in document mm."""
-    import math
     import pcbnew
     tracks = [track for track in board.GetTracks() if str(track.GetNetname()) == "GND" and track.IsOnLayer(pcbnew.F_Cu)]
     pads = [pad for footprint in board.GetFootprints() for pad in footprint.Pads()
@@ -263,25 +266,30 @@ def tie_guard_ends(board, router):
     crystal_areas = tuple(str(zone.GetZoneName()) for zone in board.Zones() if zone.GetIsRuleArea() and (
         str(zone.GetZoneName()).startswith(route_critical.design_sources.CRYSTAL_GUARD_AREA.format(""))
         or str(zone.GetZoneName()).startswith(route_critical.design_sources.CRYSTAL_NO_VIA_AREA.format(""))))
+    covered = track_bends.board_cover(board)
     tied, left_open = [], []
     for track, end in route_critical.open_ground_ends(board):
         start = route_critical.document_point(end)
         width = track.GetWidth() / 1e6
         other_end = route_critical.document_point(track.GetEnd() if end == track.GetStart() else track.GetStart())
-        along = math.atan2(other_end[1] - start[1], other_end[0] - start[0])
+        onward = track_bends.heading(other_end, start)  # the guard's own direction at this end
 
-        def turned(target):
-            angle = abs(math.degrees(math.atan2(target[1] - start[1], target[0] - start[0]) - along)) % 360
-            return min(angle, 360 - angle) >= GUARD_TURN
+        def ruled(target, via=False):
+            """A stub from the end to target keeps the bend rule; via: a via is laid on target with it."""
+            return (track_bends.apart(onward, track_bends.heading(start, target))
+                    <= track_bends.BEND_LIMIT + track_bends.ANGLE_TOLERANCE
+                    and router.keeps_bend_rule("GND", pcbnew.F_Cu, [start, target], width, covered,
+                                               via_at=target if via else None))
 
         targets = [route_critical.document_point(pad.GetPosition()) for pad in pads] + [
             route_critical.nearest_on_segment(start, route_critical.document_point(other.GetStart()),
                                               route_critical.document_point(other.GetEnd()))
             for other in tracks if other is not track]
         stubs = sorted((route_critical.distance(start, target), target) for target in targets
-                       if 0 < route_critical.distance(start, target) <= GUARD_TIE_REACH and turned(target))
+                       if 0 < route_critical.distance(start, target) <= GUARD_TIE_REACH)
         added = len(router.items)
-        stub = next((target for _, target in stubs if router.stub_fits(start, target, "GND", width)), None)
+        stub = next((target for _, target in stubs
+                     if router.stub_fits(start, target, "GND", width) and ruled(target)), None)
         if stub is not None:
             router.track("GND", pcbnew.F_Cu, [start, stub], width)
             tied.append((tuple(round(value, 2) for value in start), "stub"))
@@ -290,8 +298,9 @@ def tie_guard_ends(board, router):
             tied.append((tuple(round(value, 2) for value in start), "via"))
         else:
             via = next((candidate for candidate in route_critical.ring_points(start, GUARD_TIE_REACH, GUARD_TIE_STEP)
-                        if router.via_fits(candidate, "GND", avoid=crystal_areas) and (candidate == start or turned(candidate)
-                                                                  and router.stub_fits(start, candidate, "GND", width))),
+                        if router.via_fits(candidate, "GND", avoid=crystal_areas) and (
+                            candidate == start or ruled(candidate, via=True)
+                            and router.stub_fits(start, candidate, "GND", width))),
                        None)
             if via is None:
                 left_open.append(tuple(round(value, 2) for value in start))
@@ -474,10 +483,13 @@ def join_clusters(board, router, net, allowance):
 
 def repair_nets(board, router, nets=None, budget=None):
     """Task 10 Step 3 [Task 10 ruling]: each net (of nets, else every net but the plane nets and the nets with a fill)
-    that this run left apart, or over the via budget (its stage:escape vias and this run's together): this run's copper
-    of the net taken away; then, if the net is joined within the budget, done ("redundant"); else the maze router joins
-    its pieces with what the budget leaves ("routed"); else this run's copper goes back ("kept"). Returns
-    [(net, outcome, vias)] for the nets it took up, in name order."""
+    that this run left apart, or over the via budget (its stage:escape vias and this run's together), or laid copper
+    on: this run's copper of the net taken away; then, if the net is joined within the budget without it, done
+    ("redundant": Freerouting lays a second wire to a pad that a fixed track joins for KiCad and not for it, one that
+    runs through the pad or ends in it near its edge); else, if the net was joined within the budget with it, the
+    copper goes back and nothing is reported; else the maze router joins its pieces with what the budget leaves
+    ("routed"); else this run's copper goes back ("kept"). Returns [(net, outcome, vias)] for the nets it changed or
+    could not bring within the rules, in name order."""
     budget = route_critical.design_sources.VIA_BUDGET if budget is None else budget
     if nets is None:
         filled = {str(zone.GetNetname()) for zone in board.Zones() if not zone.GetIsRuleArea()}
@@ -485,9 +497,10 @@ def repair_nets(board, router, nets=None, budget=None):
         nets -= {""} | set(route_critical.design_sources.PLANE_NETS) | filled
     report = []
     for net in sorted(nets):
-        if len(copper_clusters(board, net)) == 1 and budget_vias(board, router, net) <= budget:
-            continue
         own = [item for item in router.items if str(item.GetNetname()) == net]
+        sound = len(copper_clusters(board, net)) == 1 and budget_vias(board, router, net) <= budget
+        if sound and not own:
+            continue
         for item in own:
             board.Remove(item)
             router.items.remove(item)
@@ -496,13 +509,14 @@ def repair_nets(board, router, nets=None, budget=None):
         if joined and vias <= budget:
             report.append((net, "redundant", vias))
             continue
-        if not joined and vias <= budget and join_clusters(board, router, net, budget) is not None:
+        if not sound and not joined and vias <= budget and join_clusters(board, router, net, budget) is not None:
             report.append((net, "routed", budget_vias(board, router, net)))
             continue
         for item in own:
             board.Add(item)
             router.items.append(item)
-        report.append((net, "kept", budget_vias(board, router, net)))
+        if not sound:
+            report.append((net, "kept", budget_vias(board, router, net)))
     return report
 
 
@@ -534,6 +548,24 @@ def prune_dangling_tracks(board, router):
             router.items.remove(track)
             removed.append((str(track.GetNetname()), route_critical.document_point(track.GetStart()),
                             route_critical.document_point(track.GetEnd())))
+
+
+def keep_bend_rule(router):
+    """track_bends.py's rule on this run's copper: its sharp corners are cut and its branches that leave a track at 45
+    degrees squared (Router.cut_bends, Router.square_junctions). Returns (corners cut, junctions squared). Raises
+    SystemExit, naming them, when a track of this run still breaks the rule: a bend or a junction it makes with other
+    stages' copper that neither step takes up."""
+    cut = router.cut_bends()
+    squared = router.square_junctions()
+    segments, mine = router.own_lines()
+    segments = [segment._replace(group=router.name if item is not None else "") for segment, item in zip(segments, mine)]
+    left = [violation._replace(layer=str(router.board.GetLayerName(violation.layer)))
+            for violation in track_bends.find_violations(segments, track_bends.board_cover(router.board))
+            if router.name in violation.groups]
+    if left:
+        raise SystemExit(f"{router.name}: {len(left)} places break the bend rule (track_bends.py): "
+                         f"{[track_bends.describe(violation) for violation in left]}")
+    return cut, squared
 
 
 def kept_path(path, run, suffix):
@@ -581,6 +613,7 @@ def main(arguments=None):
         runs[run] = (*add_session(board, router, tree), unrouted)
     pruned = prune_dangling_tracks(board, router)
     repaired = repair_nets(board, router)
+    cut, squared = keep_bend_rule(router)
     count = router.finish()
     after = critical_digest(board)
     if after != before:
@@ -601,6 +634,7 @@ def main(arguments=None):
     print(f"guard ends tied: {tied}; left open: {left_open}")
     print(f"dangling tracks deleted: {len(pruned)} ({sorted({net for net, *_ in pruned})})")
     print(f"repaired (net, outcome, vias): {repaired}")
+    print(f"bend rule: {cut} corners cut, {squared} junctions squared")
     return 0
 
 

@@ -12,6 +12,7 @@ Usage:
 Needs KiCad 9.0.9's pcbnew module (/usr/bin/python3) and kicad-cli (to export the netlist).
 """
 import argparse
+import collections
 import json
 import math
 import pathlib
@@ -26,6 +27,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import design_sources  # noqa: E402  (also puts ../mcu-footprint on sys.path)
 import check_netlist  # noqa: E402
 import generate_module_footprint  # noqa: E402
+import track_bends  # noqa: E402
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "mcu-calculations"))
 import track_temperature_rise  # noqa: E402
@@ -294,9 +296,31 @@ TABLE_REACH = 6.0
 AT_PIN_REACH = 4.0  # mm, pad centre to pad centre, below 1 uF [plan decision: the docs give no distance]
 # mm, the same for capacitors of 1 uF and more: bulk charge, not the high-frequency loop [Task 8 ruling, owner grant]
 BULK_AT_PIN_REACH = 6.0
+BULK_CAPACITANCE = 1e-6  # farads: from here up a capacitor is bulk charge
+# mm [proposed, with owner decision 1 (c) of 2026-12-10]. VDDSMPS has two 10 uF and no 100 nF, so one of the two closes
+# its high-frequency loop: that one stands at the pin, within AT_PIN_REACH, and the other one part-column behind it.
+# A 1210 is 4.7 mm long: its near pad is 6.5 mm from the pin in the same row and 7.2 mm one row down, where it stands
+SECOND_BULK_AT_PIN_REACH = 7.5
 
 
 capacitance = design_sources.capacitance
+
+
+def at_pin_reaches(capacitors):
+    """{designator: placement reach in mm} for the capacitors at one pin, given as {designator: (farads, distance in
+    mm)}. Below BULK_CAPACITANCE: AT_PIN_REACH; from there up: BULK_AT_PIN_REACH. A pin that has two or more bulk
+    capacitors and no small one has nothing else to close its high-frequency loop: the nearest takes that part, within
+    AT_PIN_REACH, and the others stand behind it, within SECOND_BULK_AT_PIN_REACH."""
+    bulk = sorted((designator for designator, (farads, _) in capacitors.items() if farads >= BULK_CAPACITANCE),
+                  key=lambda designator: capacitors[designator][1])
+    bulk_only = len(bulk) == len(capacitors) and len(bulk) >= 2
+    reaches = {}
+    for designator, (farads, _) in capacitors.items():
+        if farads < BULK_CAPACITANCE or (bulk_only and designator == bulk[0]):
+            reaches[designator] = AT_PIN_REACH
+        else:
+            reaches[designator] = SECOND_BULK_AT_PIN_REACH if bulk_only else BULK_AT_PIN_REACH
+    return reaches
 # Footprint doc §8 "Where the parts go": table row (the start of its Part cell) -> connections.csv Block of its parts
 SECTION_8_GROUPS = {"LSE crystal": "LSE crystal", "SMPS": "MCU core supply", "HSE crystal": "HSE crystal",
                     "VDDA bead": "Analog supply and reference", "VBAT diode": "Backup supply"}
@@ -517,21 +541,25 @@ def check_placed(board, netlist, report):
                           f"parts each within {TABLE_REACH} mm of their footprint doc §8 table position or range "
                           f"(farther: {far or 'none'})")
 
-    # capacitors "at the pin": a pad within AT_PIN_REACH of the pin's pad, centre to centre
+    # capacitors "at the pin": a pad within its reach (at_pin_reaches) of the pin's pad, centre to centre
     at_pin, far = {}, []
     names = design_sources.read_designator_parts()
+    by_pin = {}
     for designator, (pin_name, pin_number) in design_sources.at_pin_capacitors().items():
         pin_pad = next(pad for pad in mcu.Pads() if str(pad.GetNumber()) == pin_number)
         distance = nearest_pad_distance(footprints[designator].Pads(), [pin_pad])
-        reach = BULK_AT_PIN_REACH if capacitance(names[designator]["Name"]) >= 1e-6 else AT_PIN_REACH
-        at_pin[designator] = distance
-        report.info(f"at the pin: {designator} ({names[designator]['Name']}) to {microcontroller} pin {pin_number} "
-                    f"({pin_name}) {distance:.2f} mm (reach {reach})")
-        if distance > reach + TOLERANCE_MILLIMETERS:
-            far.append(f"{designator} {distance:.2f}")
+        by_pin.setdefault((pin_number, pin_name), {})[designator] = (capacitance(names[designator]["Name"]), distance)
+    for (pin_number, pin_name), capacitors in by_pin.items():
+        for designator, reach in at_pin_reaches(capacitors).items():
+            distance = at_pin[designator] = capacitors[designator][1]
+            report.info(f"at the pin: {designator} ({names[designator]['Name']}) to {microcontroller} pin {pin_number} "
+                        f"({pin_name}) {distance:.2f} mm (reach {reach})")
+            if distance > reach + TOLERANCE_MILLIMETERS:
+                far.append(f"{designator} {distance:.2f}")
     report.check(at_pin and not far, f"each of the {len(at_pin)} capacitors blocks doc §4 places at the pin has a pad "
-                                     f"within {AT_PIN_REACH} mm of its pin's pad, {BULK_AT_PIN_REACH} mm from 1 uF up "
-                                     f"(farther: {far or 'none'})")
+                                     f"within {AT_PIN_REACH} mm of its pin's pad, {BULK_AT_PIN_REACH} mm from 1 uF up; "
+                                     f"on a pin with such capacitors only, the nearest within {AT_PIN_REACH} mm and "
+                                     f"the others {SECOND_BULK_AT_PIN_REACH} mm [proposed] (farther: {far or 'none'})")
 
     # zones
     wrong_zone = [f"{designator} {row['Zone']} (want {expected_zone(designator, connections[designator]['Block'], connections[designator]['Function'])})"
@@ -924,8 +952,9 @@ def walk_to_vias(board, pad, layer):
     shape = pad.GetEffectiveShape(layer)
     frontier = [track for track in tracks if track.GetEffectiveShape(layer).Collide(shape)]
     seen, reached = set(), set()
+    own = pad.m_Uuid.AsString()  # not `other is not pad`: pcbnew hands out a new Python object for a pad each time
     others = [other for footprint in board.GetFootprints() for other in footprint.Pads()
-              if str(other.GetNetname()) == net and other is not pad and other.IsOnLayer(layer)]
+              if str(other.GetNetname()) == net and other.m_Uuid.AsString() != own and other.IsOnLayer(layer)]
     while frontier:
         track = frontier.pop()
         if track.m_Uuid.AsString() in seen:
@@ -1069,7 +1098,7 @@ def decoupling_join_check(pin_names=None):
             supply = next(str(pad.GetNumber()) for designator, pad in copper.pads if designator == capacitor)
             reached = copper.distances([("pad", capacitor, supply)], skip_kinds=("via", "zone"))
             length = reached.get(("pad", microcontroller, number))
-            reach = BULK_AT_PIN_REACH if capacitance(values[capacitor]) >= 1e-6 else AT_PIN_REACH
+            reach = BULK_AT_PIN_REACH if capacitance(values[capacitor]) >= BULK_CAPACITANCE else AT_PIN_REACH
             if length is None:
                 unjoined.append(capacitor)
             elif length > JOIN_REACH_FACTOR * reach:
@@ -1085,6 +1114,10 @@ def decoupling_join_check(pin_names=None):
 
 
 VSSSMPS_PIN, VDDSMPS_PIN, VFBSMPS_PIN = "14", "16", "17"  # blocks doc §4 B6, B3, B5
+# mm of L1 track from VDDSMPS to its nearest input capacitor [proposed, with owner decision 1 (c) of 2026-12-10; issue #1
+# left the limit to be set once the capacitors stood at the pin]. A 0.3 mm track over the L2 plane adds about 0.4 nH for
+# each mm and a 1210 capacitor has about 1 nH of its own: within 2.5 mm the track adds no more than the capacitor does
+INPUT_LOOP_LIMIT = 2.5
 
 
 def check_switching_supply(board, netlist, report):
@@ -1113,6 +1146,16 @@ def check_switching_supply(board, netlist, report):
     report.check(input_capacitors and all(value is not None for value in lengths.values()),
                  f"VDDSMPS (pin {VDDSMPS_PIN}) joins its input capacitors on L1 tracks, no via or plane (blocks doc §4 B3) "
                  f"({', '.join(f'{key} ' + (f'{value:.1f} mm' if value is not None else 'not joined') for key, value in lengths.items())})")
+    joined = {capacitor: value for capacitor, value in lengths.items() if value is not None}
+    nearest = min(joined, key=joined.get, default=None)
+    ground_vias = set()
+    if nearest is not None:
+        ground_pad = next(pad for pad in pads_by_designator(board, nearest) if str(pad.GetNetname()) == "GND")
+        ground_vias = walk_to_vias(board, ground_pad, pcbnew.F_Cu)
+    report.check(nearest is not None and joined[nearest] <= INPUT_LOOP_LIMIT and bool(ground_vias),
+                 f"VDDSMPS input loop: " + (f"{nearest} {joined[nearest]:.1f}" if nearest else "no capacitor within any")
+                 + f" mm of L1 track from pin {VDDSMPS_PIN} (limit {INPUT_LOOP_LIMIT} mm [proposed]); its GND pad reaches "
+                   f"{len(ground_vias)} GND vias on L1 without passing another pad (blocks doc §4 B3, B6)")
     core = Copper(board, "CORE_SUPPLY")
     output_capacitors = sorted(designator for designator, row in connections_by_designator().items()
                          if row["Block"] == "MCU core supply" and designator.startswith("C")
@@ -1126,6 +1169,14 @@ def check_switching_supply(board, netlist, report):
     report.check(output_capacitors and inductor_output and not missing,
                  f"VFBSMPS (pin {VFBSMPS_PIN}) joins the inductor's output and the output capacitors {output_capacitors} "
                  f"(blocks doc §4 B5) (not joined: {missing or 'none'})")
+    # B6's shortest loop through the B5 capacitors: each returns to the plane beside its own pad, not through the pad
+    # (and the via) of a neighbour whose current it would then share
+    own_vias = {capacitor: len(walk_to_vias(board, next(pad for pad in pads_by_designator(board, capacitor)
+                                                         if str(pad.GetNetname()) == "GND"), pcbnew.F_Cu))
+                for capacitor in output_capacitors}
+    report.check(output_capacitors and all(own_vias.values()),
+                 f"the output capacitors' GND pads each reach a GND via on L1 without passing another pad "
+                 f"({', '.join(f'{capacitor} {count}' for capacitor, count in own_vias.items())}) (blocks doc §4 B6)")
     loop = [designator for designator, row in connections_by_designator().items() if row["Block"] == "MCU core supply"
             and expected_zone(designator, row["Block"], row["Function"]) == "SMPS"]
     box = union_box(courtyard_box(footprint) for footprint in board.GetFootprints()
@@ -1181,7 +1232,8 @@ def connections_by_designator():
 def crystal_check(block):
     def check(board, netlist, report):
         """Footprint doc §8: each crystal net on L1 only with no via, enclosed by a GND guard track with at least two vias
-        to L2; nothing else crosses the guard area."""
+        to L2; nothing else crosses the guard area. The net's copper is all its critical-stage function's: a later
+        stage adds none (Freerouting lays a second wire to a pad it does not take as joined)."""
         import pcbnew
         rows = connections_by_designator()
         group = [designator for designator, row in rows.items() if row["Block"] == block]
@@ -1196,6 +1248,10 @@ def crystal_check(block):
                         if ("pad", designator, str(pad.GetNumber())) not in joined]
             if not net_tracks(board, net) or net_vias(board, net) or copper.layers() != [pcbnew.F_Cu] or unjoined:
                 problems.append(f"{net}: layers {copper.layers()}, {len(net_vias(board, net))} vias, unjoined {unjoined}")
+            groups = collections.Counter(str(item.GetParentGroup().GetName()) if item.GetParentGroup() else "no group"
+                                         for item in board.GetTracks() if str(item.GetNetname()) == net)
+            problems += [f"{net}: {count} items of {name}" for name, count in sorted(groups.items())
+                         if not name.startswith("stage:critical:")]
         area = next((zone for zone in board.Zones() if zone.GetIsRuleArea()
                      and str(zone.GetZoneName()) == design_sources.CRYSTAL_GUARD_AREA.format(crystal)), None)
         if area is None:
@@ -1233,7 +1289,8 @@ def crystal_check(block):
                   and (item.GetClass() == "PCB_VIA" or item.GetLayer() == pcbnew.F_Cu)
                   and outline.Collide(item.GetEffectiveShape(pcbnew.F_Cu))]
         report.check(not problems and guard and len(guard_vias) >= 2 and not open_rays and not others,
-                     f"{crystal}: nets {nets} on L1 only with no via, all pads joined (problems: {problems or 'none'}); "
+                     f"{crystal}: nets {nets} on L1 only with no via, all pads joined, all copper the critical stage's "
+                     f"(problems: {problems or 'none'}); "
                      f"GND guard of {len(guard)} tracks with {len(guard_vias)} vias encloses it (open toward "
                      f"{open_rays or 'nothing'} degrees, the pins excepted); nothing else crosses the guard area "
                      f"({sorted(set(others)) or 'nothing'})")
@@ -1817,11 +1874,117 @@ def bus_cross_sections(fill, design_width, spacing=0.5):
     return [(min(cut_copper(fill, solid, point, True), cut_copper(fill, solid, point, False)), point) for point in points]
 
 
+def copper_resistivity(temperature):
+    """Ohm metre of copper at a temperature in °C."""
+    return COPPER_RESISTIVITY * (1 + COPPER_TEMPERATURE_COEFFICIENT * (temperature - 20.0))
+
+
 def resistance_milliohms(length_millimeters, width_millimeters, ounces, temperature):
     """Copper strip resistance, mOhm."""
     thickness = ounces * MICROMETERS_PER_OUNCE * 1e-6
-    resistivity = COPPER_RESISTIVITY * (1 + COPPER_TEMPERATURE_COEFFICIENT * (temperature - 20.0))
-    return resistivity * length_millimeters * 1e-3 / (width_millimeters * 1e-3 * thickness) * 1e3
+    return copper_resistivity(temperature) * length_millimeters * 1e-3 / (width_millimeters * 1e-3 * thickness) * 1e3
+
+
+def via_milliohms(rules, temperature):
+    """The barrel of a default via from one outer layer to the other, mOhm: as long as the board is thick, a ring of
+    the fab's wall plating round the finished hole (fabrication-rules.csv)."""
+    wall = float(rules[(design_sources.DESIGN_VALUE, "via wall plating")]) * 1e-3
+    hole = float(rules[(design_sources.DESIGN_VALUE, "default via drill")]) * 1e-3
+    length = float(rules[(design_sources.DESIGN_VALUE, "board thickness")]) * 1e-3
+    return copper_resistivity(temperature) * length / (math.pi * wall * (hole + wall)) * 1e3
+
+
+def network_resistance(edges, first, second):
+    """The resistance between two nodes of a network of resistors, in the unit of edges, [(node, node, resistance)];
+    a node is any hashable. 1 A is driven in at first and out at second and the node voltages solved for (nodal
+    analysis), so paths side by side share the current as copper does. An edge of no resistance makes its two nodes
+    one. None where no path joins the two."""
+    parent = {}
+
+    def root(node):
+        parent.setdefault(node, node)
+        while parent[node] != node:
+            parent[node] = parent[parent[node]]
+            node = parent[node]
+        return node
+
+    for one, other, resistance in edges:
+        if resistance <= 0:
+            parent[root(one)] = root(other)
+    siemens = {}  # node -> {node: the conductance between them}
+    for one, other, resistance in edges:
+        one, other = root(one), root(other)
+        siemens.setdefault(one, {})
+        siemens.setdefault(other, {})
+        if one != other:
+            siemens[one][other] = siemens[other][one] = siemens[one].get(other, 0.0) + 1.0 / resistance
+    first, second = root(first), root(second)
+    if first not in siemens or second not in siemens:
+        return None
+    if first == second:
+        return 0.0
+    nodes = [first]  # what first reaches, in the order found; second is the reference at 0 V and gets no row
+    for node in nodes:
+        nodes += [other for other in siemens[node] if other not in nodes and other != second]
+    if not any(second in siemens[node] for node in nodes):
+        return None
+    index = {node: row for row, node in enumerate(nodes)}
+    size = len(nodes)
+    rows = [[0.0] * (size + 1) for _ in nodes]  # the node equations: the currents leaving a node add up to what is driven in
+    for node in nodes:
+        for other, value in siemens[node].items():
+            rows[index[node]][index[node]] += value
+            if other != second:
+                rows[index[node]][index[other]] -= value
+    rows[0][size] = 1.0
+    for column in range(size):  # Gauss elimination with partial pivoting
+        pivot = max(range(column, size), key=lambda row: abs(rows[row][column]))
+        rows[column], rows[pivot] = rows[pivot], rows[column]
+        for row in range(column + 1, size):
+            factor = rows[row][column] / rows[column][column]
+            if factor:
+                rows[row] = [value - factor * above for value, above in zip(rows[row], rows[column])]
+    volts = [0.0] * size
+    for row in range(size - 1, -1, -1):
+        volts[row] = (rows[row][size] - sum(rows[row][column] * volts[column] for column in range(row + 1, size))) \
+            / rows[row][row]
+    return volts[0]  # the columns keep their order: column 0 is first's voltage above second
+
+
+LINK_POINT = 0.002  # mm: a point this near a link track's centre-line, or another point of the link, is on it
+
+
+def link_network(tracks, vias, holes, strip, barrel, layers=()):
+    """One net's link copper as a network of resistors, [(node, node, resistance)], for network_resistance. A node is
+    (layer, x, y) in millimetres rounded to a micrometre; a hole's nodes are at its own point on the two layers that
+    `layers` names, the outer ones. tracks is [(layer, start, end, width)]; vias and holes are [point].
+
+    A track is cut at every hole, via and end of another track that lies on its centre-line, and each piece has
+    strip(length, width, layer) of resistance. A via joins its two outer-layer nodes by `barrel`; a hole, plated and
+    with a pin soldered in, joins them by nothing. Copper that only overlaps is not joined: a link is laid end to end,
+    and a leg that is not comes out as no path."""
+    points = {}  # layer -> the points of the network on it
+
+    def node(layer, point):
+        known = points.setdefault(layer, [])
+        for other in known:
+            if math.dist(other, point) <= LINK_POINT:
+                return (layer, *other)
+        known.append((round(point[0], 3), round(point[1], 3)))
+        return (layer, *known[-1])
+
+    edges = []
+    for point, resistance in [(hole, 0.0) for hole in holes] + [(via, barrel) for via in vias]:  # the holes first:
+        edges.append((node(layers[0], point), node(layers[-1], point), resistance))  # their nodes keep their own points
+    for layer, start, end, _ in tracks:
+        node(layer, start), node(layer, end)
+    for layer, start, end, width in tracks:
+        length = math.dist(start, end)
+        on = sorted((math.dist(start, point), point) for point in points[layer]
+                    if distance_to_segment(point, start, end) <= LINK_POINT)
+        for (near, first), (far, second) in zip(on, on[1:]):
+            edges.append(((layer, *first), (layer, *second), strip(min(far, length) - near, width, layer)))
+    return edges
 
 
 def check_supply_pins_joined(board, netlist, report):
@@ -1895,25 +2058,40 @@ INLINE_RAIL_GROUP = "stage:critical:route_inline_rails"
 # and the right fan east, and the top row just west of the USB pair's split, where only pins 124-126 of the left-going
 # pins lie east of VIN [Task 10 ruling]
 INLINE_RAIL_CROSSINGS = {"bottom": ("60", "63"), "top": ("127", "123")}
-# mOhm per leg at 20 °C: the most the link between the two rail ends may add, as footprint doc §2 publishes it; the
-# as-built legs are about 85 mOhm, 0.4 mm copper for most of their length under the MCU [Final review I2]
-INLINE_RAIL_LINK_LIMIT = 100
+# mOhm per leg at 20 °C, vias counted: the most the link between the two rail ends may add, as footprint doc §2
+# publishes it [proposed: the owner asked for the wider run on 2026-12-10 ("widen"); the as-built legs are about
+# 40 mOhm, the figure the final review named for a 1 mm run, and the limit leaves them a little room]
+INLINE_RAIL_LINK_LIMIT = 45
+INLINE_HOLE_PREFIX = "in-line-"  # the module's rail holes at the in-line end; its other rail holes are the half-pitch end
 
 
-def link_resistances(tracks, rules):
-    """{net: (mOhm at 20 °C, mOhm at HOT_COPPER)}: each net's tracks added in series, each at the design copper weight
-    of its layer. Vias are not counted (about 1 mOhm each)."""
+def link_resistances(items, holes, rules):
+    """{net: (mOhm at 20 °C, mOhm at HOT_COPPER)} of a link's tracks and vias (pcbnew items) between the two ends of
+    each net of holes, {net: {"in-line": [point], "half-pitch": [point]}} in document mm: from the in-line hole that
+    lies farthest by resistance to the half-pitch holes, taken as one node (other copper joins them). None for a net
+    whose link copper does not join each of its in-line holes to them. Tracks count at the design copper weight of
+    their layer, a via as via_milliohms, and paths side by side share the current (link_network, network_resistance)."""
     import pcbnew
+    outer = (pcbnew.F_Cu, pcbnew.B_Cu)
     weights = {True: float(rules[(design_sources.DESIGN_VALUE, "outer copper weight")]),
                False: float(rules[(design_sources.DESIGN_VALUE, "inner copper weight")])}
-    totals = {}
-    for track in tracks:
-        ounces = weights[track.GetLayer() in (pcbnew.F_Cu, pcbnew.B_Cu)]
-        length, width = millimeters(track.GetLength()), millimeters(track.GetWidth())
-        cold, hot = totals.get(str(track.GetNetname()), (0.0, 0.0))
-        totals[str(track.GetNetname())] = (cold + resistance_milliohms(length, width, ounces, 20.0),
-                                           hot + resistance_milliohms(length, width, ounces, HOT_COPPER))
-    return totals
+    found = {}
+    for net, ends in holes.items():
+        mine = [item for item in items if str(item.GetNetname()) == net]
+        tracks = [(item.GetLayer(), document_point_of(item.GetStart()), document_point_of(item.GetEnd()),
+                   millimeters(item.GetWidth())) for item in mine if item.GetClass() == "PCB_TRACK"]
+        vias = [document_point_of(item.GetPosition()) for item in mine if item.GetClass() == "PCB_VIA"]
+        legs = []
+        for temperature in (20.0, HOT_COPPER):
+            edges = link_network(
+                tracks, vias, ends["in-line"] + ends["half-pitch"],
+                lambda length, width, layer: resistance_milliohms(length, width, weights[layer in outer], temperature),
+                via_milliohms(rules, temperature), layers=outer)
+            edges += [("half-pitch end", (outer[0], round(x, 3), round(y, 3)), 0.0) for x, y in ends["half-pitch"]]
+            legs.append([network_resistance(edges, (outer[0], round(x, 3), round(y, 3)), "half-pitch end")
+                         for x, y in ends["in-line"]])
+        found[net] = None if not legs[0] or None in legs[0] + legs[1] else (max(legs[0]), max(legs[1]))
+    return found
 
 
 def check_inline_rails(board, netlist, report):
@@ -1922,8 +2100,8 @@ def check_inline_rails(board, netlist, report):
     supply run took RAIL_GND round the right side through the fan [Task 10 ruling]. Each rail crosses the MCU's bottom
     and top pad rows only between the pins INLINE_RAIL_CROSSINGS names. Fed from the in-line holes alone (the only end
     with pins on an in-line breadboard), each net meets the VIN TVS before its MOSFETs: VIN the ideal diode, RAIL_GND
-    the ground leg (power-path doc §2.2 and §2.5). The link each rail adds between the two ends stays within
-    INLINE_RAIL_LINK_LIMIT [Final review I2]."""
+    the ground leg (power-path doc §2.2 and §2.5). The link each rail adds between the two ends, its vias counted,
+    stays within INLINE_RAIL_LINK_LIMIT [Final review I2; owner, 2026-12-10: "widen"]."""
     module_reference = design_sources.MODULE_HOLES_REFERENCE
     module = board.FindFootprintByReference(module_reference)
     rows = connections_by_designator()
@@ -1960,13 +2138,17 @@ def check_inline_rails(board, netlist, report):
                  f"holes {tvs} before the MOSFETs {mosfets} ({order}); the rails cross the bottom pad row between pins "
                  f"{INLINE_RAIL_CROSSINGS['bottom']} and the top between pins {INLINE_RAIL_CROSSINGS['top']} (outside: "
                  f"{outside or 'none'}; {len(tracks)} tracks in {INLINE_RAIL_GROUP})")
-    links = link_resistances(tracks, design_sources.read_fabrication_rules())
-    over = sorted(net for net, (cold, _) in links.items() if cold > INLINE_RAIL_LINK_LIMIT)
-    legs = ", ".join(f"{net} {cold:.0f} mOhm at 20 °C ({hot:.0f} at {HOT_COPPER:g} °C)"
-                     for net, (cold, hot) in sorted(links.items()))
-    report.check(set(links) == {"VIN", "RAIL_GND"} and not over,
-                 f"in-line rail link: {legs or 'no tracks'}; at most {INLINE_RAIL_LINK_LIMIT} mOhm a leg at 20 °C, "
-                 f"footprint doc §2 (over: {over or 'none'})")
+    holes = {net: {"in-line": [], "half-pitch": []} for net in ("VIN", "RAIL_GND")}
+    for pad in module.Pads():
+        if str(pad.GetNetname()) in holes:
+            end = "in-line" if str(pad.GetNumber()).startswith(INLINE_HOLE_PREFIX) else "half-pitch"
+            holes[str(pad.GetNetname())][end].append(pad_center(pad))
+    links = link_resistances(group_items(board, INLINE_RAIL_GROUP), holes, design_sources.read_fabrication_rules())
+    over = sorted(net for net, link in links.items() if link is None or link[0] > INLINE_RAIL_LINK_LIMIT)
+    legs = ", ".join(f"{net} {link[0]:.0f} mOhm at 20 °C ({link[1]:.0f} at {HOT_COPPER:g} °C)" if link
+                     else f"{net} not joined end to end" for net, link in sorted(links.items()))
+    report.check(not over, f"in-line rail link, vias counted: {legs}; at most {INLINE_RAIL_LINK_LIMIT} mOhm a leg at "
+                           f"20 °C, footprint doc §2 (over: {over or 'none'})")
 
 
 SWDIO_NET, SWDIO_PIN, SWDIO_HOLE = "PA13", "102", "R-outer-18"  # footprint doc §8 debug cluster
@@ -2284,7 +2466,20 @@ def check_tented_vias(board, netlist, report):
                             f"{found[:8] or 'none'})")
 
 
-WHOLE_BOARD_CRITICAL_CHECKS = [check_heat, check_l3_nets, check_copper_conflicts, check_tented_vias]
+def check_track_bends(board, netlist, report):
+    """fabrication-notes.md "Track bends" [owner, 2026-12-10]: no bend of a track turns more than 45 degrees, no two
+    tracks at a junction lie less than 90 degrees apart, and bends closer together than one track width count as one
+    (track_bends.py holds the rule and why KiCad's track_angle constraint is not used for it)."""
+    found = track_bends.board_violations(board)
+    kinds = {kind: sum(violation.kind == kind for violation in found) for kind in ("bend", "junction", "corner cut")}
+    report.check(not found, f"no track bend sharper than {track_bends.BEND_LIMIT:.0f} degrees, no junction narrower "
+                            f"than {track_bends.JUNCTION_LIMIT:.0f} degrees, no corner cut shorter than "
+                            f"{track_bends.CUT_SPAN:g} track width ({len(found)} found: {kinds}; "
+                            f"{[track_bends.describe(violation) for violation in found[:4]] or 'none'})")
+
+
+# the bends are checked here as well as on the finished board: the stages after this one build on its copper
+WHOLE_BOARD_CRITICAL_CHECKS = [check_heat, check_l3_nets, check_copper_conflicts, check_tented_vias, check_track_bends]
 ONLY = None  # set by main from --only
 
 
@@ -2609,7 +2804,7 @@ def check_order_notes(board, netlist, report):
 
 
 FINISHED_CHECKS = [check_finished_routing, check_flat_bottom, check_outer_fills, check_silkscreen, check_order_notes,
-                   check_tented_vias]
+                   check_tented_vias, check_track_bends]
 
 
 def check_finished(board, netlist, report):

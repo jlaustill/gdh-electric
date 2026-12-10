@@ -3,6 +3,7 @@ Dedicated to the public domain under CC0 1.0.
 
 Run: /usr/bin/python3 -I -B -m pytest docs/superpowers/specs/mcu-kicad/test_route_escape.py (needs KiCad 9's pcbnew)
 """
+import math
 import pathlib
 import sys
 
@@ -13,13 +14,14 @@ import design_sources  # noqa: E402
 import route_critical  # noqa: E402
 import route_escape  # noqa: E402
 import stage_boards  # noqa: E402
+import track_bends  # noqa: E402
 
 HEADER = "Net,Layer,Width,Points,Source\n"
 # PD6 from pin 120 in under the body to a via, then L4 north-east to R inner 24 (census24's path, scratch pd6.py)
 PD6_ROWS = (HEADER
             + "PD6,F.Cu,0.15,5.79 0.5;5.79 -0.82;5.83 -0.86,test\n"
             + "PD6,via,0.6,5.83 -0.86,test\n"
-            + "PD6,B.Cu,0.15,5.83 -0.86;5.83 2.49;7.95 4.61;11.18 4.61;14.92 8.35;14.92 14;17.74 16.82;18.17 16.82;"
+            + "PD6,B.Cu,0.15,5.83 -0.86;5.83 2.49;7.95 4.61;11.18 4.61;14.92 8.35;14.92 14;17.74 16.82;18.18 16.82;"
               "22.68 21.32;22.68 22.68;24.13 24.13,test\n")
 
 
@@ -75,6 +77,34 @@ def test_each_piece_is_laid_as_it_stands_locked_in_the_escape_group(tmp_path):
     ends = {tuple(round(value, 4) for value in route_critical.document_point(point))
             for item in items if item.GetClass() == "PCB_TRACK" for point in (item.GetStart(), item.GetEnd())}
     assert {(5.79, 0.5), (22.68, 21.32), (24.13, 24.13)} <= ends
+
+
+def escape_bends(board):
+    return [violation for violation in track_bends.board_violations(board)
+            if route_escape.ESCAPE_GROUP in violation.groups]
+
+
+def test_a_corner_sharper_than_the_bend_rule_is_cut_as_the_stage_is_laid(tmp_path):
+    """The table may hold a lane with a square corner (here PD6's L4 lane turning east at a right angle where the
+    census had a diagonal): the stage cuts it, so its copper keeps the bend rule (track_bends.py)."""
+    board = stage_boards.critical_board()
+    rows = PD6_ROWS.replace("5.83 2.49;7.95 4.61;", "5.83 4.61;")
+    assert rows != PD6_ROWS
+    count = route_escape.lay_escape(board, route_escape.read_escape_routes(table(tmp_path, rows)))
+    assert count == 2 + 1 + 10  # nine L4 segments from the table and the cut's diagonal
+    assert not escape_bends(board)
+
+
+def test_a_corner_that_cannot_be_cut_stops_the_stage_and_leaves_no_escape_copper(tmp_path):
+    """A square corner 0.08 mm outside R inner 24's pad, its last leg 0.1 mm long, has no room for a cut: the stage
+    stops, naming the corner."""
+    board = stage_boards.critical_board()
+    rows = PD6_ROWS.replace("22.68 22.68;24.13 24.13", "22.68 22.68;23.2 23.2;23.2 24.13;23.3 24.13")
+    assert rows != PD6_ROWS
+    with pytest.raises(SystemExit, match=r"corner at \(23\.200, 24\.130\)"):
+        route_escape.lay_escape(board, route_escape.read_escape_routes(table(tmp_path, rows)))
+    assert not group_items(board, route_escape.ESCAPE_GROUP)
+    assert not [item for item in board.GetTracks() if str(item.GetNetname()) == "PD6"]
 
 
 def test_a_piece_on_another_nets_copper_stops_the_stage_naming_it(tmp_path):
@@ -188,6 +218,127 @@ def test_vins_charge_pump_capacitors_join_c45_west_of_their_pads_inside_boot0s_b
                           for item in cluster if item.GetClass() == "PAD"} for cluster in clusters)
     assert not [item for item in board.GetTracks() if str(item.GetNetname()) == "VIN" and item.GetClass() == "PCB_VIA"
                 and item.GetParentGroup() and str(item.GetParentGroup().GetName()) == "stage:escape"]
+
+
+def pads_joined(board, net, wanted):
+    """True when one cluster of net's copper holds every (designator, pad number) of wanted."""
+    clusters, _ = cluster_pads(board, net)
+    return any(wanted <= {(str(item.GetParentFootprint().GetReference()), str(item.GetNumber()))
+                          for item in cluster if item.GetClass() == "PAD"} for cluster in clusters)
+
+
+def escape_vias(board, net):
+    return [item for item in board.GetTracks() if str(item.GetNetname()) == net and item.GetClass() == "PCB_VIA"
+            and item.GetParentGroup() and str(item.GetParentGroup().GetName()) == route_escape.ESCAPE_GROUP]
+
+
+def test_the_boot0_button_net_joins_both_button_pads_with_the_lane_a_tee_on_their_track():
+    """Freerouting joined the button's second BOOT0_BUTTON pad to the 45 degree leg at the lane's end, a junction the
+    bend rule bars. The table joins the two pads pad to pad and ends the lane on that track at a right angle [owner,
+    2026-12-10: 45 degree bends]."""
+    board = stage_boards.escaped_board()
+    clusters, pads = cluster_pads(board, "BOOT0_BUTTON")
+    assert len(clusters) == 1
+    ends = [route_critical.document_point(point) for item in board.GetTracks()
+            if str(item.GetNetname()) == "BOOT0_BUTTON" and item.GetClass() == "PCB_TRACK"
+            for point in (item.GetStart(), item.GetEnd())]
+    button = [route_critical.document_point(pad.GetPosition()) for pad in board.FindFootprintByReference("SW2").Pads()
+              if str(pad.GetNetname()) == "BOOT0_BUTTON"]
+    assert len(button) == 2 and all(any(math.dist(centre, end) < 0.001 for end in ends) for centre in button)
+    assert not [violation for violation in track_bends.board_violations(board) if violation.net == "BOOT0_BUTTON"]
+
+
+def test_vbus_protecteds_capacitors_at_the_usb_controller_join_the_rail_on_l1():
+    """C43 and C44 were left to the supply run, which joined them to the 45 degree leg below U5 pin 7 at 45 degrees;
+    no square branch fits there. The table joins them at that leg's corner [owner, 2026-12-10: 45 degree bends]."""
+    board = stage_boards.escaped_board()
+    assert pads_joined(board, "VBUS_PROTECTED", {("C43", "2"), ("C44", "2"), ("U5", "7"), ("C46", "1")})
+    assert not escape_vias(board, "VBUS_PROTECTED")
+
+
+def test_vins_controller_pin_6_joins_the_rail_on_l1():
+    """U3 pin 6 was left to the supply run, which joined it to the middle of the rail's 45 degree leg at 45 degrees.
+    The table joins it at that leg's corner, square to the leg [owner, 2026-12-10: 45 degree bends]."""
+    board = stage_boards.escaped_board()
+    assert pads_joined(board, "VIN", {("U3", "6"), ("Q1", "2"), ("D1", "1")})
+
+
+def test_the_usb_connectors_ground_contacts_join_the_shield_leg_beside_them_on_l1():
+    """Freerouting joined A1 and B12 to the right shield leg by a hairpin above the leg (it enters a slotted pad only
+    along the slot). The table joins each pair of GND contacts and the shield leg beside it on the pads' centres
+    [owner, 2026-12-10: 45 degree bends]."""
+    import pcbnew
+    board = stage_boards.escaped_board()
+    connector = board.FindFootprintByReference("J1")
+    centres = {str(pad.GetNumber()): route_critical.document_point(pad.GetPosition()) for pad in connector.Pads()
+               if str(pad.GetNumber()) != "SHIELD"}
+    legs = [route_critical.document_point(pad.GetPosition()) for pad in connector.Pads() if str(pad.GetNumber()) == "SHIELD"]
+    tracks = [(route_critical.document_point(item.GetStart()), route_critical.document_point(item.GetEnd()))
+              for item in board.GetTracks() if str(item.GetNetname()) == "GND" and item.GetClass() == "PCB_TRACK"
+              and item.GetLayer() == pcbnew.F_Cu and item.GetParentGroup()
+              and str(item.GetParentGroup().GetName()) == route_escape.ESCAPE_GROUP]
+    ends = [end for track in tracks for end in track]
+
+    def on_an_end(point):
+        return any(math.dist(point, end) < 0.001 for end in ends)
+
+    for first, second in (("A1", "B12"), ("A12", "B1")):
+        assert on_an_end(centres[first]) and on_an_end(centres[second]), (first, second)
+        leg = min(legs, key=lambda point: math.dist(point, centres[second]))
+        assert on_an_end(leg), (second, leg)
+    assert not escape_vias(board, "GND")
+
+
+def test_pg7_reaches_its_hole_through_one_via():
+    """With the in-line rails widened, Freerouting gave PG7 three vias, one over the budget, and the repair found no
+    route within it. The table lays the route PG7 had before: one via under the body, then L4 to R inner 14 [owner
+    decisions 1 (c) and 2, 2026-12-10]."""
+    board = stage_boards.escaped_board()
+    clusters, pads = cluster_pads(board, "PG7")
+    assert len(clusters) == 1
+    assert pads == {(design_sources.microcontroller_designator(), "87"), (design_sources.MODULE_HOLES_REFERENCE, "R-inner-14")}
+    assert len(escape_vias(board, "PG7")) == 1
+
+
+# the pins whose fan-out the table lays since the in-line rails were widened, each with its MCU pin [owner decisions
+# 1 (c) and 2, 2026-12-10]: the right row from pin 73 to pin 99 (PG7 aside, tested above), and the bottom row's right
+# half
+RIGHT_ROW_FAN_OUT = {"PB13": 73, "PB14": 74, "PB15": 75, "PD8": 76, "PD9": 77, "PD10": 78, "PD11": 81, "PD12": 82,
+                     "PD13": 83, "PD14": 84, "PD15": 85, "PG6": 86, "PG8": 88, "PC6": 93, "PC7": 94, "PC8": 95,
+                     "PC9": 96, "PA8": 97, "PA9": 98, "PA10": 99}
+BOTTOM_ROW_FAN_OUT = {"PE11": 61, "PE12": 62, "PE13": 63, "PE14": 64, "PE15": 65, "PB10": 66, "PB11": 67, "PB12": 72}
+
+
+@pytest.fixture(scope="module")
+def escaped():
+    """The committed board as the escape stage leaves it, built once for the tests that only read it."""
+    return stage_boards.escaped_board()
+
+
+def pin_and_hole_joined(board, net, pin):
+    """(whether net is one piece of copper holding its MCU pin and one module hole, its escape-stage vias)."""
+    clusters, pads = cluster_pads(board, net)
+    holes = [number for designator, number in pads if designator == design_sources.MODULE_HOLES_REFERENCE]
+    joined = (len(clusters) == 1 and (design_sources.microcontroller_designator(), str(pin)) in pads
+              and len(holes) == 1 and len(pads) == 2)
+    return joined, len(escape_vias(board, net))
+
+
+@pytest.mark.parametrize("net,pin", sorted(RIGHT_ROW_FAN_OUT.items(), key=lambda entry: entry[1]))
+def test_the_right_rows_pin_reaches_its_hole_within_the_via_budget_at_the_escape_stage(escaped, net, pin):
+    """With the in-line rails widened and PG7's lane laid as data, Freerouting left PC7 without a route: the pins round
+    it had taken its ways out. The table lays the right row's fan-out as the board of commit c7d5ff8 had it, PA9, PC7
+    and PG8 moved clear of the wider rail and of PA10's lane."""
+    joined, vias = pin_and_hole_joined(escaped, net, pin)
+    assert joined and vias <= design_sources.VIA_BUDGET
+
+
+@pytest.mark.parametrize("net,pin", sorted(BOTTOM_ROW_FAN_OUT.items(), key=lambda entry: entry[1]))
+def test_the_bottom_rows_right_half_pin_reaches_its_hole_within_the_via_budget_at_the_escape_stage(escaped, net, pin):
+    """The bottom row's right half shares its way out with the right row's lower pins, so the table lays it too:
+    PE12, PE13 and PE14 with their vias clear of RAIL_GND's widened run through the seam."""
+    joined, vias = pin_and_hole_joined(escaped, net, pin)
+    assert joined and vias <= design_sources.VIA_BUDGET
 
 
 def test_the_boot0_button_net_joins_r6_to_the_button_on_l1_outside_boot0s_branch():

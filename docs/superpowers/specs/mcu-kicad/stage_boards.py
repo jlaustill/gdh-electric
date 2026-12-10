@@ -1,5 +1,6 @@
-"""Test support: the committed board as one stage leaves it. The committed board carries every stage, so a test of one
-stage deletes the later stages' groups first (their copper would otherwise stand where the test lays its own)."""
+"""Test support: the committed board as one stage leaves it, and a bare board. The committed board carries every stage,
+so a test of one stage deletes the later stages' groups first (their copper would otherwise stand where the test lays
+its own)."""
 import check_board
 import route_critical
 import route_escape
@@ -22,3 +23,14 @@ def escaped_board():
     board = critical_board()
     route_escape.lay_escape(board, route_escape.read_escape_routes())
     return board
+
+
+def bare_router(*nets, group_name=None):
+    """A Router (for group_name, else a critical-stage test group) on an empty four-layer board that has the named
+    nets. It has no footprints, so Router.stub_fits works on B.Cu only (on F.Cu it looks up the module's hole rows)."""
+    import pcbnew
+    board = pcbnew.BOARD()
+    board.SetCopperLayerCount(4)
+    for net in nets:
+        board.Add(pcbnew.NETINFO_ITEM(board, net))
+    return route_critical.Router(board, "test", group_name=group_name)

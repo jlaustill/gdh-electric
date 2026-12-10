@@ -35,6 +35,17 @@ Asked 2026-12-06, one at a time, before any schematic or layout work. The owner'
   `2012670005-customer-drawing_RS.pdf` (committed by owner decision) and `Molex-USB-Type-C-family_987651-4081.pdf` (cited for
   J1's board thickness). No `spec/README.md` edit: the existing naming rule in `CLAUDE.md` already describes this.
 
+Said 2026-12-10, on the final review's two open items (GitHub issue #1 lists the choices) and on the routing:
+
+- **SMPS input loop [user, 2026-12-10]:** "c". Choice (c): the MCU's SMPS parts are placed again for a shorter input
+  loop, with no BOM change. As built: "As-built figures", "SMPS input loop".
+- **In-line rail link [user, 2026-12-10]:** "widen". The 0.10 Ω limit that was proposed for the link as built is not
+  taken: the link gets wider copper. As built, with the new limit: "As-built figures", "In-line rail link".
+- **Track bends [user, 2026-12-10]:** "all routing should use 45 degree angles max", asked together with whether a DRC
+  check can hold it. Two questions followed. On a branch that leaves a track at a right angle: "Allow tees
+  (Recommended)". On tracks that run at other angles than 0, 45 and 90 degrees: "Only limit the bends (Recommended)".
+  The rule as it is checked: "Track bends" below.
+
 ## Decisions made where the docs are silent
 
 - **J1 unused contacts:** TX1±, TX2±, RX1±, RX2± (A2, A3, B2, B3, A10, A11, B10, B11) and SBU1, SBU2 (A8, B8) connect to nothing.
@@ -252,6 +263,69 @@ Freerouting 2.6.0 routes the nets that Task 9 does not route by hand (Task 10, `
     scratch copy of the board. It then copies only the new tracks and vias into the real board.
   - If a later Freerouting or Java setup cannot run without a display, Task 10 Step 3 routes every remaining net with
     explicit functions instead.
+- **What is left to Freerouting [proposed, with owner decisions 1 (c) and 2 of 2026-12-10].** The widened in-line
+  rails take room under the package and through the bottom pad row. On that layout Freerouting no longer brought every
+  pin out within the budget of two vias a net. In a first scratch run it gave PG7 three vias. In a second, with PG7's
+  old route laid as data, it left PC7 without a route, and the repair's maze search found none either.
+  `escape-routes.csv` now also lays the fan-out of the right row from pin 73 to pin 99 and of the bottom row's right
+  half, pins 61 to 72: 29 nets.
+  - 22 lie as the remaining stage had laid them on the board of commit c7d5ff8, where they still fit. The escape stage
+    cuts their corners like any other row's.
+  - Five are moved by 0.01 to 0.32 mm: PA9 and PE14 clear of the wider RAIL_GND, and PC7, PG7 and PG8 round PG8's via,
+    which lay 0.04 mm inside the lane that `route_critical.py` keeps free of vias for PA10.
+  - PE12 and PE13 take the routes of the second scratch run, because their old vias lay where RAIL_GND now runs.
+
+  Each row's Source says which. Freerouting still routes NRST, seven nets of the power section and the backup supply
+  (VIN, ORED_SUPPLY, the two ideal-diode gates, the rail-ground switch gate, REGULATOR_ENABLE and
+  BACKUP_SUPPLY_DIODE_OUTPUT), and the GND and 3V3 pads that join their plane through a via. On this table the repair
+  step finds nothing to repair.
+
+## Track bends
+
+The owner's rule [user, 2026-12-10; quoted under "Owner answers"]: no track bends by more than 45 degrees, a branch may
+leave a track at a right angle, and a track may run in any direction. `track_bends.py` states it in three parts and
+checks every track of the board against it:
+
+1. **Bend.** Where two track segments of one net meet on a layer, the track turns by 45 degrees at most.
+2. **Junction.** Where three or more meet, or one ends on the middle of another, no two lie less than 90 degrees apart:
+   a tee, or a fork with its arms spread **[proposed: this reading of "allow tees" also bars a branch that leaves a
+   track at 45 degrees]**.
+3. **Corner cut.** Bends closer together along the track than one track width count as one bend, so a right angle with
+   a 0.07 mm diagonal across it is still a right angle **[proposed: one track width]**.
+
+A meeting point under a pad or a via of the net is not judged: that copper covers the bend.
+
+- **The gate.** `check_board.py` runs the check at the critical stage and at the finished stage.
+  `track_bends.py --board PATH` lists the places by KiCad group. KiCad 9.0.9 has a rule of its own,
+  `(constraint track_angle (min 135))`, which is not used. Measured on a test board, it reports every junction, a tee
+  included (a branch always lies less than 135 degrees from one side of the track it joins); it passes a right angle
+  that has a short diagonal across it; and it stops reporting at about 200 items of one type.
+- **Critical stage.** When every function has laid its copper, `route_critical.py` cuts each corner that is sharper
+  than the rule with a diagonal. The diagonal takes 0.5 mm off each leg, or 1.5 track widths where that is more. Where
+  the legs or the copper around them leave less, it takes less, down to a diagonal just over one track width long. A
+  jog is taken out instead: a run of legs, each shorter than one track width, between two longer legs (an autorouter's
+  0.15 mm step into a pin). The two longer legs then run on to the point where their lines meet, if that point lies
+  within two track widths of the jog **[proposed: two track widths]**. Two legs that run the same way on parallel
+  lines have no such point (an autorouter's 0.07 mm sidestep): there one link at 45 degrees to both replaces the jog,
+  midway along the step, within the same reach **[proposed]**. A cut keeps the board's clearance and enters no
+  rule area that its track keeps out of (a crystal's guard area). A corner that takes no cut stops the stage. Three
+  places are laid for the rule from the start:
+  - the core supply's star under the package: its spokes meet at the centre as a cross, and each pair of pin stubs
+    meets its spoke a quarter turn apart;
+  - VREF+'s east guard at the hole: it used to stop 0.22 mm short of the VREF+ hole's pad, where only a stub that
+    turned 58 degrees could tie its end. It now leaves the trace at 45 degrees and runs into the GND hole above
+    (L inner 10), which also saves the via;
+  - the in-line rail link's corners (see "As-built figures").
+- **Escape stage.** The pieces of `escape-routes.csv` are laid as written and then cut the same way.
+- **Remaining stage.** Freerouting 2.6.0 lays its wires at 45 degrees, but it has no setting for how a wire meets
+  fixed copper: it joins a fixed track at any point and angle, and it enters a slotted pad only along the slot. After
+  the two runs, `route_remaining.py` cuts the corners of its own copper, squares each of its branches that leaves a
+  track at 45 degrees (a leg at a right angle to the track, then a knee on the wire's old line), and stops without
+  saving the board if a bend is left. The joints that Freerouting could not make within the rule are laid by hand in
+  `escape-routes.csv`; each such row's Source says so. A guard trace's open end is tied only by a stub that keeps the
+  rule; an end that only a sharper stub could tie is left to the crystal's L1 GND fill, which covers it.
+- **Count.** The board of commit c7d5ff8 had 277 places against the rule: 257 bends, 8 junctions and 12 corner cuts.
+  This board has none.
 
 ## As-built figures (Task 9)
 
@@ -274,32 +348,71 @@ Freerouting 2.6.0 routes the nets that Task 9 does not route by hand (Task 10, `
   1.70 mm. The two gaps in parallel are 0.80 mΩ at 20 °C and 1.14 mΩ at 125 °C, so 34 mW at 5.5 A. "Track widths"
   estimated 0.48 mm per gap. The footprint doc estimated 0.8 and 1.1 mΩ, and 33 mW.
 - **Supply widths.** Outside the pad escapes, the narrowest Supply track is 0.40 mm on 3V3, ORED_SUPPLY, RAIL_GND,
-  VBUS_CONNECTOR and VBUS_PROTECTED. On VIN and the switch node it is 0.60 mm.
+  VBUS_CONNECTOR, VBUS_PROTECTED and VIN. On the regulator's switch node it is 0.60 mm. (This note gave 0.60 mm for
+  VIN until 2026-12-10. That was wrong for the board of commit c7d5ff8, whose in-line link was 0.40 mm VIN track.)
+  - On the finished board, VIN's 0.40 mm tracks are the branches to the ideal-diode controller, its capacitors and
+    R14: 46 mm, of which 36 mm is the autorouter's run from the third half-pitch VIN hole. On RAIL_GND they are the
+    5 mm between the two ground-leg MOSFETs' pads. The in-line link and the supply path are 0.60 mm or wider.
   - The VBUS copper is 0.40 mm, wider than the 0.3 mm J1 contacts and the 0.2 mm U5 pins it joins. At the TPS25940A-Q1's
     2.29 A fault limit that is about 41 K, for as long as the part's auto-retry leaves it on (see "Fault currents" above).
-  - The check counts 66 narrower 3V3 segments inside the MCU box apart, at 0.25 and 0.3 mm. Each joins one VDD pin to
+  - The check counts 59 narrower 3V3 segments inside the MCU box apart, at 0.2 to 0.3 mm. Each joins one VDD pin to
     its capacitor or its via to the L3 pour. They carry the MCU's own current, about 0.27 A in all, not the
     regulator's output.
-- **In-line rail link [final review, 2026-12-09].** `check_board.py`'s in-line rail check sums the link between the
-  in-line and half-pitch rail holes: VIN 87 mΩ and RAIL_GND 84 mΩ at 20 °C, 123 and 119 mΩ at 125 °C (about 65 mm,
-  mostly 0.4 mm on L4 under the MCU; vias not counted). At 0.97 A from the in-line end that is about 0.23 V and
-  0.23 W across both legs hot, and the rail-GND pins there sit up to about 0.15 V from module ground. The check fails
-  a leg above 0.10 Ω at 20 °C, the limit footprint doc §2 states [proposed: set just above the as-built figure; the
-  owner agrees it or asks for a wider run]. The half-pitch end feeds the power path
-  directly. Widening the run would take each leg to about 40 mΩ at 1.0 mm, at the cost of rerouting the critical,
-  escape and remaining stages.
-- **SMPS input loop [final review, 2026-12-09; owner decision open].** C22 and C23, the only input capacitors of the
-  MCU's internal buck (blocks doc §4 B3: "10 µF + 10 µF at the pin"; B6: "shortest loop"), sit 5.6 mm from VDDSMPS
-  pin 16, but their copper is 12.4 mm (C22) and 14.8 mm (C23) of 0.25-0.3 mm L1 track: in under the package and out
-  through VDD pin 13's pad and C3's pad. The snubber C32 hangs on about 6.7 mm of 0.25 mm track from the switch node,
-  and the loop parts span 12.9 x 8.3 mm. The inductor L1 stands in front of pins 15-17, about 0.4 mm off the pin
-  toes, so the 1210 capacitors cannot come nearer than the first column as placed. Expected effect as built: more
-  ripple and ringing on VDDSMPS/VDD and VLXSMPS, not a dead board. Three ways on, the owner's choice: (a) order as
-  built and measure on the first boards: VLXSMPS ringing and VDD ripple on a scope with the core running, and the ADC
-  noise floor; (b) one more 100 nF (the 0603 GCJ part already on the BOM) across pins 16 and 14, with L1 moved out
-  about 1 mm: a BOM quantity change; (c) re-place L1, C22, C23 and C32 for a shorter loop with no BOM change. (c) was
-  not attempted in the final review's single fix pass: it reruns the critical, escape and remaining stages on the
-  board's most crowded corner, and nothing shows that 1210 capacitors fit nearer than the first column.
+- **In-line rail link [user, 2026-12-10: "widen"].** Each leg runs about 65 mm (RAIL_GND) or 68 mm (VIN) from its
+  in-line holes to its half-pitch hole: on L4 under the MCU, with two hops to L1, over NRST and over PB3. The legs were
+  0.4 mm wide for most of that length. Now each is as wide as its surroundings leave:
+  - 0.6 mm at the narrow places: VIN's neck beside the first RAIL_GND hole, both legs through the seam of the bottom pad
+    row (pins 60 to 63), and the 0.8 mm between the two vias of each change of layer;
+  - 0.7 mm on the second hop and through the top pad row, between pin 128's ground via and the USB pair;
+  - 1.0 to 2.0 mm elsewhere.
+
+  Each change of layer is two vias 0.8 mm apart with the track on both layers between them, so a leg has 8 vias and
+  either via of a pair carries the rail alone. `check_board.py`'s in-line rail check works each leg out as a network of
+  its tracks and vias, from the in-line hole that lies farthest to the half-pitch holes. A via counts 1.5 mΩ at 20 °C:
+  a 0.3 mm hole through 1.6 mm with the 18 µm wall of `fabrication-rules.csv`, the thin end of what PCBWay publishes.
+  As built: **VIN 39 mΩ and RAIL_GND 36 mΩ at 20 °C, 55 and 51 mΩ at 125 °C** (before: 87 and 84 mΩ, 123 and 119 mΩ,
+  with the vias not counted). At 0.97 A from the in-line end that is about 0.10 V and 0.10 W across both legs hot, and
+  the rail-GND pins there sit up to about 0.09 V from module ground: the 37 mV of the ground-leg MOSFETs and about
+  50 mV of link. The check fails a leg above 45 mΩ at 20 °C, the limit footprint doc §2 states **[proposed: the
+  as-built figures with a little room; it replaces the 0.10 Ω proposed on 2026-12-09, which the owner did not take]**.
+  The half-pitch end feeds the power path directly.
+- **SMPS input loop [user, 2026-12-10: choice (c)].** The parts of the MCU's internal buck are placed again, with no
+  BOM change (blocks doc §4 B3: "10 µF + 10 µF at the pin"; B6: "shortest loop"). Choice (c) named four parts; seven
+  moved, because the inductor stood in front of pins 15 to 17 and kept the 1210 capacitors one column away:
+  - L1 moves one column out, so that an input capacitor stands at the pins;
+  - C23 takes the first column, its 3V3 pad facing pins 16 and 19;
+  - C22, the second 10 µF, stands behind C23, one column out;
+  - the snubber C32 stands above the inductor, switch pad over switch pad;
+  - C24 and C25 are turned, and C25 moves 1.2 mm out, so that their VCORE pads face the inductor's;
+  - C4, the 100 nF of pin 19, moves one row down, below C23.
+
+  What the move bought, as `check_board.py --stage critical` prints it:
+  - **C23: 1.6 mm of L1 track from VDDSMPS pin 16** (before: 14.8 mm, in under the package and out through VDD pin 13's
+    pad and C3's pad). Its GND pad reaches two GND vias on L1 without passing another pad, and VSSSMPS pin 14 has its
+    own GND via. The check holds C23's track to 2.5 mm **[proposed]**.
+  - C22: 7.2 mm of L1 track from pin 16 (before: 12.4 mm). It is the bulk capacitor behind C23 and not part of the fast
+    loop. The check holds it within 7.5 mm of the pin **[proposed]**; the rule for the other at-pin capacitors is 4.0 mm.
+  - The loop parts span 14.1 x 8.0 mm (before: 12.9 x 8.3 mm).
+
+  What it cost:
+  - **The switch node is longer: 7.7 mm of L1 track.** Pin 15 reaches the inductor's pad through 6.3 mm of 0.3 mm
+    track, where the inductor used to stand 0.4 mm off the pin toes. The snubber hangs on 1.4 mm of 0.5 mm track from
+    that pad, so it damps the node at the inductor and not at the pin. The node stays on L1 over the L2 ground plane,
+    with no via.
+  - The snubber's switch pad lies 1.07 mm from the LSE crystal's output trace. The crystal's GND guard track runs
+    between the two, 0.72 mm from the pad.
+  - C25's GND pad lies 0.54 mm from the pad of PC3_C's hole (L inner 11) and 0.41 mm from the GND hole below it
+    (L inner 10). No L1 track fits between the capacitor and the hole row any more, so PC3_C now leaves its hole on L4
+    like its neighbours (footprint doc §8, "Left row, M1").
+  - The backup diode D4 still takes its 3V3 from this corner through a track the autorouter lays, as on the board of
+    commit c7d5ff8, where that track ended in a via between the inductor's pads. It now runs 1.8 mm on L1 from the
+    diode, 9.1 mm on L4 between two vias, and 4.2 mm on L1 to C22's pad. Of the last piece, 2.9 mm lies under the
+    inductor between its pads, 0.55 mm from each. The track is on the buck's input net, which the two 10 µF capacitors
+    hold, and it carries only the backup supply's current. **[proposed: left as the autorouter laid it; a feed laid
+    by hand clear of the inductor needs one more rebuild]**
+
+  To measure on the first boards, as before: VLXSMPS ringing and VDD ripple on a scope with the core running, the ADC
+  noise floor, and now also the 32.768 kHz oscillator's start-up and drift with the buck running.
 
 ## Notes for the order
 

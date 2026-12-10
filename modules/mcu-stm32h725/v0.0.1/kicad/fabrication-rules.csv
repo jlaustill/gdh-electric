@@ -41,6 +41,7 @@ design value,Crystal clearance,0.2,mm,"A little more than the board minimum, to 
 design value,Crystal nets,HSE_CRYSTAL_INPUT HSE_CRYSTAL_OUTPUT LSE_CRYSTAL_INPUT LSE_CRYSTAL_OUTPUT,net names,Names from connections.csv
 design value,default via drill,0.3,mm,"Via of every net class; 1.6 / 0.3 = 5.3, well inside the fab's normal aspect ratio of 8"
 design value,default via diameter,0.6,mm,Via of every net class (annular width 0.15 mm)
+design value,via wall plating,0.018,mm,"PCBWay capabilities page https://www.pcbway.com/capabilities.html, read 2026-12-10: Advanced PCB table item 21, Hole copper thickness, through hole, normal process 18-25 um; the thin end, so a via's resistance is not understated (check_board.py's in-line rail link). No design choice: the fab's figure"
 design value,3V3 neck width,1.0,mm,"Footprint doc section 8 '3V3 pour': the neck on L3 carries only MCU current, about 0.27 A, 'about 1 mm wide is ample'; 0.34 K rise (IPC-2221 internal, track_temperature_rise.py)"
 design value,3V3 hole bus width,5.5,mm,"Footprint doc section 8 '3V3 pour': at least 5 mm on L3 for 5.5 A continuous; Task 6 Step 3 asks at least 5.5 mm where the corridor allows. 19.3 K rise at 5.5 mm (22.6 K at 5 mm; 10 K would need 8.2 mm), IPC-2221 internal, track_temperature_rise.py"
 design value,pad escape length,1.0,mm,"A track segment that ends on a pad narrower than the segment's class width may be as narrow as that pad for at most this length (LQFP-144 VDD pins 0.3 mm, U5 pins 0.2 mm); fabrication-notes.md 'Track widths'"

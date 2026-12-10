@@ -52,13 +52,16 @@ rail group at both ends [user]:**
 
 The two groups are wired together. **Only the end that matches the breadboard gets pins.** Pins on the other
 end would land on plastic 1.27 mm from a hole and stop the module seating. A carrier can solder to either end,
-or both. **The two ends are not equal for current [final review, 2026-12-09].** The link between them runs about 65 mm under
-the MCU, mostly 0.4 mm copper on L4: about 87 mΩ on VIN and 84 mΩ on rail GND at 20 °C, 123 and 119 mΩ at 125 °C.
-Fed from the in-line end at 0.97 A (1.2 A out, 4.4 V in), the two legs drop about 0.23 V and dissipate about 0.23 W
-hot, and the rail-GND pins at that end sit up to about 0.15 V from module ground: the ≤ 37 mV of the ground-leg
-MOSFETs (power-path doc §2.5) plus the link. The half-pitch end feeds the power path directly. `check_board.py` holds
-each leg to at most 0.10 Ω at 20 °C **[proposed]**, a limit set just above the as-built figure for the owner to agree
-(as built: `kicad/fabrication-notes.md`, "As-built figures"). The silkscreen must name each end ("in line" / "half pitch") so the builder knows which to populate.
+or both. **The two ends are not equal for current [final review, 2026-12-09; widened: user, 2026-12-10].** The link
+between them runs about 65 mm under the MCU, mostly on L4. The first layout laid it 0.4 mm wide: 87 mΩ on VIN and 84 mΩ
+on rail GND at 20 °C. The owner asked for wider copper ("widen"), so each leg is now 0.6 to 2.0 mm wide and changes
+layer through two vias at a time. With the vias counted, that is about 39 mΩ on VIN and 36 mΩ on rail GND at 20 °C, and
+55 and 51 mΩ at 125 °C. Fed from the in-line end at 0.97 A (1.2 A out, 4.4 V in), the two legs drop about 0.10 V and
+dissipate about 0.10 W hot, and the rail-GND pins at that end sit up to about 0.09 V from module ground: the ≤ 37 mV of
+the ground-leg MOSFETs (power-path doc §2.5) plus the link. The half-pitch end feeds the power path directly.
+`check_board.py` holds each leg to at most 45 mΩ at 20 °C **[proposed]**, the as-built figures with a little room (as
+built: `kicad/fabrication-notes.md`, "As-built figures"). The silkscreen must name each end ("in line" / "half pitch")
+so the builder knows which to populate.
 
 **Assumes exactly one rail strip between the two terminal areas.** If both boards keep their rail strips, the
 four rail rows put one side's outer row in the near strip and its inner row over live holes.
@@ -537,8 +540,9 @@ PF7, PF6 and PC13 against inner-row PF8–PF10, VBAT and PE2–PE6), and no Free
 signals so that the holes follow the order in which the traces leave the package, and no two of them cross:
 - PE2–PE6 and PC13 run north-west through a band north of the VCORE feed, to L outer 19–21 and L inner 17–21;
 - PF6, PF7 and PF8 pass between the left row's supply vias; PF6 and PF7 reach L outer 16–17 through the L inner 16/17 gap;
-- PF9, PF10 and PC0–PC3_C run south of the feed, then up between the SMPS capacitors and the L inner row; PC3_C climbs
-  to L inner 11 on L1, and PF9 passes the L inner 15/16 gap to L outer 15;
+- PF9, PF10 and PC0–PC3_C run south of the feed, then up beside the L inner row; PF9 passes the L inner 15/16 gap to
+  L outer 15. PC3_C used to climb to L inner 11 on L1. Since the SMPS parts were placed again **[user, 2026-12-10,
+  choice (c)]** it reaches its hole on L4 like the others: C25's GND pad took the L1 strip beside the hole row;
 - VREF+ keeps its guarded L1 corridor and ends at L inner 9; VBAT runs on L1 to L outer 18.
 
 | Signal | Before | M1 |
@@ -743,8 +747,12 @@ around the package keeps them from crossing each other.
   - The crystal traces stay on L1 with no via. Each crystal pair leaves through a lane kept clear in the first
     column. The LSE crystal sits just above its lane and the HSE crystal just below, so the SMPS capacitors fill the
     column between them.
-  - The 220 pF VLXSMPS snubber (blocks doc §4 B4) sits about 6 mm from pin 15, below the SMPS capacitors: no spot
-    at the switch node was left. Task 9 routes it as short as it can.
+  - ~~The 220 pF VLXSMPS snubber (blocks doc §4 B4) sits about 6 mm from pin 15, below the SMPS capacitors: no spot
+    at the switch node was left. Task 9 routes it as short as it can.~~ **Placed again [user, 2026-12-10, choice
+    (c)]:** the final review found the input capacitors' copper 12 to 15 mm long, and the owner chose to place the
+    SMPS parts again for a shorter input loop. An input capacitor (C23) now stands at pins 16 and 19, on 1.6 mm of
+    track. The inductor stands one column out, on 6.3 mm of switch-node track, and the snubber sits at the inductor's
+    switch pad. As built, with what the move cost: `kicad/fabrication-notes.md`, "As-built figures", "SMPS input loop".
   - The positions are in `kicad/placement.csv`. The "Where the parts go" table below stays the pre-layout sketch, and
     the placement check holds each group within 6 mm of its row.
   - **The left row leaves inward [KiCad plan Task 10, 2026-12-08].** The first column sits 0.23 mm from the pad toes,

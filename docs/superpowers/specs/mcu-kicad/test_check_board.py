@@ -1,6 +1,6 @@
-"""Failing-case tests for check_board.py (KiCad plan Review Focus 1, 2 and 4, and the in-line rail link): each wrong board
-the plan names, made by changing the committed board in memory, must fail the check that guards against it. Dedicated
-to the public domain under CC0 1.0.
+"""Failing-case tests for check_board.py (KiCad plan Review Focus 1, 2 and 4, the in-line rail link, the SMPS input loop
+and the track bends): each wrong board the plan names, made by changing the committed board in memory, must fail the
+check that guards against it. Dedicated to the public domain under CC0 1.0.
 
 Run: /usr/bin/python3 -I -B -m pytest -q -p no:cacheprovider test_check_board.py
 """
@@ -102,6 +102,267 @@ def test_a_narrowed_inline_rail_run_fails_the_link_limit(board, netlist, capsys)
     assert failures == 1 and "VIN" in lines[0], lines
 
 
+def test_the_resistance_of_resistors_in_a_row_is_their_sum():
+    assert check_board.network_resistance([("a", "b", 2.0), ("b", "c", 3.0)], "a", "c") == pytest.approx(5.0)
+
+
+def test_the_resistance_of_two_paths_side_by_side_is_their_parallel_value():
+    assert check_board.network_resistance([("a", "b", 2.0), ("a", "b", 3.0)], "a", "b") == pytest.approx(1.2)
+
+
+def test_the_resistance_across_a_bridge_counts_the_current_through_the_bridge():
+    # a-b 1, a-c 2, b-d 2, c-d 1, bridge b-c 1: by node analysis 1 A from a to d puts a at 1.4 V
+    edges = [("a", "b", 1.0), ("a", "c", 2.0), ("b", "d", 2.0), ("c", "d", 1.0), ("b", "c", 1.0)]
+    assert check_board.network_resistance(edges, "a", "d") == pytest.approx(1.4)
+    assert check_board.network_resistance(edges, "d", "a") == pytest.approx(1.4)
+
+
+def test_two_nodes_joined_without_resistance_are_one_node():
+    assert check_board.network_resistance([("a", "b", 0.0), ("b", "c", 4.0), ("a", "c", 4.0)], "a", "c") == pytest.approx(2.0)
+    assert check_board.network_resistance([("a", "b", 0.0)], "a", "b") == 0.0
+
+
+def test_nodes_that_no_path_joins_have_no_resistance_between_them():
+    assert check_board.network_resistance([("a", "b", 1.0), ("c", "d", 1.0)], "a", "d") is None
+    assert check_board.network_resistance([("a", "b", 1.0)], "a", "z") is None
+
+
+def squares(length, width, layer):
+    return length / width
+
+
+def test_a_link_track_is_cut_where_another_track_ends_on_its_line():
+    tracks = [("top", (0.0, 0.0), (4.0, 0.0), 1.0), ("top", (2.0, 0.0), (2.0, 3.0), 0.5)]  # a tee at (2, 0)
+    edges = check_board.link_network(tracks, [], [], squares, 0.5)
+    assert check_board.network_resistance(edges, ("top", 0.0, 0.0), ("top", 2.0, 3.0)) == pytest.approx(2.0 + 6.0)
+
+
+def test_a_link_via_joins_the_two_outer_layers_through_its_barrel():
+    tracks = [("top", (0.0, 0.0), (2.0, 0.0), 1.0), ("bottom", (2.0, 0.0), (5.0, 0.0), 1.0)]
+    edges = check_board.link_network(tracks, [(2.0, 0.0)], [], squares, 0.5, layers=("top", "bottom"))
+    assert check_board.network_resistance(edges, ("top", 0.0, 0.0), ("bottom", 5.0, 0.0)) == pytest.approx(2.0 + 0.5 + 3.0)
+
+
+def test_two_link_vias_in_a_row_share_the_current():
+    """Between the two vias the track runs on both layers: one path takes the first via and then the top track, the
+    other the bottom track and then the second via."""
+    tracks = [("top", (0.0, 0.0), (2.0, 0.0), 1.0), ("top", (2.0, 0.0), (3.0, 0.0), 1.0),
+              ("bottom", (2.0, 0.0), (6.0, 0.0), 1.0)]
+    edges = check_board.link_network(tracks, [(2.0, 0.0), (3.0, 0.0)], [], squares, 0.5, layers=("top", "bottom"))
+    assert check_board.network_resistance(edges, ("top", 0.0, 0.0), ("bottom", 6.0, 0.0)) == pytest.approx(
+        2.0 + (0.5 + 1.0) / 2 + 3.0)
+
+
+def test_a_link_hole_joins_the_two_outer_layers_without_resistance():
+    tracks = [("top", (0.0, 0.0), (2.0, 0.0), 1.0), ("bottom", (2.0, 0.0), (5.0, 0.0), 1.0)]
+    edges = check_board.link_network(tracks, [], [(2.0, 0.0)], squares, 0.5, layers=("top", "bottom"))
+    assert check_board.network_resistance(edges, ("top", 0.0, 0.0), ("bottom", 5.0, 0.0)) == pytest.approx(5.0)
+
+
+def test_link_copper_that_only_overlaps_is_not_joined():
+    """The link's tracks join end to end, at a via or at a hole; one that merely lies over another is not counted as
+    joined, so the check asks for the clean joint."""
+    tracks = [("top", (0.0, 0.0), (2.0, 0.0), 1.0), ("top", (2.3, 0.2), (5.0, 0.2), 1.0)]
+    edges = check_board.link_network(tracks, [], [], squares, 0.5)
+    assert check_board.network_resistance(edges, ("top", 0.0, 0.0), ("top", 5.0, 0.2)) is None
+
+
+def test_the_barrel_of_a_default_via_is_about_a_milliohm_and_a_half():
+    # 1.6 mm of barrel, 0.3 mm finished hole, 18 um wall: 1.72e-8 * 1.6e-3 / (pi * 18e-6 * 318e-6) = 1.53 mOhm
+    rules = design_sources.read_fabrication_rules()
+    assert check_board.via_milliohms(rules, 20.0) == pytest.approx(1.53, abs=0.01)
+    assert check_board.via_milliohms(rules, check_board.HOT_COPPER) > check_board.via_milliohms(rules, 20.0)
+
+
+def bare_board(pieces, vias=()):
+    """A bare four-layer board with net VIN: tracks [(layer id, start, end, width)] and vias in document mm. The
+    caller keeps the board for as long as it uses the board's items."""
+    board = pcbnew.BOARD()
+    board.SetCopperLayerCount(4)
+    net = pcbnew.NETINFO_ITEM(board, "VIN")
+    board.Add(net)
+    for layer, start, end, width in pieces:
+        track = pcbnew.PCB_TRACK(board)
+        track.SetStart(pcbnew.VECTOR2I(*(pcbnew.FromMM(value) for value in design_sources.kicad_position(*start))))
+        track.SetEnd(pcbnew.VECTOR2I(*(pcbnew.FromMM(value) for value in design_sources.kicad_position(*end))))
+        track.SetWidth(pcbnew.FromMM(width))
+        track.SetLayer(layer)
+        track.SetNet(net)
+        board.Add(track)
+    for point in vias:
+        via = pcbnew.PCB_VIA(board)
+        via.SetPosition(pcbnew.VECTOR2I(*(pcbnew.FromMM(value) for value in design_sources.kicad_position(*point))))
+        via.SetNet(net)
+        board.Add(via)
+    return board
+
+
+def test_copper_on_a_crystal_net_that_the_critical_stage_did_not_lay_fails_the_crystal_check(board, netlist, capsys):
+    """Freerouting lays a second wire to a crystal pad it does not take as joined (the scratch build of 2026-12-10: one
+    on each LSE net; the board of commit c7d5ff8 had one too). It is on L1, has no via and joins the right pads, so
+    only its group tells it from the crystal routing."""
+    check = check_board.crystal_check("LSE crystal")
+    assert run(check, board, netlist, capsys)[0] == 0
+    pad = next(pad for pad in board.FindFootprintByReference("Y2").Pads() if str(pad.GetNetname()) == "LSE_CRYSTAL_OUTPUT")
+    track = pcbnew.PCB_TRACK(board)
+    track.SetNet(pad.GetNet())
+    track.SetLayer(pcbnew.F_Cu)
+    track.SetWidth(pcbnew.FromMM(0.2))
+    track.SetStart(pad.GetPosition())
+    track.SetEnd(pcbnew.VECTOR2I(pad.GetPosition().x + pcbnew.FromMM(0.2), pad.GetPosition().y))  # inside the pad
+    board.Add(track)
+    group = pcbnew.PCB_GROUP(board)
+    group.SetName("stage:test")
+    board.Add(group)
+    group.AddItem(track)
+    failures, lines = run(check, board, netlist, capsys)
+    assert failures == 1 and "LSE_CRYSTAL_OUTPUT: 1 items of stage:test" in lines[0], lines
+
+
+def test_a_right_angle_corner_fails_the_track_bends(capsys):
+    board = bare_board([(pcbnew.F_Cu, (0.0, 0.0), (5.0, 0.0), 0.2), (pcbnew.F_Cu, (5.0, 0.0), (5.0, 5.0), 0.2)])
+    failures, lines = run(check_board.check_track_bends, board, None, capsys)
+    assert failures == 1 and "1 found: {'bend': 1, 'junction': 0, 'corner cut': 0}" in lines[0], lines
+
+
+def test_the_same_corner_cut_at_45_degrees_passes_the_track_bends(capsys):
+    board = bare_board([(pcbnew.F_Cu, (0.0, 0.0), (4.0, 0.0), 0.2), (pcbnew.F_Cu, (4.0, 0.0), (5.0, 1.0), 0.2),
+                        (pcbnew.F_Cu, (5.0, 1.0), (5.0, 5.0), 0.2)])
+    failures, lines = run(check_board.check_track_bends, board, None, capsys)
+    assert failures == 0, lines
+
+
+def test_a_branch_leaving_a_track_at_45_degrees_fails_the_track_bends(capsys):
+    """A tee is allowed square to its track [owner, 2026-12-10]; a branch that leaves at 45 degrees is not."""
+    board = bare_board([(pcbnew.F_Cu, (0.0, 0.0), (5.0, 0.0), 0.2), (pcbnew.F_Cu, (5.0, 0.0), (10.0, 0.0), 0.2),
+                        (pcbnew.F_Cu, (5.0, 0.0), (8.0, 3.0), 0.2)])
+    failures, lines = run(check_board.check_track_bends, board, None, capsys)
+    assert failures == 1 and "1 found: {'bend': 0, 'junction': 1, 'corner cut': 0}" in lines[0], lines
+
+
+def test_the_critical_stage_checks_the_track_bends_and_so_does_the_finished_stage():
+    """The critical stage's corners are found before the escape and remaining stages build on that copper."""
+    assert check_board.check_track_bends in check_board.WHOLE_BOARD_CRITICAL_CHECKS
+    assert check_board.check_track_bends in check_board.FINISHED_CHECKS
+
+
+def test_the_link_resistance_of_a_leg_is_taken_from_its_farthest_in_line_hole():
+    rules = design_sources.read_fabrication_rules()
+    board = bare_board([(pcbnew.F_Cu, (0.0, -5.0), (0.0, 0.0), 1.0), (pcbnew.B_Cu, (0.0, 0.0), (0.0, 30.0), 1.0)])
+    holes = {"VIN": {"in-line": [(0.0, -5.0), (0.0, 0.0)], "half-pitch": [(0.0, 30.0)]}}
+    cold, hot = check_board.link_resistances(list(board.GetTracks()), holes, rules)["VIN"]
+    assert cold == pytest.approx(check_board.resistance_milliohms(35.0, 1.0, 1.0, 20.0))
+    assert hot == pytest.approx(check_board.resistance_milliohms(35.0, 1.0, 1.0, check_board.HOT_COPPER))
+
+
+def test_the_link_resistance_counts_a_via_and_shares_the_current_between_two_layers():
+    rules = design_sources.read_fabrication_rules()
+    barrel, strip = check_board.via_milliohms(rules, 20.0), check_board.resistance_milliohms(10.0, 1.0, 1.0, 20.0)
+    holes = {"VIN": {"in-line": [(0.0, 0.0)], "half-pitch": [(0.0, 20.0)]}}
+    one_via = bare_board([(pcbnew.F_Cu, (0.0, 0.0), (0.0, 10.0), 1.0), (pcbnew.B_Cu, (0.0, 10.0), (0.0, 20.0), 1.0)],
+                         vias=[(0.0, 10.0)])
+    assert check_board.link_resistances(list(one_via.GetTracks()), holes, rules)["VIN"][0] == pytest.approx(
+        2 * strip + barrel)
+    both_layers = bare_board([(pcbnew.F_Cu, (0.0, 0.0), (0.0, 20.0), 1.0), (pcbnew.B_Cu, (0.0, 0.0), (0.0, 20.0), 1.0)])
+    assert check_board.link_resistances(list(both_layers.GetTracks()), holes, rules)["VIN"][0] == pytest.approx(strip)
+
+
+def test_a_link_leg_that_its_copper_does_not_join_has_no_resistance_to_name():
+    rules = design_sources.read_fabrication_rules()
+    board = bare_board([(pcbnew.F_Cu, (0.0, 0.0), (0.0, 10.0), 1.0), (pcbnew.B_Cu, (0.0, 10.0), (0.0, 20.0), 1.0)])
+    holes = {"VIN": {"in-line": [(0.0, 0.0)], "half-pitch": [(0.0, 20.0)]}}
+    assert check_board.link_resistances(list(board.GetTracks()), holes, rules) == {"VIN": None}
+
+
 def test_the_link_resistance_of_a_track_is_its_strip_resistance():
     # 100 mm of 0.4 mm, 1 oz (35 um) copper at 20 °C: 1.72e-8 * 0.1 / (0.4e-3 * 35e-6) = 0.1229 ohm
     assert check_board.resistance_milliohms(100.0, 0.4, 1.0, 20.0) == pytest.approx(122.86, abs=0.01)
+
+
+def test_a_lone_capacitor_at_a_pin_has_the_reach_of_its_size():
+    assert check_board.at_pin_reaches({"C3": (100e-9, 1.73)}) == {"C3": check_board.AT_PIN_REACH}
+    assert check_board.at_pin_reaches({"C26": (10e-6, 3.88)}) == {"C26": check_board.BULK_AT_PIN_REACH}
+
+
+def test_a_bulk_capacitor_on_a_pin_that_has_a_small_one_keeps_the_bulk_reach():
+    reaches = check_board.at_pin_reaches({"C2": (100e-9, 1.76), "C28": (2.2e-6, 4.24)})
+    assert reaches == {"C2": check_board.AT_PIN_REACH, "C28": check_board.BULK_AT_PIN_REACH}
+    reaches = check_board.at_pin_reaches({"C23": (10e-6, 2.20), "C4": (100e-9, 2.73)})  # the bulk one nearer
+    assert reaches == {"C23": check_board.BULK_AT_PIN_REACH, "C4": check_board.AT_PIN_REACH}
+
+
+def test_on_a_pin_with_bulk_capacitors_only_the_nearest_stands_at_the_pin_and_the_rest_behind_it():
+    reaches = check_board.at_pin_reaches({"C22": (10e-6, 7.24), "C23": (10e-6, 2.20)})
+    assert reaches == {"C23": check_board.AT_PIN_REACH, "C22": check_board.SECOND_BULK_AT_PIN_REACH}
+    assert check_board.AT_PIN_REACH < check_board.BULK_AT_PIN_REACH < check_board.SECOND_BULK_AT_PIN_REACH
+
+
+def test_the_switching_supply_names_its_input_loop_within_the_limit(board, netlist, capsys):
+    report = design_sources.CheckReport()
+    check_board.check_switching_supply(board, netlist, report)
+    output = capsys.readouterr().out
+    loop = re.search(r"input loop: (C\d+) ([\d.]+) mm of L1 track from pin 16 \(limit ([\d.]+) mm", output)
+    assert report.failures == 0 and loop is not None, output
+    assert float(loop.group(2)) <= float(loop.group(3)) == check_board.INPUT_LOOP_LIMIT, output
+
+
+def test_an_input_loop_over_its_limit_fails_the_switching_supply(board, netlist, capsys, monkeypatch):
+    monkeypatch.setattr(check_board, "INPUT_LOOP_LIMIT", 0.5)
+    failures, lines = run(check_board.check_switching_supply, board, netlist, capsys)
+    assert failures == 1 and "input loop" in lines[0], lines
+
+
+def test_an_input_capacitor_with_no_ground_via_fails_the_switching_supply(board, netlist, capsys):
+    for item in board.GetTracks():
+        if item.GetClass() == "PCB_VIA" and str(item.GetNetname()) == "GND":
+            item.SetNetCode(0)  # no net: the via is no longer a GND via
+    failures, lines = run(check_board.check_switching_supply, board, netlist, capsys)
+    assert any("input loop" in line and "0 GND vias" in line for line in lines), lines
+
+
+def test_a_pad_reaches_a_via_at_the_end_of_a_track_of_two_pieces(board):
+    hole = next(pad for pad in check_board.pads_by_designator(board, "J2") if str(pad.GetNetname()) == "PC1")
+    net, centre = hole.GetNet(), hole.GetPosition()
+    knee = pcbnew.VECTOR2I(centre.x, centre.y - pcbnew.FromMM(1.21))  # in the gap to the next hole up, clear of both pads
+    end = pcbnew.VECTOR2I(knee.x - pcbnew.FromMM(0.5), knee.y)
+    for start, finish in ((centre, knee), (knee, end)):
+        track = pcbnew.PCB_TRACK(board)
+        track.SetStart(start)
+        track.SetEnd(finish)
+        track.SetWidth(pcbnew.FromMM(0.2))
+        track.SetLayer(pcbnew.F_Cu)
+        track.SetNet(net)
+        board.Add(track)
+    via = pcbnew.PCB_VIA(board)
+    via.SetPosition(end)
+    via.SetWidth(pcbnew.F_Cu, pcbnew.FromMM(0.6))
+    via.SetDrill(pcbnew.FromMM(0.3))
+    via.SetNet(net)
+    board.Add(via)
+    assert via.m_Uuid.AsString() in check_board.walk_to_vias(board, hole, pcbnew.F_Cu)
+
+
+OUTPUT_GROUND_LINE = r"output capacitors' GND pads each reach a GND via on L1 without passing another pad \((.*?)\)"
+
+
+def test_the_switching_supply_names_each_output_capacitors_ground_vias(board, netlist, capsys):
+    report = design_sources.CheckReport()
+    check_board.check_switching_supply(board, netlist, report)
+    output = capsys.readouterr().out
+    line = re.search(r"PASS\s+the " + OUTPUT_GROUND_LINE, output)
+    assert line is not None, output
+    counts = dict(re.findall(r"(C\d+) (\d+)", line.group(1)))
+    assert len(counts) == 2 and all(int(count) >= 1 for count in counts.values()), output
+
+
+def test_an_output_capacitor_with_no_ground_via_of_its_own_fails_the_switching_supply(board, netlist, capsys):
+    capacitor = "C25"
+    ground_pad = next(pad for pad in check_board.pads_by_designator(board, capacitor) if str(pad.GetNetname()) == "GND")
+    own = check_board.walk_to_vias(board, ground_pad, pcbnew.F_Cu)
+    assert own, f"{capacitor} reaches no GND via on the committed board"
+    for item in board.GetTracks():
+        if item.m_Uuid.AsString() in own:
+            item.SetNetCode(0)  # no net: the via is no longer a GND via
+    failures, lines = run(check_board.check_switching_supply, board, netlist, capsys)
+    found = [re.search(OUTPUT_GROUND_LINE, line) for line in lines]
+    assert any(match and f"{capacitor} 0" in match.group(1) for match in found), lines

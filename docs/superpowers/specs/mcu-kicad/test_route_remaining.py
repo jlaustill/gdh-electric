@@ -7,6 +7,8 @@ import pathlib
 import re
 import sys
 
+import pytest
+
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import design_sources  # noqa: E402
 import route_critical  # noqa: E402
@@ -101,11 +103,11 @@ def test_prune_deletes_the_runs_tracks_that_end_in_nothing_until_none_is_left_an
     goes, then the segment it hung from, whose end it was; a dangling track of another stage stays."""
     import pcbnew
     board, router = remaining_router()
-    anchor = next(route_critical.document_point(via.GetPosition()) for via in board.GetTracks()
-                  if via.GetClass() == "PCB_VIA" and str(via.GetNetname()) == "GND")
+    other = route_critical.Router(board, "test", group_name="stage:other")
+    anchor = (60.0, 60.0)  # off the board: the tail lies on no copper of the layout (on a track it would not dangle)
+    other.via("GND", anchor)
     bend = (anchor[0] + 0.01, anchor[1] + 0.01)
     router.track("GND", pcbnew.F_Cu, [anchor, bend, (bend[0], bend[1] + 0.02)], 0.2)
-    other = route_critical.Router(board, "test", group_name="stage:other")
     other.track("GND", pcbnew.F_Cu, [(8.0, -14.0), (9.0, -14.0)], 0.2)
     removed = route_remaining.prune_dangling_tracks(board, router)
 
@@ -181,6 +183,16 @@ def test_a_guard_end_beside_its_trace_is_tied_by_a_via_over_the_end_where_no_rin
                    for item in router.items)
 
 
+def test_no_guard_end_is_tied_by_a_stub_that_breaks_the_bend_rule():
+    """A tie's stub leaves its guard's end within the bend rule and meets other copper within it (track_bends.py), or
+    is not laid. Before the rule a stub might turn up to 135 degrees off its guard: the LSE guard's bottom end, which
+    has the crystal's OUT trace straight on, got one that doubled back to a via."""
+    board = stage_boards.escaped_board()  # as the stage finds the board: the escape routes leave the ties less room
+    router = route_critical.Router(board, "", group_name=route_remaining.REMAINING_GROUP)
+    route_remaining.tie_guard_ends(board, router)
+    assert route_remaining.keep_bend_rule(router) == (0, 0)  # nothing to cut, nothing to square, nothing left
+
+
 def net_items(router, net):
     return [item for item in router.items if str(item.GetNetname()) == net]
 
@@ -206,17 +218,48 @@ def test_repair_deletes_a_nets_remaining_copper_when_the_net_is_joined_without_i
     assert len(route_remaining.copper_clusters(board, "PD6")) == 1
 
 
-def test_repair_routes_a_net_freerouting_left_apart_within_the_via_budget():
-    """Step 3: a net Freerouting did not join is routed by the maze router, escape and remaining vias together at most
-    REMAINING_VIA_BUDGET, in stage:remaining. PB12 is one the escape stage leaves in two pieces (PD4, the first case, joins
-    in the escape stage's top-right bus since the Task 10 ruling)."""
+def test_repair_deletes_a_nets_remaining_copper_that_the_net_is_joined_without_even_within_the_via_budget():
+    """Freerouting lays a second wire to a pad that a fixed track joins in KiCad's sense and not in its own (a track
+    that runs through the pad, or ends in it near its edge): on the scratch build of 2026-12-10 one on each LSE
+    crystal net, one on the regulator's feedback net. Such copper goes, whatever the net's via count."""
+    import pcbnew
     board = stage_boards.escaped_board()
     router = route_critical.Router(board, "", group_name=route_remaining.REMAINING_GROUP)
-    assert len(route_remaining.copper_clusters(board, "PB12")) == 2
-    report = route_remaining.repair_nets(board, router, nets=["PB12"])
-    assert len(report) == 1 and report[0][:2] == ("PB12", "routed") and report[0][2] <= design_sources.VIA_BUDGET
-    assert len(route_remaining.copper_clusters(board, "PB12")) == 1
-    assert net_items(router, "PB12")
+    router.track("PD6", pcbnew.B_Cu, [(22.68, 21.32), (21.5, 22.9), (24.13, 24.13)], 0.15)  # a second way to the hole
+    report = route_remaining.repair_nets(board, router, nets=["PD6"])
+    assert report == [("PD6", "redundant", 1)]
+    assert not net_items(router, "PD6")
+    assert len(route_remaining.copper_clusters(board, "PD6")) == 1
+
+
+# A net the escape stage leaves in two pieces, for the repair step's tests. PD4, the first case, joins in the escape
+# stage's top-right bus since the Task 10 ruling; PB12, the second, is laid by the table since the in-line rails were
+# widened [owner, 2026-12-10: "widen"]. The ideal-diode controller's gate net is left to Freerouting.
+APART_AFTER_ESCAPE = "VIN_IDEAL_DIODE_GATE"
+
+
+def test_repair_leaves_a_net_alone_that_needs_its_remaining_copper_and_is_within_the_via_budget():
+    board = stage_boards.escaped_board()
+    router = route_critical.Router(board, "", group_name=route_remaining.REMAINING_GROUP)
+    assert route_remaining.repair_nets(board, router, nets=[APART_AFTER_ESCAPE])[0][:2] == (APART_AFTER_ESCAPE, "routed")
+    laid = [item.m_Uuid.AsString() for item in net_items(router, APART_AFTER_ESCAPE)]
+    assert laid
+    assert route_remaining.repair_nets(board, router, nets=[APART_AFTER_ESCAPE]) == []
+    assert [item.m_Uuid.AsString() for item in net_items(router, APART_AFTER_ESCAPE)] == laid
+    assert len(route_remaining.copper_clusters(board, APART_AFTER_ESCAPE)) == 1
+
+
+def test_repair_routes_a_net_freerouting_left_apart_within_the_via_budget():
+    """Step 3: a net Freerouting did not join is routed by the maze router, escape and remaining vias together at most
+    REMAINING_VIA_BUDGET, in stage:remaining."""
+    board = stage_boards.escaped_board()
+    router = route_critical.Router(board, "", group_name=route_remaining.REMAINING_GROUP)
+    assert len(route_remaining.copper_clusters(board, APART_AFTER_ESCAPE)) == 2
+    report = route_remaining.repair_nets(board, router, nets=[APART_AFTER_ESCAPE])
+    assert len(report) == 1 and report[0][:2] == (APART_AFTER_ESCAPE, "routed")
+    assert report[0][2] <= design_sources.VIA_BUDGET
+    assert len(route_remaining.copper_clusters(board, APART_AFTER_ESCAPE)) == 1
+    assert net_items(router, APART_AFTER_ESCAPE)
 
 
 def test_repair_keeps_freeroutings_copper_for_a_net_no_route_brings_within_the_budget():
@@ -227,3 +270,38 @@ def test_repair_keeps_freeroutings_copper_for_a_net_no_route_brings_within_the_b
     assert report == [("PD6", "kept", 3)]
     assert len(net_items(router, "PD6")) == 5
     assert sum(item.GetClass() == "PCB_VIA" for item in board.GetTracks() if str(item.GetNetname()) == "PD6") == 3
+
+
+# ---------------------------------------------------------------- the bend rule on the run's copper
+
+def run_on_fixed_copper(fixed_tracks, run_tracks):
+    """A bare board with net A: another stage's tracks, then the run's router with its tracks; all on B.Cu, 0.2 mm."""
+    router = stage_boards.bare_router("A", group_name=route_remaining.REMAINING_GROUP)
+    fixed = route_critical.Router(router.board, "stage:other")
+    for points in fixed_tracks:
+        fixed.track("A", router.pcbnew.B_Cu, points, 0.2)
+    for points in run_tracks:
+        router.track("A", router.pcbnew.B_Cu, points, 0.2)
+    return router
+
+
+def test_the_runs_sharp_corners_are_cut_and_its_45_degree_branches_squared():
+    import track_bends
+    router = run_on_fixed_copper([[(0.0, 0.0), (10.0, 0.0)]],
+                                 [[(5.0, 0.0), (8.0, 3.0)], [(20.0, 0.0), (24.0, 0.0), (24.0, 3.0)]])
+    assert len(track_bends.board_violations(router.board)) == 2
+    assert route_remaining.keep_bend_rule(router) == (1, 1)
+    assert not track_bends.board_violations(router.board)
+
+
+def test_a_bend_the_run_makes_with_fixed_copper_stops_the_stage_naming_it():
+    """The run's track leaves the end of another stage's track at a right angle: neither a corner of the run's own
+    tracks nor a branch to square, so the stage stops."""
+    router = run_on_fixed_copper([[(0.0, 0.0), (5.0, 0.0)]], [[(5.0, 0.0), (5.0, 3.0)]])
+    with pytest.raises(SystemExit, match=r"1 .*bend of 90\.0 degrees on A at \(5\.000, 0\.000\)"):
+        route_remaining.keep_bend_rule(router)
+
+
+def test_a_bend_of_other_stages_copper_does_not_stop_this_stage():
+    router = run_on_fixed_copper([[(0.0, 0.0), (5.0, 0.0), (5.0, 3.0)]], [[(20.0, 0.0), (24.0, 0.0)]])
+    assert route_remaining.keep_bend_rule(router) == (0, 0)

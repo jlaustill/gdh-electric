@@ -2,7 +2,7 @@ Designator,X,Y,Rotation,Zone,Source
 C1,-10.682,-3.146,180,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 7
 C2,-10.65,-4.711,180,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 8 VBAT; VBAT row
 C3,-10.625,-7.485,180,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 13
-C4,-10.625,-11.625,180,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 19
+C4,-10.625,-12.53,180,MCU,"blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 19; one row down, below the input capacitor at pins 16 and 19 [proposed, with owner decision 1 (c) of 2026-12-10: the choice named L1, C22, C23 and C32]"
 C5,-9.875,-15.735,270,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 27 NRST
 C6,-9.875,-18.785,270,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 32
 C7,-8.13,-21.18,180,Analog,"blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 35 VREF+; VDDA/VREF+ row [Task 9 ruling: VREF+ and VDDA leave pins 35/36 under the body and out at the corner, VSSA through the pin 32 capacitor's pad gap; the VDDA parts sit inside the VREF+ trace's loop]"
@@ -20,17 +20,17 @@ C18,7.065,2.255,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the 
 C19,1.54,3.005,90,MCU,"blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 129 [Task 10 ruling: on end, its 3V3 pad toward pin 129, so pins 124-128 escape north on L1]"
 C20,-3.96,2.255,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 140 VCAP
 C21,-7.01,2.255,180,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 144
-C22,-14.935,-7.355,180,SMPS,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 16 VDDSMPS; SMPS row
-C23,-14.935,-10.645,180,SMPS,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 16 VDDSMPS; SMPS row
-C24,-19.625,-7.355,0,SMPS,"footprint doc §8 'Where the parts go' SMPS row; blocks doc §4 B5, at the inductor"
-C25,-19.625,-10.645,0,SMPS,"footprint doc §8 'Where the parts go' SMPS row; blocks doc §4 B5, at the inductor"
+C22,-16.135,-12.025,180,SMPS,"blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 16 VDDSMPS; SMPS row; the second input capacitor, one column out behind C23 [owner decision 1 (c), 2026-12-10]"
+C23,-11.445,-10.11,180,SMPS,"blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 16 VDDSMPS; SMPS row; in the first column, its 3V3 pad facing pins 16 and 19 [owner decision 1 (c), 2026-12-10]"
+C24,-19.625,-7.355,180,SMPS,"footprint doc §8 'Where the parts go' SMPS row; blocks doc §4 B5, at the inductor; turned so its VCORE pad faces the inductor's [proposed, with owner decision 1 (c) of 2026-12-10: the choice named L1, C22, C23 and C32]"
+C25,-20.825,-10.645,180,SMPS,"footprint doc §8 'Where the parts go' SMPS row; blocks doc §4 B5, at the inductor; below C24 and 1.2 mm out, clear of C22, and turned so its VCORE pad faces the inductor's [proposed, with owner decision 1 (c) of 2026-12-10: the choice named L1, C22, C23 and C32]"
 C26,18.075,-12.28,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 90 VDD50USB
 C27,17.4,-20.7,90,MCU,"blocks doc §4 B1 bulk on the VDD net, beside the MCU [Task 10 ruling: over the 3V3 pour south-east of the MCU, so its 3V3 pad drops straight into the pour; at (-12, -30), south of the pour, Freerouting could reach it only by 35 mm of L4 or not at all]"
 C28,-11.45,-1.101,180,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 8 VBAT; VBAT row
 C29,-14.585,-19.5,180,Analog,"blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 36 VDDA; VDDA/VREF+ row [Task 9 ruling: VREF+ and VDDA leave pins 35/36 under the body and out at the corner, VSSA through the pin 32 capacitor's pad gap; the VDDA parts sit inside the VREF+ trace's loop]"
 C30,18.075,-9.43,0,MCU,blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 91 VDD33USB
 C31,-7.93,-23.02,180,Analog,"blocks doc §4 (at the pin); footprint doc §8 'Where the parts go' pin 35 VREF+; VDDA/VREF+ row [Task 9 ruling: VREF+ and VDDA leave pins 35/36 under the body and out at the corner, VSSA through the pin 32 capacitor's pad gap; the VDDA parts sit inside the VREF+ trace's loop]"
-C32,-14.115,-13.25,180,SMPS,"footprint doc §8 'Where the parts go' SMPS row; blocks doc §4 B4, VLXSMPS to VSSSMPS; turned so its switch pad faces the switch-node branch [Task 9]"
+C32,-14.925,-7.015,180,SMPS,"footprint doc §8 'Where the parts go' SMPS row; blocks doc §4 B4, VLXSMPS to VSSSMPS; above the inductor, switch pad over switch pad [owner decision 1 (c), 2026-12-10]"
 C33,-12.325,-15.995,270,Crystal,"footprint doc §8 'Where the parts go' HSE row, load capacitor; Task 9: turned and regrouped so IN and OUT reach their pads without crossing on L1 (IN cap beside the lane, OUT under the crystal) [Task 9 ruling]"
 C34,-18.225,-16.12,90,Crystal,"footprint doc §8 'Where the parts go' HSE row, load capacitor; Task 9: turned and regrouped so IN and OUT reach their pads without crossing on L1 (IN cap beside the lane, OUT under the crystal) [Task 9 ruling]"
 C35,-17.922,-2.6,180,Crystal,"footprint doc §8 'Where the parts go' LSE row, load capacitor; Task 9: restacked so IN reaches it over the crystal and OUT under it without crossing on L1 [Task 9 ruling]"
@@ -60,7 +60,7 @@ FID1,-18,-33,0,Fiducial,"fabrication-notes.md 'Assembly': three fiducials in an 
 FID2,18,-33,0,Fiducial,"fabrication-notes.md 'Assembly': three fiducials in an asymmetric L on the top [Task 10 ruling: the L's corner, on FID1's row]"
 FID3,18,8.8,0,Fiducial,fabrication-notes.md 'Assembly': three fiducials in an asymmetric L on the top
 J1,13.97,31.59,180,USB-C port,"fit-test.scad usb_c_center_x; USB-C doc §0, §2.4 (Molex recommended edge position)"
-L1,-10.845,-9.555,180,SMPS,footprint doc §8 'Where the parts go' SMPS row; blocks doc §4 B4: switch node small
+L1,-15.535,-9.085,180,SMPS,"footprint doc §8 'Where the parts go' SMPS row; blocks doc §4 B4; one column out so the input capacitor stands at the pins [owner decision 1 (c), 2026-12-10]"
 L2,-16.6,27.65,180,Power,"TPS62903-Q1 datasheet §9.6.1 p. 43 and Figure 9-69 p. 44; power-path doc §3.7 constraints 1 and 3 [Task 9 ruling: regulator re-placed after TPS62903-Q1 §9.6: input capacitor beside VIN/GND, inductor's switch pad beside SW, output capacitor at the inductor's output; the VIN label and the x -19 corridor leave no room for the datasheet's exact arrangement]"
 Q1,-3,11.5,0,Power,"LM74700-Q1 datasheet §12.1 p. 23, Figure 12-1 p. 24; power-path doc §3.7 constraints 1 and 3 (VIN MOSFET)"
 Q2,0.825,11.699,90,Power,"LM74700-Q1 datasheet §12.1 p. 23, Figure 12-1 p. 24; power-path doc §3.7 constraints 1 and 3 (USB MOSFET)"
