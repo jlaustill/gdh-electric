@@ -434,11 +434,15 @@ It replaces the first pick, SM6T6V8AY, which closed no lockout band [Task 7c, 20
               decided divider (8.57 kΩ) 1.8 nF gives 2.3 mV and 1.5 nF gives 47 mV (script section 3; 2.8 mV and 54 mV with the
               first divider's 8.47 kΩ).
             - **Part:** 2.2 nF ±5 %, C0G/NP0, 50 V, 0603, the TDK CGA NP0 series already on the BOM for C32–C36 (TDK catalog
-              `CGA3E2NP01H222J080AA.pdf` (the TDK CGA catalog), pdf p. 12, 50 V column; NP0 −55…+150 °C and AEC-Q200, pdf p. 3). It meets R12
+              `TDK-CGA-high-temperature-catalog_20190401.pdf` [to-do 2, 2026-12-11: the catalog's own file. Until then the
+              citation named its copy `CGA3E2NP01H222J080AA.pdf`], pdf p. 12, 50 V column; NP0 −55…+150 °C and AEC-Q200,
+              pdf p. 3). It meets R12
               (≥ 150 °C) and R10 (a class I dielectric has no DC-bias loss). The pin sees at most 2.88 V (18 V in), against 50 V.
             - **Sourcing:** no LCSC listing found (web search, 2026-12-06; LCSC search is blocked from this machine). DigiKey:
-              32,570 in stock, Active, on 2026-12-06. No per-part PDF: TDK refuses automated requests, so the BOM row points at the
-              committed TDK catalog like the other TDK rows.
+              32,570 in stock, Active, on 2026-12-06. ~~No per-part PDF: TDK refuses automated requests, so the BOM row points at the
+              committed TDK catalog like the other TDK rows.~~ Since 2026-12-11 the BOM row's file is TDK's per-part sheet
+              [to-do 2]. It states "2.2nF ±5%", "50VDC", "NP0(0±30ppm/°C)", "-55 to 150°C" and AEC-Q200 "YES"
+              (`CGA3E2NP01H222J080AA.pdf`, p. 1).
             - A real over-voltage still trips. A 12 V source plugged in live (a step from 0 V, nominal trip) trips about 6 / 14 /
               29 µs later than without the filter (1 / 2.2 / 4.7 nF) with the decided divider: τ × ln(12 / (12 − 6.19)) [analysis].
               With the first divider (5.83 V, 8.47 kΩ) it was 6 / 12 / 26 µs. During that time D2 and the fast-trip comparator (3.5 A, switch off within 1 µs, p. 21) protect OUT

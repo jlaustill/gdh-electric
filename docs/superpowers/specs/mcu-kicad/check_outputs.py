@@ -17,8 +17,9 @@ module-folder outputs. The groups run in this order and the check stops at the f
 - Docs <-> BOM: the row and placement counts of footprint doc section 9 ("BOM status") are BOM.csv's.
 - Docs <-> README: the module README's pin table is the footprint doc section 8 pin map, its BOM counts are
   BOM.csv's, and every file it links to exists.
-- Datasheets: every BOM Datasheet path is a PDF that exists; every other PDF in datasheets/ is one the owner kept
-  (fabrication-notes.md, "Datasheet folder convention": one copy per part, rejects deleted, two J1 files kept).
+- Datasheets: every BOM Datasheet path is a PDF that exists; every other PDF in datasheets/ is a kept supporting file
+  (fabrication-notes.md, "Datasheet folder convention": one copy per part, rejects deleted, two J1 files and the
+  TDK capacitor catalog kept).
 - Hygiene: no scratch, home or SDD-workspace path in a file committed since the plan began; no __pycache__.
 
 Dedicated to the public domain under CC0 1.0.
@@ -49,8 +50,11 @@ MODULE = design_sources.MODULE_VERSION_DIRECTORY
 SCHEMATIC_PATH = design_sources.KICAD_DIRECTORY / (design_sources.PROJECT_NAME + ".kicad_sch")
 BOARD_PATH = design_sources.KICAD_DIRECTORY / (design_sources.PROJECT_NAME + ".kicad_pcb")
 PLAN_BASE = "b32450d"  # the commit the KiCad plan started from: every file it committed was added or changed after it
-# PDFs in datasheets/ that are not a BOM row's own sheet and stay by the owner's answer to question 8
-KEPT_DATASHEETS = ("2012670005-customer-drawing_RS.pdf", "Molex-USB-Type-C-family_987651-4081.pdf")
+# PDFs in datasheets/ that are not a BOM row's own sheet. The two J1 files stay by the owner's answer to question 8.
+# The TDK catalog stays as one copy: the design documents cite its pages for the ten TDK capacitor rows, whose own
+# files are TDK's per-part sheets since 2026-12-11 (footprint doc section 9, to-do 2).
+KEPT_DATASHEETS = ("2012670005-customer-drawing_RS.pdf", "Molex-USB-Type-C-family_987651-4081.pdf",
+                   "TDK-CGA-high-temperature-catalog_20190401.pdf")
 LOCAL_PATH = re.compile(rb"(/tmp/|/home/|\.superpowers/)[A-Za-z0-9_.-]")  # a path, not a pattern naming the prefix
 POSITION_TOLERANCE = 0.0005  # mm: placement.csv keeps three decimals
 BOM_STATUS = re.compile(r"\*\*BOM status:[^\n]*? has (\d+) rows and (\d+) placements")
@@ -148,7 +152,7 @@ def local_paths(data):
 
 def datasheet_problems(bom_rows, module_directory, kept=KEPT_DATASHEETS):
     """{"missing": BOM Datasheet paths with no file, "not a PDF": files that do not start with %PDF, "neither": PDFs
-    in datasheets/ that are no BOM row's sheet and not one the owner kept}."""
+    in datasheets/ that are no BOM row's sheet and not a kept supporting file}."""
     module_directory = pathlib.Path(module_directory)
     paths = sorted({row["Datasheet"] for row in bom_rows})
     missing = [path for path in paths if not (module_directory / path).is_file()]
@@ -326,8 +330,8 @@ def check_docs_and_readme(scratch, report):
 
 def check_datasheets(scratch, report):
     problems = datasheet_problems(design_sources.read_bill_of_materials(), MODULE)
-    report.check(not any(problems.values()), f"Datasheets: every BOM sheet exists and is a PDF; every other PDF is one "
-                                             f"the owner kept ({problems})")
+    report.check(not any(problems.values()), f"Datasheets: every BOM sheet exists and is a PDF; every other PDF is a "
+                                             f"kept supporting file ({problems})")
 
 
 def check_hygiene(scratch, report):

@@ -237,7 +237,9 @@ Other open checks:
 - The swing at the 32.768 kHz oscillator pin OSC32_IN, at LSEDRV 10 and 11, at 25 °C and hot. It gives the
   crystal's drive level.
   Pass: at most 2.04 V peak to peak ([calculation](../../../docs/superpowers/specs/mcu-calculations/lse_crystal_drive_level.py)).
-- The saturation current of the two inductors at 125 °C, from the makers' data or a measurement.
+- The saturation current of the 3.3 V regulator's inductor at 125 °C, from Coilcraft's data or a measurement.
+  The core supply's inductor passes on TDK's published reference curves, which TDK does not guarantee: 2.46 A at
+  150 °C against the 1.7 A it needs ([calculation](../../../docs/superpowers/specs/mcu-calculations/smps_inductor_hot_saturation.py)).
 - USB_POWER_GOOD and USB_FAULT with no USB power.
 - Molex's temperature rating for the receptacle.
 - 3.6 V from another supply on the 3V3 hole, with and without an input, and the module turned 180° with a shared
@@ -253,7 +255,7 @@ Other open checks:
 | `BOM.csv` | 43 rows, 93 placements. UTF-8, tab-delimited |
 | `PickAndPlace.csv` | Part positions |
 | `Schematic.svg`, `Schematic.pdf` | The schematic |
-| `datasheets/` | A datasheet for each BOM row. The ten TDK capacitor rows share one TDK catalog. Their per-part sheets are an open to-do |
+| `datasheets/` | A datasheet for each BOM row, plus three supporting files: two for the USB-C receptacle and the TDK capacitor catalog that the design documents cite |
 | `kicad/` | The KiCad 9 project, the tables that the scripts build the board from, and `fabrication-notes.md` |
 
 The board has 4 layers and is 1.6 mm thick, with 1 oz copper on all four layers, an ENIG finish, and vias covered

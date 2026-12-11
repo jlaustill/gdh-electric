@@ -10,13 +10,16 @@ The research and alternatives stay as the record of why. Decisions:
   The owner accepts it as a second class II series. Its sheet is now committed (§9).
 - **10 µF consolidation approved** (B1, B3, B10 bulk 4.7 µF to 10 µF).
 - **HSE load capacitors: TDK CGA3E2NP01H080D080AA, 8 pF, 0603, NP0, ±0.5 pF.** B14's tolerance is relaxed from ±0.25 pF to ±0.5 pF.
-  The TDK catalog (`CGA3E2NP01H050C080AA.pdf`, pdf p. 11) lists this code at 0.50 pF tolerance.
+  The TDK catalog (`TDK-CGA-high-temperature-catalog_20190401.pdf`, pdf p. 11) lists this code at 0.50 pF tolerance.
+  TDK's sheet for the part (`CGA3E2NP01H080D080AA.pdf`, p. 1) states "8pF ±0.5pF" [to-do 2, 2026-12-11].
 - **TI's X8L output capacitor accepted** (TDK CGA6P1X8L1C226M250AC, 22 µF), with a soak check: the board next to the regulator must stay
   ≤ 150 °C in the oven soak (§6).
 - **Batch 2 [user, 2026-12-06]:** the GCJ grant widened from 21 to 28 positions (§6); the Task 7a-2 regulator and TPS25940A-Q1
   picks approved (§6); the resistors became three series by owner exception: ROHM ESR10 EZPF, Vishay CRCW0805 e3 for R9–R12 and
   R18, Panasonic ERA-6AEB for R16 and R17 (§5). Recorded in Task 7c.
-- **Owner to-dos:** TDK per-part PDFs, TDK inductor hot Isat, Molex rating query (§8).
+- **Owner to-dos:** ~~TDK per-part PDFs,~~ ~~TDK inductor hot Isat,~~ Molex rating query (§8). The TDK per-part sheets are
+  saved [to-do 2, 2026-12-11] (§8 item 1). The inductor's hot Isat passes on TDK's published curves
+  [to-do 3, 2026-12-11] (§3, §8 item 5).
 - **Values and requirements:** `2026-12-05-mcu-circuit-blocks.md` §4 (rows B1–B16).
 - **Crystal load facts:** `2026-12-05-mcu-footprint-design.md` §5.
 - **CC resistor requirement:** `2026-12-05-mcu-usb-c-parts.md` §3.2 and §6.
@@ -53,10 +56,14 @@ The research and alternatives stay as the record of why. Decisions:
      Task 7a-2 first used for R16 and R17 is not on the BOM.
    - **SMPS inductor:** TDK **TFM252012ALMA2R2MTAA** (−55…+150 °C including self-heating).
    - **VDDA bead:** Murata **BLM18KN601EH1D** (−55…+175 °C), damped by a 2.0 Ω ESR10 resistor in series.
-   - **TDK datasheet:** for all TDK capacitors it is TDK's CGA high-temperature catalog, as hosted by LCSC. It states
+   - **TDK datasheets [to-do 2, 2026-12-11]:** each TDK capacitor on the BOM has TDK's own sheet for its exact code (§9).
+     The sheet states the capacitance, the tolerance, the rated voltage, the temperature characteristic, AEC-Q200 "YES"
+     and an operating range of "-55 to 150°C". ~~For all TDK capacitors it is TDK's CGA high-temperature catalog, as
+     hosted by LCSC.~~ One copy of that catalog stays (`TDK-CGA-high-temperature-catalog_20190401.pdf`). It states
      AEC-Q200 and −55…+150 °C, and it lists every exact code.
-   - **TDK per-part curves:** these are transcribed from TDK's web tool (Appendix A). TDK's own per-part PDFs must be
-     downloaded by the owner, because product.tdk.com refuses automated requests (§8 item 1).
+   - **TDK per-part curves:** these are transcribed from TDK's web tool (Appendix A). TDK's CSV export of the same curves
+     is in `mcu-passives-research/`, and the per-part sheets show the curves as pictures [to-do 2, 2026-12-11]. ~~TDK's own
+     per-part PDFs must be downloaded by the owner, because product.tdk.com refuses automated requests (§8 item 1).~~
 3. **Rule R10 (R13 reading) across the MCU zone (up to ≈ 143 °C): every row with a pick passes.**
    - **The tightest row is the TDK 100 nF:** 82.5 nF at 143 °C (3 % margin). It reaches the 80 nF floor at ≈ 147 °C
      (3.3 V) and ≈ 146.6 °C (1.4 V, VCAP).
@@ -109,16 +116,22 @@ The research and alternatives stay as the record of why. Decisions:
   `datasheet.lcsc.com/datasheet/pdf/5bea9c011193d8df3bccc5399cd10868.pdf`, "Multilayer Ceramic Chip Capacitors,
   Automotive grade, high temperature application, CGA series", April 2019, 16 pp.
 - TDK's browser site serves a newer revision dated 2026-11-24. It was not saved.
+- **2026-12-11 [to-do 2]:** the per-part sheets and the CSV files came from the same product pages, opened in a browser
+  session. Each sheet is the page's own "Save Page as PDF". Each CSV file is a graph panel's "Download data as CSV".
+  The site limits the PDF export: a request 16 to 22 seconds after the last one got "The server is currently busy.
+  Please try again later.", and requests 61 seconds or more apart passed.
 
 ## 2. Capacitors: one row per circuit-block value
 
 **Where the sources are:**
 - Datasheets are in `modules/mcu-stm32h725/v0.0.1/datasheets/`. "TDK catalog" means
-  the TDK CGA catalog (one copy per CGA part, e.g. `CGA6P3X8R1C106K250AB_C2168004.pdf` [user, 2026-12-06]):
+  the TDK CGA catalog, `TDK-CGA-high-temperature-catalog_20190401.pdf` [to-do 2, 2026-12-11]
+  ~~(one copy per CGA part, e.g. `CGA6P3X8R1C106K250AB_C2168004.pdf` [user, 2026-12-06])~~:
   - "AEC-Q200 compliant" and "–55 to +150°C" (pdf p. 3);
   - X8R ±15 % and NP0 0 ± 30 ppm/°C, both −55…+150 °C;
   - exact codes in the range tables (pdf p. 11, 12 or 15).
-- TDK's product page for each code also states "Product Status: Production" and "AEC-Q200: YES" (read 2026-12-05).
+- TDK's product page for each code also states "Product Status: Production" and "AEC-Q200: YES" (read 2026-12-05). The
+  file of each CGA part on the BOM is now that page as TDK's own PDF, saved 2026-12-11 (§9) [to-do 2, 2026-12-11].
 
 **Placement:** every part in this table sits in the MCU/SMPS zone. Task 2 owns the regulator's parts.
 
@@ -215,7 +228,8 @@ The formula is CL1 = CL2 = 2·(CL − Cs) (AN2867 §3.3).
 
 ## 3. SMPS inductor (B4)
 
-**[user, 2026-12-06] TDK TFM252012ALMA2R2MTAA**, unchanged from round 1. The hot Isat question is an owner to-do (§8 item 5).
+**[user, 2026-12-06] TDK TFM252012ALMA2R2MTAA**, unchanged from round 1. ~~The hot Isat question is an owner to-do (§8 item 5).~~
+The hot Isat passes on TDK's published curves [to-do 3, 2026-12-11] (the table's fourth row, and §8 item 5).
 - Thin-film metal, shielded, 2.5 × 2.0 × 1.2 mm (1008).
 - LCSC: **C404804, 11,775**.
 - **R12:** rated **−55…+150 °C including self-heating** (sheet p. 1). It self-heats ≈ 1 °C at 0.43 A, so in the
@@ -225,8 +239,8 @@ The formula is CL1 = CL2 = 2·(CL − Cs) (AN2867 §3.3).
 |---|---|---|
 | 2.2 µH | 2.2 µH ±20 % at 1 MHz (p. 1) | Pass |
 | DCR ≤ 110 mΩ (treated as maximum) | **84 mΩ max**, 75 mΩ typical (p. 1) | **Pass at 25 °C.** ≈ 117 mΩ max at 125 °C **[inferred]**; ST gives no temperature for its limit. The extra loss is ≈ 6 mW |
-| Isat ≥ 1.7 A (30 % drop) at 25 °C | **2.8 A** rated, 3.3 A typical (p. 1) | **Pass**, 1.6×. TDK's five-point L–DC curve (product page) gives 2.09 µH at 1 A and ≈ 1.93 µH at 1.7 A **[interpolated]**, 25 °C |
-| **Isat ≥ 1.7 A at 125 °C, or an owner-accepted figure ≥ 1.0 A** | **Not published.** TDK: "Please contact us for the rated current vs. temperature characteristics (derating) at a product temperature of 85 °C or higher" (p. 1). The product page shows 25 °C curves only | **Open (owner to-do, 2026-12-06).** Holding 1.7 A needs ≤ 39 % derating; holding the 1.0 A floor needs ≤ 64 %. Closure: TDK's derating curve for this code, or an L-against-DC-current measurement at 125 °C on the bench |
+| Isat ≥ 1.7 A (30 % drop) at 25 °C | **2.8 A** rated, 3.3 A typical (p. 1) | **Pass**, 1.6×. TDK's five-point L–DC curve (product page) gives 2.09 µH at 1 A and ≈ 1.93 µH at 1.7 A **[interpolated]**, 25 °C [to-do 3, 2026-12-11: TDK labels this curve "Amb. Temp. = 20 °C"] |
+| **Isat ≥ 1.7 A at 125 °C, or an owner-accepted figure ≥ 1.0 A** | ~~**Not published.**~~ TDK: "Please contact us for the rated current vs. temperature characteristics (derating) at a product temperature of 85 °C or higher" (p. 1). ~~The product page shows 25 °C curves only~~ **Published on TDK's product page [to-do 3, 2026-12-11]:** the settings of the "DC Bias Characteristic" graph offer the ambient temperatures −55, 20, 110 and 150 °C. The inductance is 30 % below its 0 A value at **2.64 A at 110 °C** and at **2.46 A at 150 °C** (3.17 A at 20 °C), by straight lines between TDK's points. TDK marks the graphs "for reference only" and does not guarantee them. This record reads them as typical curves | ~~**Open (owner to-do, 2026-12-06).**~~ Holding 1.7 A needs ≤ 39 % derating; holding the 1.0 A floor needs ≤ 64 %. ~~Closure: TDK's derating curve for this code, or an L-against-DC-current measurement at 125 °C on the bench~~ **Pass on TDK's reference curves [to-do 3, 2026-12-11]:** 1.45× at 150 °C. The 125 °C figure lies between the two curves [inferred]. Heat takes 23 % off the 20 °C curve at 150 °C. At 1.7 A the inductance is 1.93 µH at 20 °C and 1.92 µH at 150 °C. An estimate of a guaranteed figure, the 2.8 A rating times the ratio of the two curves, is 2.17 A at 150 °C [inferred, not a TDK figure]. Calculation: `mcu-calculations/smps_inductor_hot_saturation.py`, with tests. Curves: Appendix A.3, A.4 |
 | Rated current ≥ 1.4 A (40 °C rise) | **2.6 A** (p. 1) | Pass |
 | Operating range covers zone temperature + self-heating | −55…+150 °C including self-heating | Pass |
 | Shielded, AEC-Q200 | Closed magnetic circuit; "TFM-ALMA series (for automotive)", "AEC-Q200" (p. 1) | Pass |
@@ -376,11 +390,21 @@ is finished and the picks are in the table below.]
 
 ## 8. Concerns and owner items
 
-1. **Owner to-do: download the TDK per-part PDFs.**
-   - For each TDK code (§2 and the HSE option), use the product page's "Save Page as PDF" or the graph panels' PDF
-     export at `product.tdk.com/en/search/capacitor/ceramic/mlcc/info?part_no=<code>`.
-   - TDK refuses automated requests (403). These manufacturer files carry the curves R13 relies on.
-   - Once saved, they replace the catalog citation and Appendix A for that code.
+1. ~~**Owner to-do: download the TDK per-part PDFs.**~~ **Done [to-do 2, 2026-12-11].**
+   - ~~For each TDK code (§2 and the HSE option), use the product page's "Save Page as PDF" or the graph panels' PDF
+     export at `product.tdk.com/en/search/capacitor/ceramic/mlcc/info?part_no=<code>`.~~
+   - ~~TDK refuses automated requests (403).~~ These manufacturer files carry the curves R13 relies on.
+   - ~~Once saved, they replace the catalog citation and Appendix A for that code.~~
+   - **What was saved:** the "Save Page as PDF" sheet of each of the ten TDK capacitor codes on the BOM, over that code's
+     file in `datasheets/` (§9). The pages opened in a browser session. A curl request got 403 the same day (footprint
+     doc §9).
+   - **What a sheet holds:** the code's ratings on page 1, and the "Characteristic Graphs" as pictures of 870 × 681
+     pixels, with no numbers for the points. So Appendix A keeps the points, and TDK's CSV export of the curves is saved
+     beside the screenshots (Appendix A.4).
+   - **Appendix A checked against the CSV export, 2026-12-11:** all 148 points of A.1 agree to the four decimals printed.
+     These figures come out the same from the CSV files: the ESR rows of A.2, the bias factors and effective values of
+     §2's TDK rows, the 0.04 °C ripple rise of §2.1, the C38 figures of §6, and the C39 figures of the USB-C doc §5.3.
+   - **Catalog citations stay.** They point at the one kept copy, `TDK-CGA-high-temperature-catalog_20190401.pdf`.
 2. **Sourcing (decided).** No 150 °C TDK MLCC here has LCSC stock, so they go through PCBWay. The 21-off 100 nF is the Murata
    GCJ188R91H104KA01D (C437421, 47,860 at LCSC), chosen [user, 2026-12-06] as a second class II series.
 3. **The TDK X8R 100 nF has 3 % margin at the top of the MCU zone** (143 °C) and reaches the floor at ≈ 147 °C. The chosen Murata
@@ -391,8 +415,24 @@ is finished and the picks are in the table below.]
    - Murata X8G 8.2 pF: ±0.1 pF, but no stock seen, 0402, and a second series (not taken);
    - the 125 °C options fail R12.
    - Crystal start values also depart from the committed Cs = 5 pF.
-5. **Owner to-do: SMPS inductor hot Isat is unpublished.** Request TDK's derating for TFM252012ALMA2R2MTAA, or measure on the
-   bench.
+5. ~~**Owner to-do: SMPS inductor hot Isat is unpublished.** Request TDK's derating for TFM252012ALMA2R2MTAA, or measure on the
+   bench.~~
+   **Passes on TDK's published curves [to-do 3, 2026-12-11].**
+   - **What TDK publishes:** the product page for TFM252012ALMA2R2MTAA has a "DC Bias Characteristic" graph. Its
+     GRAPH SETTINGS offer four ambient temperatures: −55, 20, 110 and 150 °C. The page's "Download data as CSV" gave
+     the four curves (Appendix A.4). The page opened in a browser session on 2026-12-11. The review of 2026-12-05 read
+     the default curve only.
+   - **The figures:** §3, fourth table row. The lowest hot figure is 2.46 A at 150 °C, against the 1.7 A that B4 needs.
+   - **Limits:** TDK marks the graphs "for reference only" and does not guarantee them. This record reads them as
+     typical curves, because the 20 °C curve agrees with TDK's typical rating of 3.3 A and not with the guaranteed
+     2.8 A [inferred]. Each hot curve has four points. TDK's sheet still says "Please contact us" for the derating of the rated current above 85 °C (p. 1). The
+     sheet defines that current as the smaller of Isat (inductance change) and Itemp (40 °C of self-heating). The
+     curves answer for Isat. For Itemp, the part heats by about 1 °C at the module's 0.43 A (§3).
+   - **Other parts, searched 2026-12-11:** no other maker's sheet for a 2.2 µH part of this size prints a saturation
+     current or an inductance-against-current curve above room temperature. Read: Vishay IHLP-1008ABEZ-5A ("All test
+     data is referenced to 25 °C ambient", document 34609 p. 1), Bourns SRP2512TMA and SRP2510TMA, Abracon
+     AOTA-B252012Q, Samsung CIGB252012AG and Murata DFE2HCAH [the search's reading of each maker's PDF. The Vishay
+     sheet was read again for this entry]. So the TDK part stays.
 6. **Regulator zone:** with 150 °C passives there, the board-temperature limit at the regulator tightens from 157 °C
    to ≤ 150 °C (§6). TI's COUT is X8L: **accepted [user, 2026-12-06], with the soak check** that the board next to the regulator
    stays ≤ 150 °C.
@@ -447,7 +487,8 @@ is finished and the picks are in the table below.]
 
 | File | Content | Covers |
 |---|---|---|
-| `CGA…` copies, one per CGA part (`<part>_<LCSC code>.pdf`, or `<part>.pdf` with no LCSC code) [user, 2026-12-06] | TDK catalog "Multilayer Ceramic Chip Capacitors, Automotive grade, high temperature application, CGA series", April 2019, 16 pp, as hosted by LCSC (the `pdfUrl` for C2167197, C2168274 and C2168004). Unmodified | All TDK capacitors: CGA3E3X8R1H104K080AB, CGA5L3X8R1E225K160AB, CGA4J3X8R1C105K125AB, CGA6P3X8R1C106K250AB, CGA6P1X8R1E106K250AC, CGA6M1X8R1E685K200AC (p. 15); CGA6P1X8L1C226M250AC (p. 16); CGA3E2NP01H221J080AA, CGA3E2NP01H222J080AA (p. 12); CGA3E2NP01H050C080AA, CGA3E2NP01H080D080AA (p. 11) [Final review fix, 2026-12-06: five codes added] |
+| `CGA…` files, one per CGA part on the BOM (`<part>_<LCSC code>.pdf`, or `<part>.pdf` with no LCSC code) [to-do 2, 2026-12-11] | TDK's per-part sheet: the product page of that code, saved with the page's "Save Page as PDF" on 2026-12-11 (PDF title "TDK products detailed information PDF."). 3 pages, 5 for CGA3E2NP01H222J080AA: the ratings, the characteristic graphs as pictures, the land pattern. Unmodified | The ten TDK capacitor codes on the BOM, one file each |
+| `TDK-CGA-high-temperature-catalog_20190401.pdf` (until 2026-12-11 it was stored once per CGA part [user, 2026-12-06]) | TDK catalog "Multilayer Ceramic Chip Capacitors, Automotive grade, high temperature application, CGA series", April 2019, 16 pp, as hosted by LCSC (the `pdfUrl` for C2167197, C2168274 and C2168004). Unmodified | All TDK capacitors: CGA3E3X8R1H104K080AB, CGA5L3X8R1E225K160AB, CGA4J3X8R1C105K125AB, CGA6P3X8R1C106K250AB, CGA6P1X8R1E106K250AC, CGA6M1X8R1E685K200AC (p. 15); CGA6P1X8L1C226M250AC (p. 16); CGA3E2NP01H221J080AA, CGA3E2NP01H222J080AA (p. 12); CGA3E2NP01H050C080AA, CGA3E2NP01H080D080AA (p. 11) [Final review fix, 2026-12-06: five codes added] |
 | `GCJ188R91H104KA01D_C437421.pdf` | Murata soft-termination MLCC reference sheet GCJ188R91H104KA01-02B, 30 pp, catalog data as of Apr. 4 2026. It names the base code GCJ188R91H104KA01, without the packaging letter D. Unmodified, from LCSC C437421 | All 27 × 100 nF on the BOM: §2's 21 and C40–C45 (§6) [Final review fix, 2026-12-06: was "the 21"] |
 | `BLM18KN601EH1D_C3717051.pdf` | Murata BLM18KN_EH AEC-Q200 reference spec JENF243A_9160C-01, 11 pp. Unmodified | VDDA bead |
 | `TFM252012ALMA2R2MTAA_C404804.pdf` | TDK TFM-ALMA series sheet (via LCSC) | SMPS inductor |
@@ -461,6 +502,8 @@ is finished and the picks are in the table below.]
   EZP".
 - The Vishay CRCW sheet [Task 7c, 2026-12-06]: 10 pages; `pdftotext -l 2` finds the series name "CRCW0805", "AEC-Q200", document
   number 20035 and revision 05-Aug-2022, not the exact code (the codes are built from the sheet's part-numbering key).
+- The ten TDK per-part sheets [to-do 2, 2026-12-11]: each starts with `%PDF`. `pdftotext -l 2` finds the exact code in
+  each, and no sheet names another of the ten codes.
 - In the TDK catalog the codes appear in the range tables (pp. 11, 12, 15, 16), not in the first two pages. All eleven
   exact TDK codes on the BOM or in this doc are present (checked 2026-12-06 with `pdftotext`, page by page).
 
@@ -481,6 +524,8 @@ is finished and the picks are in the table below.]
 - **Murata data:** transcribed from Murata's product pages (pim.murata.com), read on 2026-12-05.
 - **Values:** numbers are C divided by nominal, as served to the page.
 - **Screenshots:** in `mcu-passives-research/`.
+- **CSV export [to-do 2, 2026-12-11]:** TDK's own "Download data as CSV" files for the same curves are in
+  `mcu-passives-research/` (A.4). All 148 points of A.1 agree with them to the four decimals printed here.
 
 ### A.1 TDK DC-bias (25 °C) and temperature curves
 
@@ -544,10 +589,12 @@ is finished and the picks are in the table below.]
 | Murata GCJ188R91H104KA01D | Murata product page, "C-DC bias" (25 °C, 1 Vrms) and "C-Temp." graphs, converted from the vector path (≥ 200 points) | Bias factor 0.998 at 3.3 V, 1.007 at 1.4 V. Temperature change −5.6 % at 125 °C, −6.5 % at 132 °C, −6.6 % at 133 °C, −8.7 % at 143 °C, −11.0 % at 150 °C |
 | Murata BLM18KN601EH1D | Murata product page, frequency characteristic (\|Z\|, R, X) | \|Z\| ≈ 23 Ω at 1 MHz; \|Z\| ≈ 54 Ω at 2.4 MHz (R ≈ 10 Ω, X ≈ 53 Ω, so L ≈ 3.6 µH); \|Z\| ≈ 621 Ω at 100 MHz |
 | TDK TFM252012ALMA2R2MTAA | TDK product page, inductance against DC current (25 °C, five points) | 2.09 µH at 1 A; ≈ 1.93 µH at 1.7 A, interpolated between points. AC resistance ≈ 1.3 Ω at 2.4 MHz |
+| TDK TFM252012ALMA2R2MTAA, four temperatures [to-do 3, 2026-12-11] | TDK product page (read 2026-12-11), "DC Bias Characteristic" at "Amb. Temp." −55 / 20 / 110 / 150 °C, CSV export (A.4). The 20 °C curve is the one that the row above calls 25 °C | At 0, 1, 2, 3 and 4 A. −55 °C: 2.010, 1.950, 1.800, 1.600, 1.370 µH. 20 °C: 2.180, 2.088, 1.857, 1.576, 1.290 µH. 110 °C: 2.314, 2.156, 1.838, 1.499 µH, no 4 A point. 150 °C: 2.345, 2.163, 1.809, 1.443 µH, no 4 A point |
 
-### A.4 Screenshots
+### A.4 Screenshots and CSV files
 
-In `docs/superpowers/specs/mcu-passives-research/`, cropped from the product pages on 2026-12-05:
+In `docs/superpowers/specs/mcu-passives-research/`. The screenshots are cropped from the product pages on 2026-12-05.
+The CSV files are TDK's export from the same pages, saved 2026-12-11 [to-do 2]:
 
 | File | Content |
 |---|---|
@@ -557,3 +604,7 @@ In `docs/superpowers/specs/mcu-passives-research/`, cropped from the product pag
 | `CGA6P3X8R1C106K250AB-tdk-graphs.png` | same, 10 µF |
 | `GCJ188R91H104KA01D-murata-curves.png` | Murata C-DC bias, C-AC voltage, C-Temp. and temperature-rise graphs |
 | `BLM18KN601EH1D-murata-impedance.png` | Murata \|Z\|, R and X against frequency |
+| `<part>-tdk-dc-bias.csv`, `<part>-tdk-temperature.csv` | TDK's CSV export of the DC-bias curve and of the two temperature curves (no bias, and one bias voltage). For the four parts of A.1, and for CGA6P1X8R1E106K250AC (C38), CGA6M1X8R1E685K200AC (C39) and CGA6P1X8L1C226M250AC (C37) |
+| `<part>-tdk-esr.csv` | TDK's CSV export of the ESR curve, 480 points. For the four parts of A.2 |
+| `CGA6P3X8R1C106K250AB-tdk-ripple.csv` | TDK's CSV export of the ripple temperature rise at 100 kHz, 500 kHz and 1 MHz (§2.1) |
+| `TFM252012ALMA2R2MTAA-tdk-dc-bias-at-<temperature>.csv`, `TFM252012ALMA2R2MTAA-tdk-temperature-rise.csv` | TDK's CSV export for the SMPS inductor: inductance against DC current at −55, 20, 110 and 150 °C ambient, and the temperature rise against DC current at 20 °C [to-do 3, 2026-12-11] (§3, §8 item 5) |

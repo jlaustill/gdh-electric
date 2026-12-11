@@ -137,3 +137,72 @@ has both an AEC qualification and a ≥ +150 °C rating. **ABS07AIG stays.**
     (footprint doc §5, D5).
 - **Fallback, not recommended:** clock the RTC from the HSE (ECS crystal, −40…+150 °C, AEC-Q200) at 40 MHz / 50
   = 800 kHz through RTCPRE. It loses timekeeping in VBAT, Stop and Standby.
+
+## LSE drive level: crystal search (2026-12-11)
+
+**[search, 2026-12-11; user, 2026-12-11: search deeper for parts that publish the needed data.]** This section records a
+search. **It changes no part.** The choice of the crystal is the owner's.
+
+- **The question:** which 32.768 kHz crystal, AEC-Q200 and rated to +125 °C, on Y2's pads, stays inside its drive-level
+  maximum when the swing at OSC32_IN is as large as the supply? The supply is 3.3 V nominal and 3.6 V at most. So a part
+  closes the open check on paper when its limit is at least 3.6 V. The limit is the swing at which gm_crit × Vpp² / 8
+  equals the maker's drive-level maximum (the open check above, `mcu-calculations/lse_crystal_drive_level.py`).
+- **The limit rises with a higher drive-level maximum and with a lower load capacitance.** ABS07AIG allows 0.5 µW at
+  7 pF. Parts that allow 1.0 µW at 6 pF have a limit 1.8 times higher.
+
+| Part | CL | ESR maximum (maker's condition) | C0 | Drive-level maximum | gm_crit µA/V | Limit, V peak to peak | Drive level at 3.3 V / 3.6 V | Where to buy |
+|---|---|---|---|---|---|---|---|---|
+| Abracon ABS07AIG-32.768kHz-7-T (Y2 now) | 7 pF | 80 kΩ, −40…+125 °C | < 1.4 pF | 0.5 µW | 0.957 | **2.04** | 1.30 / 1.55 µW | LCSC C6277873, DigiKey (table above) |
+| Abracon ABS07AIG, the 6 pF option of the same sheet | 6 pF | 80 kΩ, −40…+125 °C | < 1.4 pF | 0.5 µW | 0.743 | 2.32 | 1.01 / 1.20 µW | Not checked |
+| **Micro Crystal CM7V-T1A-32.768KHZ-6PF-20PPM-TB-QA** | 6 pF | 70 kΩ, at 25 °C (50 kΩ typical) | 1.2 pF typical | 1.0 µW | 0.615 | **3.61** | 0.84 / 1.00 µW | LCSC C5366535: 247 in stock, $0.6426 at 1 (product interface, 2026-12-11). DigiKey: 17,632 [search snippet] |
+| Micro Crystal CM7V-T1A-32.768KHZ-7PF-20PPM-TB-QA | 7 pF | 70 kΩ, at 25 °C | 1.2 pF typical | 1.0 µW | 0.798 | 3.17 | 1.09 / 1.29 µW | LCSC C5366537: 5,726 in stock, $0.6071 at 1 (product interface, 2026-12-11). DigiKey: 30,684 [search snippet] |
+| Seiko SC-32A, 6 pF (distributor's number SC32A-6PF20PPM) | 6 pF | 70 kΩ, at 25 ± 2 °C | 1.0 pF typical, "Reference value" | 1.0 µW, "Absolute Max." | 0.582 | **3.71** | 0.79 / 0.94 µW | Mouser [search snippet]. Not at DigiKey or LCSC [the search's reading] |
+| Seiko SC-32A, 7 pF | 7 pF | 70 kΩ, at 25 ± 2 °C | 1.0 pF typical | 1.0 µW | 0.760 | 3.25 | 1.03 / 1.23 µW | DigiKey: not stocked, reel of 3,000 [search snippet] |
+| Pletronics SM8S-6-32.768K-20-AEC | 6 pF | 70 kΩ, "At 25°C" | 1.0 pF typical | 1 µW | 0.582 | **3.71** | 0.79 / 0.94 µW | Not stocked at DigiKey, reel of 3,000 [the search's reading]. The sheet says "Automotive RTC Crystal". It does not print "AEC-Q200" |
+| CTS TFA32, 6 pF, +125 °C (TFA322TH327KR) | 6 pF | 70 kΩ, no condition given | 1.2 pF typical | 1.0 µW | 0.615 | **3.61** | 0.84 / 1.00 µW | Not stocked at DigiKey [the search's reading]. CTS marks the +125 °C code "Check with factory for availability" |
+| TST TZ3257B | 6 pF | 70 kΩ, no condition given | 1.8 pF maximum | 1.0 µW | 0.722 | 3.33 | 0.98 / 1.17 µW | DigiKey: not stocked, 3,000 pieces. No LCSC or Mouser listing found [the search's reading] |
+| Citizen CM315H, 6 pF | 6 pF | 90 kΩ, no condition given | 0.95 pF typical | 1.0 µW | 0.737 | 3.29 | 1.00 / 1.19 µW | DigiKey: 0 in stock [search snippet] |
+| Epson FC3215BA, 6 pF | 6 pF | **70 kΩ, −40…+125 °C** (65 kΩ to +105 °C, 40 kΩ typical at +25 °C) | 1.0 pF typical | 0.5 µW (the sheet prints neither "Typ." nor "Max.") | 0.582 | 2.62 | 0.79 / 0.94 µW | Not recorded |
+
+- **Sources.** The makers' sheets, read by Claude on 2026-12-11 for each figure in the table:
+  - Micro Crystal CM7V-T1A, Version 8.0/10.2016, p. 1–2: "ELECTRICAL CHARACTERISTICS AT 25°C", "Series resistance
+    typ./max. 50 / 70 kΩ", "Static capacitance typ. 1.2 pF", "Drive level max. 1.0 μW", "TB = -40 to +125°C",
+    "QA = Automotive Grade AEC-Q200". The sheet came from microcrystal.com by one HTTP/1.1 request, after two
+    requests failed with an HTTP/2 stream error.
+  - Seiko SC-32A leaflet, p. 1. Pletronics SM8S-AEC, Rev. B of Apr 23, 2026, p. 1–2. CTS TFA32, DOC# 008-0563-0 Rev. F,
+    p. 1–2. TST TZ3257B, Rev. 1.0, p. 3. Citizen CM315H, p. 1. Epson FC3215BA / FC3215CA, p. 1.
+  - Abracon: the sheet in the module's `datasheets/` folder.
+  - The gm_crit, limit and drive-level columns come from the functions of `lse_crystal_drive_level.py` with the table's
+    figures [analysis].
+  - The stock figures marked "search snippet" are lines of a web search result. DigiKey and Mouser refuse automated
+    requests, so no agent read their pages.
+- **Result 1: four parts close on their printed figures.** They are CM7V-T1A, SC-32A, SM8S-AEC and TFA32, each at 6 pF
+  with a 1.0 µW maximum. CM7V-T1A and TFA32 close by 0.006 V. All four print the ESR maximum for 25 °C, or for no stated
+  temperature, and a typical C0. So the printed figures do not show that they close when hot.
+- **Result 2: no sheet that was read prints both a 1.0 µW maximum and an ESR maximum for the whole temperature
+  range.** Abracon, Epson (FC3215BA, FC2012AA) and Jauch (JTX310) print a whole-range ESR, each with 0.5 µW. Epson's
+  FC3215BA at 6 pF has the highest limit of those: 2.62 V. The search collected 65 sheets from 20 makers.
+- **ESR when hot, for the four that close.** The sheets that print two limits put the +125 °C limit above the +105 °C
+  limit: 65 → 70 kΩ (Epson FC3215BA) and 70 → 80 kΩ (Abracon ABS07AIG). CM7V-T1A stays closed while its ESR is at most
+  70.2 kΩ. With an assumed hot ESR of 80 kΩ its limit is 3.37 V, and with 100 kΩ it is 3.02 V [inferred: Micro Crystal
+  prints no hot ESR]. Both are above the 2.04 V of the present part.
+- **Each part in the table is a 3.2 × 1.5 mm part with two pads, like Y2.** Y2's pads are 1.00 × 1.80 mm at 2.55 mm
+  centres (board file). Micro Crystal recommends pads of 1.0 × 1.8 mm with a 1.5 mm gap, which is 2.5 mm centres
+  (p. 1). Epson recommends 1.0 × 1.8 mm at 2.5 mm centres for FC3215BA (p. 1). For the other parts the pad figures are
+  the search's reading: 1.0 × 1.8 mm with a 1.5 mm gap, and 1.1 × 1.9 mm with a 1.4 mm gap for Citizen.
+- **A 6 pF crystal needs other load capacitors.** CL1 = CL2 = 2·(CL − Cs) gives 3 pF at the Cs ≈ 4.5 pF of passives doc
+  §2.2, where the 7 pF crystal has 5 pF. TDK makes the 3 pF value in the series of C35 and C36: CGA3E2NP01H030C080AA,
+  "Production", "3pF ±0.25pF", "50VDC", "NP0(0±30ppm/°C)", "-55 to 150°C", AEC-Q200 "YES" (TDK product page, read
+  2026-12-11 in a browser session). Stock was not checked.
+- **The cost of the lower load:** the frequency moves more with the stray capacitance, about 36 ppm per pF at 6 pF
+  against 28 ppm per pF at 7 pF [analysis: C1 / (2·(C0 + CL)²) with Micro Crystal's typical C1 of 3.7 fF]. The stray
+  capacitance is then 4.5 pF of the 6 pF load.
+- **Start-up margin with CM7V-T1A at 6 pF:** gm_crit is 0.615 µA/V. ST's condition holds up to 2.8 times the 70 kΩ at
+  LSEDRV = 10 and up to 4.4 times at LSEDRV = 11. For ABS07AIG the figures are 1.8 and 2.8 times.
+- **Recommendation [Claude, 2026-12-11; not a decision]:** CM7V-T1A-32.768KHZ-6PF-20PPM-TB-QA for Y2, with C35 and C36
+  at 3 pF. It is on ST's tested list (AN2867 Table 7, above), it is in stock at LCSC and it has a DigiKey listing. The
+  bench measurement at OSC32_IN stays, with a limit of 3.61 V on the printed figures where the present part has 2.04 V.
+  Alternatives: the 7 pF CM7V-T1A with no capacitor change (3.17 V), or the 6 pF SC-32A (3.71 V, one distributor).
+- **Not read:** abracon.com refused requests after it served the Abracon sheets (HTTP 403), so Fox FK13A and Abracon
+  ABS07-LR are not read. ctscorp.com, diodes.com and suntsu.com each refused one request (HTTP 403). No refused
+  request was tried again by another route.

@@ -34,6 +34,11 @@ Asked 2026-12-06, one at a time, before any schematic or layout work. The owner'
   line that cites one says so. Two supporting files for J1 stay, because they describe a BOM part and are not rejected candidates:
   `2012670005-customer-drawing_RS.pdf` (committed by owner decision) and `Molex-USB-Type-C-family_987651-4081.pdf` (cited for
   J1's board thickness). No `spec/README.md` edit: the existing naming rule in `CLAUDE.md` already describes this.
+- **A third supporting file, the TDK catalog [to-do 2, 2026-12-11]:** the ten TDK capacitor rows had ten copies of one TDK
+  catalog. Each row's file is now TDK's own sheet for that part (footprint doc §9, to-do 2). One copy of the catalog stays,
+  as `TDK-CGA-high-temperature-catalog_20190401.pdf`, because the design documents cite its pages. It describes BOM parts
+  and is not a rejected candidate, which is the ground the two J1 files stay on. `check_outputs.py` lists the three files
+  in `KEPT_DATASHEETS`. The agent added this file. It is not an owner answer.
 
 Said 2026-12-10, on the final review's two open items (GitHub issue #1 lists the choices) and on the routing:
 

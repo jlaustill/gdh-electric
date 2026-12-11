@@ -1097,8 +1097,10 @@ it is listed here. Each line points to the doc that holds the evidence. This lis
   (`kicad/fabrication-notes.md`, KiCad plan Task 10).
 - **Open owner to-dos, in one list [Task 7c, 2026-12-06]:**
   1. Coilcraft's hot Isat for L2 XAL5030-222MEC, or a bench measurement (power-path §3.6).
-  2. Download the TDK per-part PDFs for every TDK code (`2026-12-05-mcu-passives.md` §8 item 1).
-  3. TDK's hot Isat for the SMPS inductor L1 TFM252012ALMA2R2MTAA, or a bench measurement (`2026-12-05-mcu-passives.md` §8 item 5).
+  2. ~~Download the TDK per-part PDFs for every TDK code (`2026-12-05-mcu-passives.md` §8 item 1).~~ **Done [to-do 2,
+     2026-12-11]** (status below).
+  3. ~~TDK's hot Isat for the SMPS inductor L1 TFM252012ALMA2R2MTAA, or a bench measurement (`2026-12-05-mcu-passives.md` §8 item 5).~~
+     **Passes on TDK's published curves [to-do 3, 2026-12-11]** (status below).
   4. Ask Molex which rating the 201267-0005 has, +85 or +105 °C (`2026-12-05-mcu-usb-c-parts.md` §0, §7 item 4).
   5. Check LSEDRV = 11 against the ABS07AIG's 0.5 µW drive-level maximum before firmware uses drive level 11 ~~when hot~~ (§5;
      `2026-12-05-mcu-crystal-research.md`, firmware notes). The owner's ruling of 2026-12-11 drops "when hot": one setting
@@ -1107,7 +1109,9 @@ it is listed here. Each line points to the doc that holds the evidence. This lis
      KiCad's bundled one, which agrees with EasyEDA and a quoted Coilcraft figure.
 
   **Status of the six to-dos [to-do review, 2026-12-11].** All six stay open. To-do 5 is analysed and has a pass limit. The
-  other five need a person at a browser, or the first board.
+  other five need a person at a browser, or the first board. **Later the same day: to-do 2 is done, and to-do 3 passes on
+  TDK's published curves** (their entries below). The other four stay open. For to-dos 1, 5 and 6 a search for parts
+  that publish the needed data is recorded [search, 2026-12-11].
   - **The makers' sites still refuse automated requests.** A request with a browser User-Agent got HTTP 403 from coilcraft.com
     (a Cloudflare challenge page) and from product.tdk.com ("Access Denied"), and no answer from molex.com. st.com answered.
     This attempt downloaded nothing for to-dos 1, 2, 3, 4 and 6.
@@ -1116,6 +1120,9 @@ it is listed here. Each line points to the doc that holds the evidence. This lis
     tool for XAL5030-222, read Isat (30 % drop) at 125 °C, and save the curve as
     `datasheets/XAL5030-222MEC-derating_Coilcraft.pdf`. Pass: at least 5.6 A at 125 °C, which lets heat cut the 9.2 A by at
     most 39 % (power-path §3.6). Without the curve: measure inductance against DC current at 125 °C on the first board.
+    **Search [search, 2026-12-11]:** four parts of other makers publish hot saturation data, and none of them fits L2's
+    pads. Two parts fit the pads and publish 25 °C data only (power-path §3.6, the search entry). The to-do stays open
+    with Coilcraft's data or the bench measurement.
   - **To-do 2, TDK capacitor sheets.** The BOM has ten TDK capacitor codes (IDs 19 to 25, 37, 42 and 43). Each of their files
     in `datasheets/` is the same TDK catalog ("Automotive grade, high temperature application", April 2019, 16 pages), byte
     for byte. By hand: for each code, open `product.tdk.com/en/search/capacitor/ceramic/mlcc/info?part_no=<code>`, use
@@ -1123,12 +1130,28 @@ it is listed here. Each line points to the doc that holds the evidence. This lis
     doc cites its pages. The codes: CGA6P3X8R1C106K250AB, CGA5L3X8R1E225K160AB, CGA4J3X8R1C105K125AB, CGA3E2NP01H221J080AA,
     CGA3E2NP01H080D080AA, CGA3E2NP01H050C080AA, CGA6P1X8L1C226M250AC, CGA6P1X8R1E106K250AC, CGA6M1X8R1E685K200AC and
     CGA3E2NP01H222J080AA.
+    **Done [to-do 2, 2026-12-11; user, 2026-12-11: do it with the browser].** product.tdk.com opened in a browser session,
+    and each page's own "Save Page as PDF" gave the sheet of its code. Each of the ten files in `datasheets/` is now TDK's
+    sheet for that code: the ratings, the characteristic graphs as pictures and the land pattern, on 3 pages (5 for
+    CGA3E2NP01H222J080AA). Each sheet names its own code and none of the other nine. The catalog stays once, as
+    `datasheets/TDK-CGA-high-temperature-catalog_20190401.pdf`, and `check_outputs.py` lists it as a kept file. TDK's CSV
+    export of the curves is saved with the passives research. The points that the passives doc transcribes agree with it
+    (`2026-12-05-mcu-passives.md` §8 item 1, Appendix A).
   - **To-do 3, L1 hot Isat.** TDK publishes no figure above 85 °C: "Please contact us for the rated current vs. temperature
     characteristics (derating) at a product temperature of 85 °C or higher" (sheet p. 1). The question to send TDK: "For
     TFM252012ALMA2R2MTAA, what is the saturation current Isat (inductance drop of 30 %) at a product temperature of 125 °C and
     of 150 °C? A curve of inductance against DC current at those temperatures also answers it." Pass: at least 1.7 A at
     125 °C, a derating of at most 39 % from the rated 2.8 A. Between 1.0 A and 1.7 A (at most 64 %) it needs the owner's
     acceptance (passives doc §3). Without TDK's answer: the same bench measurement as to-do 1.
+    **Passes on TDK's published curves [to-do 3, 2026-12-11].** The sheet has no hot figure, but TDK's product page has: the settings
+    of its "DC Bias Characteristic" graph offer the ambient temperatures −55, 20, 110 and 150 °C. The page opened in a
+    browser session, and its CSV export is saved with the passives research. The inductance is 30 % below its 0 A value
+    at 2.64 A at 110 °C and at 2.46 A at 150 °C, against 3.17 A at 20 °C on the same curves. So heat takes 23 % off at
+    150 °C, where the limit allows 39 %, and the 150 °C figure is 1.45 times the 1.7 A need. TDK marks the graphs "for
+    reference only" and does not guarantee them, so they count as typical curves. Calculation:
+    `mcu-calculations/smps_inductor_hot_saturation.py`, with tests. Record: passives doc §3 and §8 item 5. The question
+    for TDK is not needed for this limit. A bench measurement stays possible if the owner wants a figure for the
+    boards themselves.
   - **To-do 4, Molex rating.** The two committed Molex sheets still disagree: the part sheet gives −40 to +105 °C
     (`2012670005_C565324.pdf`, p. 1) and the family datasheet gives −30 to +85 °C for series 201267
     (`Molex-USB-Type-C-family_987651-4081.pdf`, p. 5). The committed customer drawing has no temperature note. Two sheets
@@ -1161,10 +1184,18 @@ it is listed here. Each line points to the doc that holds the evidence. This lis
     - **A change while the oscillator runs** is in question between two ST documents. The owner's ruling of 2026-12-11
       keeps firmware clear of the question: one setting, written before the LSE starts (§5, D5, which also has the two
       ST passages).
+    - **Search [search, 2026-12-11]:** four 3.2 × 1.5 mm crystals with a 1.0 µW maximum close this check on their
+      printed 25 °C figures, each at a 6 pF load. The one in stock is Micro Crystal CM7V-T1A: its limit is 3.61 V where
+      the present part has 2.04 V, and it needs 3 pF load capacitors. The choice of the crystal is the owner's (crystal
+      research doc, "LSE drive level: crystal search (2026-12-11)"). Until the owner rules, the to-do and its 2.04 V
+      limit stay.
   - **To-do 6, XAL5030 land pattern.** The committed sheet has no dimension or land-pattern drawing: its four pages hold
     ratings, curves and packaging. By hand: from Coilcraft's XAL5030 page, save the drawing with the recommended land
     pattern as `datasheets/XAL5030-land-pattern_Coilcraft.pdf`. The layout agent then checks the KiCad footprint
     `L_Coilcraft_XAL5030-XXX` against it.
+    **Search [search, 2026-12-11]:** the sheets of Bourns SRP5030CA-2R2M and Codaca VSEB0530H-2R2MC print land patterns
+    that agree with the footprint's pads to 0.1 mm at each pad edge (power-path §3.6). That does not check the footprint
+    against Coilcraft's drawing, so the to-do stays open.
 - **Mandatory bench tests.**
   - IEC 61000-4-2 ESD on a prototype, at the connector shell, VBUS, D+ and D− (`2026-12-05-mcu-usb-c-parts.md` §4).
   - 125 °C oven soak at 1.2 A out, 3V3 hole loaded (`2026-12-05-mcu-power-path-parts.md` §7 item 4). It decides whether the 225 mA figure

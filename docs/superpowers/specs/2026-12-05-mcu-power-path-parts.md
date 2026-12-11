@@ -675,6 +675,57 @@ The TPS6290x-Q1 passes Focus 4 with no output-OVP low-side turn-on: a grep of th
     more than 62 %, against 39 % for the XAL5030. Its cost is a larger footprint and no LCSC listing. **XAL5030-222MEC stays the
     pick**; 7443734648022 is an owner option if margin matters more than size and sourcing.
   - 74438356022HT appears only as a JLCPCB shop listing (C21914647, 0 stock); LCSC's product API returns nothing for that code.
+- **Search for a part with published hot saturation data [search, 2026-12-11; user, 2026-12-11: search deeper for
+  parts that publish the needed data].** This entry records a search. **It changes no part.** XAL5030-222MEC stays the
+  pick until the owner rules. A part counts as orderable when LCSC, DigiKey or Mouser lists it [user, 2026-12-11].
+
+  | Part | Body, and the maker's land pattern | On L2's pads | Part temperature | DCR max → at 125 °C | Isat as printed | Hot saturation data | Where to buy |
+  |---|---|---|---|---|---|---|---|
+  | Coilcraft XAL5030-222MEC (L2 now) | Land pattern not in the PDF (footprint doc §9, to-do 6) | Yes | +165 °C | 14.5 → 20.2 mΩ | 9.2 A at a 30 % drop, 25 °C | Not in the PDF (above) | LCSC C920280: 1,210 in stock, $8.487 at 1 (product interface, 2026-12-11) |
+  | Sumida CDMC60D28L150NP-2R2MC | 7.0 × 6.6 × 3.0 mm. Pads 2.25 × 3.5 mm, 8.0 mm over both | No | −55…+150 °C | 18.7 → 26.4 mΩ | 10.5 A typical at a 20 % drop | **One curve with the legend "L (20°C & 150 °C)"** (p. 4). About 2.07 µH at 5.6 A [the search's reading of the graph] | No LCSC, DigiKey or Mouser listing found for 2.2 µH |
+  | Sumida CDMC60D28T150NP-2R2MC | The same body and pads | No | −55…+150 °C | 27.4 → 38.7 mΩ | 19.0 A typical at a 20 % drop | **The same legend** (p. 3). Two traces that almost coincide (p. 4) | No listing found for 2.2 µH |
+  | Sumida CDMC50D28L150NP-2R2MC, sheet marked "Provisional" | 5.65 × 5.25 × 3.0 mm. Pads 1.9 × 2.8 mm, 6.75 mm over both | No | −55…+150 °C | 28.7 → **40.5 mΩ**, 0.5 mΩ over the limit | 6.6 A typical at a 20 % drop | **The same legend** (p. 3) | Not confirmed |
+  | TDK SPM5030VT-2R2M-D, status "Production (NRND)" | 5.30 × 5.10 × 3.00 mm. Pads 2.15 × 2.60 mm, 6.5 mm over both | No | −55…+155 °C | 22 → 31.1 mΩ | 12.3 A typical | **TDK's product page, curves at −55, −40, 20, 85, 105, 125 and 155 °C.** 30 % drop at 13.5 A (20 °C), 11.9 A (125 °C) and 11.2 A (155 °C). 1.90 µH at 5.6 A and 125 °C | DigiKey lists it [search snippet, stock not read] |
+  | TDK SPM5030VC-2R2M-D, status "Production" | The same body and pads | No | −55…+155 °C | 22.3 → 31.5 mΩ | 13.9 A typical at a 30 % drop | The page gives the 20 °C curve only (30 % drop at 14.0 A). Without current the inductance is 2.16 µH at −55 °C and 2.23 µH at 155 °C | DigiKey: 1,498 in stock, 12 weeks lead time [search snippet of two regional pages. A third showed 0] |
+  | Bourns SRP5030CA-2R2M | 5.5 × 5.3 × 2.9 mm. Pads 1.25 × 4.7 mm at 3.25 mm centres | **Yes** | −55…+155 °C | 14.5 → 20.2 mΩ | 10 A typical at a 30 % drop, 25 °C | None. One curve with no temperature [the search's reading] | DigiKey lists it, 20 weeks lead time [search snippet] |
+  | Codaca VSEB0530H-2R2MC | 5.55 × 5.35 × 3.0 mm. Pads 1.3 × 4.8 mm at 3.35 mm centres | **Yes** | −55…+170 °C | 13.0 → 18.1 mΩ | 8.3 A typical at a 30 % drop, 25 °C | None. "All data is tested on 25℃ ambient temperature" | DigiKey: 615 in stock [search snippet] |
+  | Sumida WMT0530T150DS-2R2MC | Not read by Claude | Yes [the search's reading] | Not read by Claude | 14.5 → 20.5 mΩ | 8.5 A at a 30 % drop (10.0 A typical) | None [the search's reading] | No listing found |
+  | Panasonic ETQP3M2R2KVP | 5.5 × 5.0 × 3.0 mm. Pads 1.9 × 2.79 mm, 6.756 mm over both. No wiring under the body | No | −55…+155 °C | 22.0 → 31.1 mΩ | 10.1 A at a 30 % drop | None. The curves carry no temperature | LCSC C412307: 3,076 in stock, $0.8016 at 1 (product interface, 2026-12-11) |
+
+  - **L2's pads** are 1.18 × 4.70 mm at 3.31 mm centres (board file). "On L2's pads" compares the maker's land pattern
+    with them.
+  - **Every part in the table is shielded and AEC-Q200** by its sheet or page. The part temperature is the maker's
+    operating range. The sheets of the two Sumida L150 parts do not say whether it includes self-heating. The other
+    sheets and pages that Claude read say that it does. DCR at 125 °C is the maximum × (1 + 0.00393 × the rise from
+    the sheet's 20 or 25 °C) [analysis].
+  - **Sources.** Read by Claude on 2026-12-11, for each figure without another label:
+    - Sumida CDMC60D28/L150 (Ver. 2025-09-30, p. 1–4), CDMC60D28/T150 (Ver. 2023-09-21, p. 1–4) and CDMC50D28/L150
+      (Ver. 2025-09-30, p. 1–3).
+    - Bourns SRP5030CA, p. 1. Codaca VSEB0530H, revised 09/15/2025, p. 1. Sumida WMT0530T150DS, Ver. 2025-11-19, p. 2.
+    - Panasonic "PCC-M0530M-LP(MC)" of 10 May 2019, from LCSC's link for C412307.
+    - TDK's product pages for the two SPM5030 parts, read in a browser session. The curve figures come from the page's
+      CSV export, with straight lines between the points.
+    - The stock figures marked "search snippet" are lines of a web search result. No agent read DigiKey's or Mouser's
+      pages, which refuse automated requests.
+  - **Result 1: hot saturation data exists for four parts, and none of them fits L2's pads.** The three Sumida parts
+    print one inductance curve for 20 °C and 150 °C. No listing was found for the two larger ones at 2.2 µH. The smaller
+    one is provisional and its DCR is 0.5 mΩ over the limit, which is 0.8 mW at 1.2 A [analysis]. TDK publishes hot
+    curves for SPM5030VT only, and TDK does not recommend that part for new designs. For its successor SPM5030VC, TDK
+    says "Interchangeability is not guaranteed" and gives no hot curve.
+  - **Result 2: two parts fit L2's pads and print a land pattern.** They are Bourns SRP5030CA-2R2M and Codaca
+    VSEB0530H-2R2MC. Each prints saturation at 25 °C only, so neither answers the hot Isat question. Each land pattern
+    agrees with L2's pads to 0.1 mm at each pad edge, so either part can go on L2's footprint as it is. That does not
+    check the footprint against Coilcraft's drawing.
+  - **Bourns SRP6530A** prints "L @ 125 °C" curves, but not for its 2.2 µH value [the search's reading].
+  - **Not read:** Eaton HCM1A0503V3-2R2-R (eaton.com refused the request, HTTP 403). Würth WE-MAPI 6030HT, WE-LHMI
+    7050HT and WE-XHMI (we-online.com refused the request, HTTP 403). Coilcraft's website, which holds the XAL5030
+    derating data and the land-pattern drawing, refuses automated requests. No document was taken from another
+    route.
+  - **Recommendation [Claude, 2026-12-11; not a decision]:** keep XAL5030-222MEC. Its 9.2 A at 25 °C allows a 39 % fall
+    before the 5.6 A limit. The four parts with hot data lose 0 % (Sumida) and 12 % at 125 °C (TDK SPM5030VT) [analysis].
+    They are composite-core parts like the XAL5030, but they are other makers' materials, so this is an indication
+    and not Coilcraft's figure. The two to-dos stay open until Coilcraft's own data is read or the bench measurement
+    is made (footprint doc §9, to-dos 1 and 6).
 
 **Output capacitor requirements.**
 - **10–100 µF effective** directly at the output, 22 µF nominal (p. 5, 26), X7R or X8R.
