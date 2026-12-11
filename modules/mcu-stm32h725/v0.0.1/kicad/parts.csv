@@ -13,7 +13,7 @@ ID	Manufacturer Part	Symbol	Footprint	Source
 12	TFM252012ALMA2R2MTAA	gdh-mcu-stm32h725:TFM252012ALMA2R2MTAA	gdh-mcu-stm32h725:L_TDK_TFM252012ALMA_2.5x2.0mm	symbol: KiCad 9.0.9 Device:L graphics, renamed; footprint: authored from the TDK datasheet recommended land pattern (p. 3)
 13	BLM18KN601EH1D	Device:FerriteBead_Small	Inductor_SMD:L_0603_1608Metric	KiCad 9.0.9 bundled library, referenced (not copied)
 14	ECS-400-8-33B2Q-JVY-TR3	gdh-mcu-stm32h725:ECS-400-8-33B2Q-JVY-TR3	gdh-mcu-stm32h725:Crystal_SMD_ECS_ECX-33B2Q-4Pin_3.2x2.5mm	symbol: KiCad 9.0.9 Device:Crystal_GND24 graphics, renamed; footprint: authored from the ECS datasheet Figure 2 suggested land pattern (p. 1)
-15	ABS07AIG-32.768kHz-7-T	gdh-mcu-stm32h725:ABS07AIG-32.768kHz-7-T	gdh-mcu-stm32h725:Crystal_SMD_Abracon_ABS07AIG-2Pin_3.2x1.5mm	symbol: KiCad 9.0.9 Device:Crystal graphics, renamed; footprint: authored from the Abracon datasheet recommended land pattern (p. 3)
+15	CM7V-T1A-32.768KHZ-6PF-20PPM-TB-QA	gdh-mcu-stm32h725:CM7V-T1A-32.768KHZ-6PF-20PPM-TB-QA	gdh-mcu-stm32h725:Crystal_SMD_MicroCrystal_CM7V-T1A-2Pin_3.2x1.5mm	symbol: KiCad 9.0.9 Device:Crystal graphics, renamed; footprint: authored from the Micro Crystal datasheet recommended solder pad (p. 1), with the gap 1.55 mm where the datasheet draws 1.5 mm
 16	2012670005	gdh-mcu-stm32h725:Molex_2012670005	gdh-mcu-stm32h725:USB_C_Receptacle_Molex_201267-0005	symbol: KiCad 9.0.9 Connector:USB_C_Receptacle graphics, renamed, shield pin number S1 renamed SHIELD; footprint: authored from Molex drawing 2012670005 PSD 000 revision C2 sheet 2 (https://docs.rs-online.com/a707/A700000014532055.pdf)
 17	KSC623J LFG	gdh-mcu-stm32h725:KSC623J_LFG	gdh-mcu-stm32h725:SW_Push_1P1T_NO_CK_KSC6xxJ	symbol: KiCad 9.0.9 Switch:SW_Push graphics, renamed; footprint: KiCad 9.0.9 Button_Switch_SMD:SW_Push_1P1T_NO_CK_KSC6xxJ (copied unchanged)
 18	GCJ188R91H104KA01D	Device:C	Capacitor_SMD:C_0603_1608Metric	KiCad 9.0.9 bundled library, referenced (not copied)
@@ -22,7 +22,7 @@ ID	Manufacturer Part	Symbol	Footprint	Source
 21	CGA4J3X8R1C105K125AB	Device:C	Capacitor_SMD:C_0805_2012Metric	KiCad 9.0.9 bundled library, referenced (not copied)
 22	CGA3E2NP01H221J080AA	Device:C	Capacitor_SMD:C_0603_1608Metric	KiCad 9.0.9 bundled library, referenced (not copied)
 23	CGA3E2NP01H080D080AA	Device:C	Capacitor_SMD:C_0603_1608Metric	KiCad 9.0.9 bundled library, referenced (not copied)
-24	CGA3E2NP01H050C080AA	Device:C	Capacitor_SMD:C_0603_1608Metric	KiCad 9.0.9 bundled library, referenced (not copied)
+24	CGA3E2NP01H030C080AA	Device:C	Capacitor_SMD:C_0603_1608Metric	KiCad 9.0.9 bundled library, referenced (not copied)
 25	CGA6P1X8L1C226M250AC	Device:C	Capacitor_SMD:C_1210_3225Metric	KiCad 9.0.9 bundled library, referenced (not copied)
 26	ESR10EZPF47R0	Device:R	Resistor_SMD:R_0805_2012Metric	KiCad 9.0.9 bundled library, referenced (not copied)
 27	ESR10EZPF1003	Device:R	Resistor_SMD:R_0805_2012Metric	KiCad 9.0.9 bundled library, referenced (not copied)

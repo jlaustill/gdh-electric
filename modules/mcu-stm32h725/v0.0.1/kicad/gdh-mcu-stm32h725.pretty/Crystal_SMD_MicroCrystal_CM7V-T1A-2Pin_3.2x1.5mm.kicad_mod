@@ -1,9 +1,9 @@
-(footprint "Crystal_SMD_Abracon_ABS07AIG-2Pin_3.2x1.5mm"
+(footprint "Crystal_SMD_MicroCrystal_CM7V-T1A-2Pin_3.2x1.5mm"
 	(version 20241229)
 	(generator "build_kicad_library")
 	(layer "F.Cu")
-	(descr "Abracon ABS07AIG 32.768 kHz crystal, 3.2 x 1.5 mm, land pattern from the Abracon datasheet (pads 1.0 x 1.8, gap 1.55)")
-	(tags "crystal 32.768kHz Abracon ABS07")
+	(descr "Micro Crystal CM7V-T1A 32.768 kHz crystal, 3.2 x 1.5 mm, pads 1.0 x 1.8 as the Micro Crystal datasheet's recommended solder pad, gap 1.55 where the datasheet draws 1.5")
+	(tags "crystal 32.768kHz MicroCrystal CM7V-T1A")
 	(property "Reference" "REF**"
 		(at 0 -1.85 0)
 		(layer "F.SilkS")
@@ -14,7 +14,7 @@
 			)
 		)
 	)
-	(property "Value" "Crystal_SMD_Abracon_ABS07AIG-2Pin_3.2x1.5mm"
+	(property "Value" "Crystal_SMD_MicroCrystal_CM7V-T1A-2Pin_3.2x1.5mm"
 		(at 0 1.85 0)
 		(layer "F.Fab")
 		(effects
@@ -35,7 +35,7 @@
 			)
 		)
 	)
-	(property "Description" "Abracon ABS07AIG 32.768 kHz crystal, 3.2 x 1.5 mm, land pattern from the Abracon datasheet (pads 1.0 x 1.8, gap 1.55)"
+	(property "Description" "Micro Crystal CM7V-T1A 32.768 kHz crystal, 3.2 x 1.5 mm, pads 1.0 x 1.8 as the Micro Crystal datasheet's recommended solder pad, gap 1.55 where the datasheet draws 1.5"
 		(at 0 0 0)
 		(layer "F.Fab")
 		(hide yes)

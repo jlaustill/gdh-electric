@@ -1456,7 +1456,7 @@
 				)
 			)
 		)
-		(property "Value" "5pF"
+		(property "Value" "3pF"
 			(at 0 1.43 180)
 			(layer "F.Fab")
 			(uuid "e831209b-3749-4f69-bcb9-d2bb0c07d1f6")
@@ -1467,7 +1467,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "${KIPRJMOD}/../datasheets/CGA3E2NP01H050C080AA.pdf"
+		(property "Datasheet" "${KIPRJMOD}/../datasheets/CGA3E2NP01H030C080AA.pdf"
 			(at 0 0 180)
 			(layer "F.Fab")
 			(hide yes)
@@ -1503,7 +1503,7 @@
 				)
 			)
 		)
-		(property "Manufacturer Part" "CGA3E2NP01H050C080AA"
+		(property "Manufacturer Part" "CGA3E2NP01H030C080AA"
 			(at 0 0 180)
 			(layer "F.Fab")
 			(hide yes)
@@ -5926,7 +5926,7 @@
 				)
 			)
 		)
-		(property "Value" "5pF"
+		(property "Value" "3pF"
 			(at 0 1.43 180)
 			(layer "F.Fab")
 			(uuid "b074fe6c-54f7-4fa4-a19e-889254a48f42")
@@ -5937,7 +5937,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "${KIPRJMOD}/../datasheets/CGA3E2NP01H050C080AA.pdf"
+		(property "Datasheet" "${KIPRJMOD}/../datasheets/CGA3E2NP01H030C080AA.pdf"
 			(at 0 0 180)
 			(layer "F.Fab")
 			(hide yes)
@@ -5973,7 +5973,7 @@
 				)
 			)
 		)
-		(property "Manufacturer Part" "CGA3E2NP01H050C080AA"
+		(property "Manufacturer Part" "CGA3E2NP01H030C080AA"
 			(at 0 0 180)
 			(layer "F.Fab")
 			(hide yes)
@@ -6771,12 +6771,12 @@
 			)
 		)
 	)
-	(footprint "gdh-mcu-stm32h725:Crystal_SMD_Abracon_ABS07AIG-2Pin_3.2x1.5mm"
+	(footprint "gdh-mcu-stm32h725:Crystal_SMD_MicroCrystal_CM7V-T1A-2Pin_3.2x1.5mm"
 		(layer "F.Cu")
 		(uuid "60cfa740-13bc-4990-8212-41cb903d6fe5")
 		(at 135.678 104.168)
-		(descr "Abracon ABS07AIG 32.768 kHz crystal, 3.2 x 1.5 mm, land pattern from the Abracon datasheet (pads 1.0 x 1.8, gap 1.55)")
-		(tags "crystal 32.768kHz Abracon ABS07")
+		(descr "Micro Crystal CM7V-T1A 32.768 kHz crystal, 3.2 x 1.5 mm, pads 1.0 x 1.8 as the Micro Crystal datasheet's recommended solder pad, gap 1.55 where the datasheet draws 1.5")
+		(tags "crystal 32.768kHz MicroCrystal CM7V-T1A")
 		(property "Reference" "Y2"
 			(at -0.989881 -2.024819 0)
 			(layer "F.SilkS")
@@ -6799,7 +6799,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "${KIPRJMOD}/../datasheets/ABS07AIG-32.768kHz-7-T_C6277873.pdf"
+		(property "Datasheet" "${KIPRJMOD}/../datasheets/CM7V-T1A-32.768KHZ-6PF-20PPM-TB-QA_C5366535.pdf"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -6823,7 +6823,7 @@
 				)
 			)
 		)
-		(property "Manufacturer" "Abracon"
+		(property "Manufacturer" "Micro Crystal"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -6835,7 +6835,7 @@
 				)
 			)
 		)
-		(property "Manufacturer Part" "ABS07AIG-32.768kHz-7-T"
+		(property "Manufacturer Part" "CM7V-T1A-32.768KHZ-6PF-20PPM-TB-QA"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -6847,7 +6847,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C6277873"
+		(property "LCSC" "C5366535"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)

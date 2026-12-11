@@ -92,9 +92,9 @@ Dedicated to the public domain under CC0 1.0 Universal. One table per circuit bl
 
 | Designator | Part | Value | Function | Nets (pin name → net) |
 |---|---|---|---|---|
-| Y2 | ABS07AIG-32.768kHz-7-T | 32.768kHz | 32.768 kHz crystal between MCU PC14-OSC32_IN pin 10 and PC15-OSC32_OUT pin 11 | 1 (1) → LSE_CRYSTAL_INPUT; 2 (2) → LSE_CRYSTAL_OUTPUT |
-| C35 | CGA3E2NP01H050C080AA | 5pF | Load capacitor at MCU PC14-OSC32_IN pin 10 | pin (1) → LSE_CRYSTAL_INPUT; pin (2) → GND |
-| C36 | CGA3E2NP01H050C080AA | 5pF | Load capacitor at MCU PC15-OSC32_OUT pin 11 | pin (1) → LSE_CRYSTAL_OUTPUT; pin (2) → GND |
+| Y2 | CM7V-T1A-32.768KHZ-6PF-20PPM-TB-QA | 32.768kHz | 32.768 kHz crystal between MCU PC14-OSC32_IN pin 10 and PC15-OSC32_OUT pin 11 | 1 (1) → LSE_CRYSTAL_INPUT; 2 (2) → LSE_CRYSTAL_OUTPUT |
+| C35 | CGA3E2NP01H030C080AA | 3pF | Load capacitor at MCU PC14-OSC32_IN pin 10 | pin (1) → LSE_CRYSTAL_INPUT; pin (2) → GND |
+| C36 | CGA3E2NP01H030C080AA | 3pF | Load capacitor at MCU PC15-OSC32_OUT pin 11 | pin (1) → LSE_CRYSTAL_OUTPUT; pin (2) → GND |
 
 ## USB-C port (USB-C doc §0, §2, §3.2, §6)
 

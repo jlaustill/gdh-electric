@@ -395,12 +395,16 @@ def tdk_inductor_footprint():
         "(pads 0.7 x 2.0, gap 1.5)", "inductor TDK TFM252012", 0.7, 2.0, 1.1, 1.25, 1.0)
 
 
-def abracon_crystal_footprint():
-    # Abracon ABS07AIG datasheet p. 3 "Recommended Land Pattern": 1.0 | 1.55 | 1.0 by 1.8; body 3.2 x 1.5
+def micro_crystal_footprint():
+    # Micro Crystal CM7V-T1A datasheet p. 1 "Recommended Solder Pad": 1.0 | 1.5 | 1.0 by 1.8; body 3.2 x 1.5.
+    # The gap here is 1.55, so each pad lies 0.025 mm further out than Micro Crystal draws it. The pads stay where the
+    # board's copper was laid: Y2 was the Abracon ABS07AIG until 2026-12-11, and its land pattern is
+    # 1.0 | 1.55 | 1.0 by 1.8 (kicad/NOTICE.md).
     return two_pad_footprint(
-        "Crystal_SMD_Abracon_ABS07AIG-2Pin_3.2x1.5mm",
-        "Abracon ABS07AIG 32.768 kHz crystal, 3.2 x 1.5 mm, land pattern from the Abracon datasheet "
-        "(pads 1.0 x 1.8, gap 1.55)", "crystal 32.768kHz Abracon ABS07", 1.0, 1.8, 1.275, 1.6, 0.75)
+        "Crystal_SMD_MicroCrystal_CM7V-T1A-2Pin_3.2x1.5mm",
+        "Micro Crystal CM7V-T1A 32.768 kHz crystal, 3.2 x 1.5 mm, pads 1.0 x 1.8 as the Micro Crystal datasheet's "
+        "recommended solder pad, gap 1.55 where the datasheet draws 1.5", "crystal 32.768kHz MicroCrystal CM7V-T1A",
+        1.0, 1.8, 1.275, 1.6, 0.75)
 
 
 def ecs_crystal_footprint():
@@ -566,14 +570,15 @@ def build_parts(bill):
         "symbol: KiCad 9.0.9 Device:Crystal_GND24 graphics, renamed; footprint: authored from the ECS datasheet "
         "Figure 2 suggested land pattern (p. 1)")
 
-    # 15 Y2 Abracon 32.768 kHz
-    symbol = graphic_symbol("ABS07AIG-32.768kHz-7-T", "Device", "Crystal")
-    footprint = abracon_crystal_footprint()
+    # 15 Y2 Micro Crystal 32.768 kHz
+    symbol = graphic_symbol("CM7V-T1A-32.768KHZ-6PF-20PPM-TB-QA", "Device", "Crystal")
+    footprint = micro_crystal_footprint()
     built_footprints[footprint[1]] = footprint
-    add(["15"], symbol, part_fields("15", footprint[1], "Abracon ABS07AIG 32.768 kHz crystal, 7 pF, 3.2 x 1.5 mm",
+    add(["15"], symbol, part_fields("15", footprint[1],
+                                    "Micro Crystal CM7V-T1A 32.768 kHz crystal, 6 pF, 3.2 x 1.5 mm, AEC-Q200",
                                     value="32.768kHz"), footprint[1],
-        "symbol: KiCad 9.0.9 Device:Crystal graphics, renamed; footprint: authored from the Abracon datasheet "
-        "recommended land pattern (p. 3)")
+        "symbol: KiCad 9.0.9 Device:Crystal graphics, renamed; footprint: authored from the Micro Crystal datasheet "
+        "recommended solder pad (p. 1), with the gap 1.55 mm where the datasheet draws 1.5 mm")
 
     # 16 J1 Molex USB-C
     symbol = graphic_symbol("Molex_2012670005", "Connector", "USB_C_Receptacle")

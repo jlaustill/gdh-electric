@@ -85,6 +85,14 @@ Said 2026-12-11, on a recommendation that the layout agent made when it wrote th
   shutdown ends that. The full sentence on the board, its place and its size are the layout agent's choices. As
   built: "Silkscreen", "3V3 output note".
 
+Said 2026-12-11, on four questions that the layout agent asked after the parts search:
+
+- **Crystal change [user, 2026-12-11]:** "yes to all". The second of the four questions was: "do you want the crystal
+  Y2 changed to the Micro Crystal CM7V-T1A 6 pF part, with C35 and C36 changed to 3 pF, in the schematic, the BOM and
+  the records?" Y2 is now the CM7V-T1A-32.768KHZ-6PF-20PPM-TB-QA, and C35 and C36 are the 3 pF CGA3E2NP01H030C080AA.
+  The reason is the crystal's drive level (footprint doc §5, and §9 to-do 5). The way the change reached the board,
+  with no copper moved, is the layout agent's choice. As built: "As-built figures", "Crystal change".
+
 ## Decisions made where the docs are silent
 
 - **J1 unused contacts:** TX1±, TX2±, RX1±, RX2± (A2, A3, B2, B3, A10, A11, B10, B11) and SBU1, SBU2 (A8, B8) connect to nothing.
@@ -503,6 +511,44 @@ A meeting point under a pad or a via of the net is not judged: that copper cover
     USB_IDEAL_DIODE_GATE (16.8 mm, was 15.9 mm) and the last 4 mm of ORED_SUPPLY along other paths, and it moved
     the vias of four GND pads by 0.01 to 0.3 mm. Each net keeps its number of vias. The board has 283 vias (was
     284).
+- **Crystal change [layout agent, 2026-12-11].** The owner changed Y2 to the Micro Crystal
+  CM7V-T1A-32.768KHZ-6PF-20PPM-TB-QA, and C35 and C36 to 3 pF ("Owner answers"). No copper moved.
+  - **Y2's pads stay.** They are 1.00 × 1.80 mm at 2.55 mm centres, the land pattern of the Abracon ABS07AIG that Y2
+    was. Micro Crystal recommends the same pads at 2.50 mm centres (datasheet p. 1). So each pad lies 0.025 mm
+    further out than the maker draws it. With the part centred, each 0.75 mm terminal lies on its pad with 0.075 mm
+    of pad inside it and 0.175 mm outside. The maker's drawing gives 0.10 and 0.15 mm [analysis, nominal
+    dimensions]. The footprint has a new name for the fitted part,
+    `Crystal_SMD_MicroCrystal_CM7V-T1A-2Pin_3.2x1.5mm` (`NOTICE.md` §2).
+  - **Why the pads did not move.** A move of 0.025 mm needs every layout stage from `create_board.py` on, with a new
+    autorouter run and new zone fills. The gain is 0.025 mm of pad at the inner end of each terminal.
+  - **How the board took the change.** `mcu-kicad/update_board_parts.py` wrote the new texts into three footprints
+    and changed nothing else. For Y2 they are the library name, the description, the keywords and four fields. For
+    C35 and C36 they are the value and two fields each. The board file differs from the board of commit 9441284 in
+    13 lines. The script takes a footprint under another name only if KiCad finds no difference between the
+    board's footprint and the library's, and its tests show that this comparison finds a pad 0.025 mm away. A
+    board that `create_board.py` makes from the new schematic has the same names, fields and pads on all 97
+    footprints.
+  - **Checks.** Before the update, KiCad's design rules check with schematic parity found three parity entries, for
+    Y2, C35 and C36. After it, the check finds nothing. `check_board.py --stage finished` passes. A fresh export gives
+    the same `PCB-Top.svg` byte for byte, and the same Gerber files apart from their date lines. So `Gerber.zip`,
+    `PCB-Top.svg` and `Picture.png` stay as committed. `PickAndPlace.csv`, `Schematic.svg` and `Schematic.pdf`
+    changed.
+  - **Not run for this change.** The layout stages from `create_board.py` to `finish_board.py` did not run again, and
+    their stage checks did not run on new stage boards. The board is the one of commit 9441284 with the 13 changed
+    lines.
+- **Hole names in the module symbol [layout agent, 2026-12-11].** The library build for the crystal change also wrote
+  the module symbol `GDH_MCU_STM32H725_Module` again, and 19 of its pin names changed.
+  - **What was wrong.** The hole map of the left rows changed on 2026-12-08 (commit 4fe3f75), and the library was not
+    generated again. So the committed symbol named 19 left-row holes after their earlier signals: L inner 9, 11 to
+    18, 20 and 21, and L outer 15 to 19 and 21 to 23. The schematic embeds the symbol, so `Schematic.svg` and
+    `Schematic.pdf` showed those names inside the M1 symbol. One example is the name VREF+ on L outer 15, beside
+    the label PF9.
+  - **What was right.** The nets were right. `generate_schematic.py` takes each hole's net from the pin map, by
+    hole. The board, the Gerber files, the pin map and the README's pin table did not carry the old names. On the
+    board, L inner 9 is on VREF+ and L outer 15 is on PF9, as the pin map says.
+  - **The fix.** The library, the schematic and its two drawings are generated again. `check_kicad_library.py`
+    now compares the symbol's pin names with the pin map, hole by hole. It fails with 19 problems on the library
+    of commit 9441284.
 
 ## Notes for the order
 

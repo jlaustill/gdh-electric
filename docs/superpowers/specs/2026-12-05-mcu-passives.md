@@ -145,7 +145,7 @@ The research and alternatives stay as the record of why. Decisions:
 | **1 µF**: B8 VREF+ | **4 on the BOM**: B8 (C31) + 3 LM74700-Q1 positions (C46–C48; §6) [Final review fix, 2026-12-06] | TDK **CGA4J3X8R1C105K125AB** | 0805, X8R, ±10 %, 16 V | Total at VREF+ 0.5–1.5 µF, ESR ≤ 2 Ω | 1.002 at 3.3 V | 0.907 µF | 0.817 µF | 0.783 µF | **Pass**: total 0.86–1.24 µF to 150 °C (§2.1) | p. 15 | C2168274, **0** | Newark 210 |
 | **10 µF**: B3 VDDSMPS ×2, B5 VFBSMPS ×2, B1 bulk, B10 VDD50USB | 6 | TDK **CGA6P3X8R1C106K250AB** | 1210, X8R, ±10 %, 16 V | B3 total ≥ 4.7 µF at 3.3 V; B5 total ≥ 10 µF at 1.4 V; B1/B10 ≥ 3.8 µF | 1.004 at 3.3 V; 1.010 at 1.4 V | **9.08 µF** (1.4 V: 9.14) | **8.13 µF** (8.18) | 7.75 µF (7.80) | **Pass** to 150 °C. B5 pair 15.6 µF and B3 pair 15.5 µF at 150 °C | p. 15 | C2168004, **0** | not found at findchips; RS and Farnell list it (stock not seen) |
 | **220 pF**: B4 VLXSMPS–VSSSMPS | 1 | TDK **CGA3E2NP01H221J080AA** | 0603, NP0, ±5 %, 50 V | C0G, ≥ 25 V, AEC-Q200 | none (class I) | 209–231 pF | same | same, ±0.4 % drift at 150 °C | **Pass** | p. 12 | not found | not found at findchips |
-| **LSE load ×2**: B15 | 2 | TDK **CGA3E2NP01H050C080AA** | 0603, NP0, **±0.25 pF**, 50 V | C0G, AEC-Q200, ±0.25 pF or tighter, ≥ 50 V | none | 4.75–5.25 pF | same | same | **Pass** | p. 11 | not found | not found at findchips |
+| **LSE load ×2**: B15 | 2 | TDK ~~**CGA3E2NP01H050C080AA**~~ **CGA3E2NP01H030C080AA** [crystal change, 2026-12-11] | 0603, NP0, **±0.25 pF**, 50 V | C0G, AEC-Q200, ±0.25 pF or tighter, ≥ 50 V | none | ~~4.75–5.25 pF~~ 2.75–3.25 pF | same | same | **Pass** | p. 11 | ~~not found~~ not checked | ~~not found at findchips~~ a web search on 2026-12-11 found no distributor listing for this code |
 | **HSE load ×2**: B14 | 2 | TDK **CGA3E2NP01H080D080AA** [user, 2026-12-06] | 0603, NP0, **±0.5 pF**, 50 V | C0G, AEC-Q200, ±0.5 pF (B14 relaxed), ≥ 50 V | none (class I) | 7.5–8.5 pF | same | same | **Pass** (§2.2) | p. 11 | not found | not found at findchips |
 
 **The Murata GCJ alternative:**
@@ -199,7 +199,8 @@ The formula is CL1 = CL2 = 2·(CL − Cs) (AN2867 §3.3).
 | Crystal | CL | Cs = 3 pF | Cs = 4 pF | Cs = 5 pF | Start value [user, 2026-12-06] | Tuning values in the same series (TDK catalog p. 11) |
 |---|---|---|---|---|---|---|
 | HSE ECS-400-8-33B2Q-JVY-TR3 | 8 pF | 10 pF | 8 pF | 6 pF | **8 pF**, TDK CGA3E2NP01H080D080AA (below) | NP0 0603: 6, 7, 9, 10 pF, all ±0.5 pF |
-| LSE ABS07AIG-32.768kHz-7-T | 7 pF | 8 pF | 6 pF | 4 pF | **5 pF**, CGA3E2NP01H050C080AA (Cs ≈ 4.5 pF) | NP0 0603: 4 pF ±0.25 pF (CGA3E2NP01H040C080AA), 6 pF ±0.5 pF |
+| LSE CM7V-T1A-32.768KHZ-6PF-20PPM-TB-QA [crystal change, 2026-12-11] | 6 pF | 6 pF | 4 pF | 2 pF | **3 pF**, CGA3E2NP01H030C080AA (Cs ≈ 4.5 pF) [user, 2026-12-11] | NP0 0603, each ±0.25 pF: 2 pF (CGA3E2NP01H020C080AA), 2.2 pF, 3.3 pF, 4 pF (CGA3E2NP01H040C080AA) |
+| ~~LSE ABS07AIG-32.768kHz-7-T~~ Y2 until 2026-12-11 | ~~7 pF~~ | ~~8 pF~~ | ~~6 pF~~ | ~~4 pF~~ | ~~**5 pF**, CGA3E2NP01H050C080AA (Cs ≈ 4.5 pF)~~ | ~~NP0 0603: 4 pF ±0.25 pF (CGA3E2NP01H040C080AA), 6 pF ±0.5 pF~~ |
 
 **HSE load capacitor: decided [user, 2026-12-06]: TDK CGA3E2NP01H080D080AA (8 pF, ±0.5 pF), with B14 relaxed to ±0.5 pF.**
 - **The need as first written:** 8–8.2 pF, rated ≥ 150 °C (R12), ±0.25 pF or tighter (B14), AEC-Q200.
@@ -223,8 +224,13 @@ The formula is CL1 = CL2 = 2·(CL − Cs) (AN2867 §3.3).
   series, or waiting for stock.
 - **Hot-zone note outside this task:** the LSE crystal itself (ABS07AIG) is rated to +125 °C (footprint doc §5) and
   sits in the 133–143 °C MCU zone. The owner decided to keep it as a documented exception (D5, footprint doc §5 and §9).
+  **[crystal change, 2026-12-11]:** Y2 is now the Micro Crystal CM7V-T1A, also rated to +125 °C. The exception stands
+  (footprint doc §5).
 - **LSE choice:** I lean to the smaller start value. Gain margin is the binding number for a 32 kHz crystal
   (footprint doc §5: gm_crit 0.957 µA/V against 1.7 at CL = 7 pF).
+  **[crystal change, 2026-12-11]:** with the CM7V-T1A at CL = 6 pF, gm_crit is 0.615 µA/V against 1.7, and the start value
+  is 3 pF. The formula and the assumed Cs ≈ 4.5 pF are the same: CL1 = CL2 = 2·(6 − 4.5) = 3 pF. A tolerance of ±0.25 pF on
+  each capacitor is ±0.125 pF of load, which is about ±4.5 ppm [analysis: 36 ppm per pF, footprint doc §5].
 
 ## 3. SMPS inductor (B4)
 
@@ -398,6 +404,8 @@ is finished and the picks are in the table below.]
    - **What was saved:** the "Save Page as PDF" sheet of each of the ten TDK capacitor codes on the BOM, over that code's
      file in `datasheets/` (§9). The pages opened in a browser session. A curl request got 403 the same day (footprint
      doc §9).
+     **[crystal change, 2026-12-11]:** the sheet of CGA3E2NP01H030C080AA, saved the same way, took the place of the sheet
+     of CGA3E2NP01H050C080AA.
    - **What a sheet holds:** the code's ratings on page 1, and the "Characteristic Graphs" as pictures of 870 × 681
      pixels, with no numbers for the points. So Appendix A keeps the points, and TDK's CSV export of the curves is saved
      beside the screenshots (Appendix A.4).
@@ -439,6 +447,7 @@ is finished and the picks are in the table below.]
 7. **CC resistors:** the 24 V fault case fails above ≈ 131 °C local, which the USB-C end can reach at the 1.2 A corner.
    An 18 V ceiling holds to ≈ 141 °C. **The owner chose 18 V [user, 2026-12-06, D3]** (USB-C doc §0).
 8. **The LSE crystal** (ABS07AIG, +125 °C) sits in the 133–143 °C MCU zone. It is outside this task. **Decided [user, 2026-12-06, D5]:** documented exception (footprint doc §5, §9).
+   **[crystal change, 2026-12-11]:** Y2 is now the Micro Crystal CM7V-T1A, also +125 °C, with 3 pF load capacitors (§2.2).
 9. **The 10 µF consolidation departs from the committed B1/B3/B10 values.** **Approved [user, 2026-12-06].**
 10. **ESR10 evidence:** the AEC-Q200 wording is on ROHM's page only. 5101, 47R0 and 1003 have no known LCSC code; LCSC is not checked (search blocks automated lookup), 2026-12-06.
     **Sourcing checked for every resistor code without an LCSC code [Final review fix, 2026-12-06]** (LCSC product API, DigiKey
@@ -488,7 +497,7 @@ is finished and the picks are in the table below.]
 | File | Content | Covers |
 |---|---|---|
 | `CGA…` files, one per CGA part on the BOM (`<part>_<LCSC code>.pdf`, or `<part>.pdf` with no LCSC code) [to-do 2, 2026-12-11] | TDK's per-part sheet: the product page of that code, saved with the page's "Save Page as PDF" on 2026-12-11 (PDF title "TDK products detailed information PDF."). 3 pages, 5 for CGA3E2NP01H222J080AA: the ratings, the characteristic graphs as pictures, the land pattern. Unmodified | The ten TDK capacitor codes on the BOM, one file each |
-| `TDK-CGA-high-temperature-catalog_20190401.pdf` (until 2026-12-11 it was stored once per CGA part [user, 2026-12-06]) | TDK catalog "Multilayer Ceramic Chip Capacitors, Automotive grade, high temperature application, CGA series", April 2019, 16 pp, as hosted by LCSC (the `pdfUrl` for C2167197, C2168274 and C2168004). Unmodified | All TDK capacitors: CGA3E3X8R1H104K080AB, CGA5L3X8R1E225K160AB, CGA4J3X8R1C105K125AB, CGA6P3X8R1C106K250AB, CGA6P1X8R1E106K250AC, CGA6M1X8R1E685K200AC (p. 15); CGA6P1X8L1C226M250AC (p. 16); CGA3E2NP01H221J080AA, CGA3E2NP01H222J080AA (p. 12); CGA3E2NP01H050C080AA, CGA3E2NP01H080D080AA (p. 11) [Final review fix, 2026-12-06: five codes added] |
+| `TDK-CGA-high-temperature-catalog_20190401.pdf` (until 2026-12-11 it was stored once per CGA part [user, 2026-12-06]) | TDK catalog "Multilayer Ceramic Chip Capacitors, Automotive grade, high temperature application, CGA series", April 2019, 16 pp, as hosted by LCSC (the `pdfUrl` for C2167197, C2168274 and C2168004). Unmodified | All TDK capacitors: CGA3E3X8R1H104K080AB, CGA5L3X8R1E225K160AB, CGA4J3X8R1C105K125AB, CGA6P3X8R1C106K250AB, CGA6P1X8R1E106K250AC, CGA6M1X8R1E685K200AC (p. 15); CGA6P1X8L1C226M250AC (p. 16); CGA3E2NP01H221J080AA, CGA3E2NP01H222J080AA (p. 12); ~~CGA3E2NP01H050C080AA~~ CGA3E2NP01H030C080AA [crystal change, 2026-12-11], CGA3E2NP01H080D080AA (p. 11) [Final review fix, 2026-12-06: five codes added] |
 | `GCJ188R91H104KA01D_C437421.pdf` | Murata soft-termination MLCC reference sheet GCJ188R91H104KA01-02B, 30 pp, catalog data as of Apr. 4 2026. It names the base code GCJ188R91H104KA01, without the packaging letter D. Unmodified, from LCSC C437421 | All 27 × 100 nF on the BOM: §2's 21 and C40–C45 (§6) [Final review fix, 2026-12-06: was "the 21"] |
 | `BLM18KN601EH1D_C3717051.pdf` | Murata BLM18KN_EH AEC-Q200 reference spec JENF243A_9160C-01, 11 pp. Unmodified | VDDA bead |
 | `TFM252012ALMA2R2MTAA_C404804.pdf` | TDK TFM-ALMA series sheet (via LCSC) | SMPS inductor |

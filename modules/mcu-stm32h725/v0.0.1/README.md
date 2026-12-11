@@ -213,7 +213,7 @@ each line.
 |---|---|---|
 | Microcontroller, STM32H725ZGT3 | Rated −40 to +125 °C ambient. It is not AEC-Q100 qualified | You get the temperature range without the AEC-Q100 qualification |
 | USB-C receptacle, Molex 201267-0005 | The search found no USB-C receptacle rated to +125 °C. Molex's part sheet says +105 °C and its family datasheet says +85 °C for this part. Treat it as a +85 °C part until Molex settles it | The USB-C port is a service port. In a hot, sealed installation, use the PA11 and PA12 holes for USB |
-| 32.768 kHz crystal, Abracon ABS07AIG | Rated to +125 °C. The board beside the microcontroller reaches an estimated 133 to 143 °C at 125 °C ambient. The search for an AEC-qualified crystal or oscillator rated to +150 °C found none | Firmware enables the LSE clock security system. It detects a stopped crystal in Run, Stop and Standby, but not in VBAT mode |
+| 32.768 kHz crystal, Micro Crystal CM7V-T1A | Rated to +125 °C. The board beside the microcontroller reaches an estimated 133 to 143 °C at 125 °C ambient. The search for an AEC-qualified crystal or oscillator rated to +150 °C found none | Firmware enables the LSE clock security system. It detects a stopped crystal in Run, Stop and Standby, but not in VBAT mode |
 | Buttons, C&K KSC623J LFG | The search found no tactile switch with an AEC-Q200 qualification. C&K rates this one for −40 to +125 °C, and it has gold contacts | Nothing changes in use |
 | 3V3 hole | 500 mA up to 120 °C ambient, 225 mA at 125 °C | Derate your load when hot. The oven test can relax the 225 mA figure or tighten it |
 | USB VBUS | The over-voltage switch covers 18 V. Its absolute maximum is 20 V | Do not connect a source that can put out 20 V |
@@ -236,7 +236,9 @@ Other open checks:
 
 - The swing at the 32.768 kHz oscillator pin OSC32_IN, at LSEDRV 10 and 11, at 25 °C and hot. It gives the
   crystal's drive level.
-  Pass: at most 2.04 V peak to peak ([calculation](../../../docs/superpowers/specs/mcu-calculations/lse_crystal_drive_level.py)).
+  Pass: at most 3.02 V peak to peak ([calculation](../../../docs/superpowers/specs/mcu-calculations/lse_crystal_drive_level.py)).
+  The limit is for an estimated series resistance of 100 kΩ in the hot crystal. Micro Crystal publishes a maximum of
+  70 kΩ at 25 °C and no figure for a hot crystal.
 - The saturation current of the 3.3 V regulator's inductor at 125 °C, from Coilcraft's data or a measurement.
   The core supply's inductor passes on TDK's published reference curves, which TDK does not guarantee: 2.46 A at
   150 °C against the 1.7 A it needs ([calculation](../../../docs/superpowers/specs/mcu-calculations/smps_inductor_hot_saturation.py)).

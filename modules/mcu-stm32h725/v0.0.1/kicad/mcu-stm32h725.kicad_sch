@@ -7114,7 +7114,7 @@
 			)
 			(embedded_fonts no)
 		)
-		(symbol "gdh-mcu-stm32h725:ABS07AIG-32.768kHz-7-T"
+		(symbol "gdh-mcu-stm32h725:CM7V-T1A-32.768KHZ-6PF-20PPM-TB-QA"
 			(pin_numbers
 				(hide yes)
 			)
@@ -7141,7 +7141,7 @@
 					)
 				)
 			)
-			(property "Footprint" "gdh-mcu-stm32h725:Crystal_SMD_Abracon_ABS07AIG-2Pin_3.2x1.5mm"
+			(property "Footprint" "gdh-mcu-stm32h725:Crystal_SMD_MicroCrystal_CM7V-T1A-2Pin_3.2x1.5mm"
 				(at 0 0 0)
 				(effects
 					(font
@@ -7150,7 +7150,7 @@
 					(hide yes)
 				)
 			)
-			(property "Datasheet" "${KIPRJMOD}/../datasheets/ABS07AIG-32.768kHz-7-T_C6277873.pdf"
+			(property "Datasheet" "${KIPRJMOD}/../datasheets/CM7V-T1A-32.768KHZ-6PF-20PPM-TB-QA_C5366535.pdf"
 				(at 0 0 0)
 				(effects
 					(font
@@ -7159,7 +7159,7 @@
 					(hide yes)
 				)
 			)
-			(property "Description" "Abracon ABS07AIG 32.768 kHz crystal, 7 pF, 3.2 x 1.5 mm"
+			(property "Description" "Micro Crystal CM7V-T1A 32.768 kHz crystal, 6 pF, 3.2 x 1.5 mm, AEC-Q200"
 				(at 0 0 0)
 				(effects
 					(font
@@ -7168,7 +7168,7 @@
 					(hide yes)
 				)
 			)
-			(property "Manufacturer" "Abracon"
+			(property "Manufacturer" "Micro Crystal"
 				(at 0 0 0)
 				(effects
 					(font
@@ -7177,7 +7177,7 @@
 					(hide yes)
 				)
 			)
-			(property "Manufacturer Part" "ABS07AIG-32.768kHz-7-T"
+			(property "Manufacturer Part" "CM7V-T1A-32.768KHZ-6PF-20PPM-TB-QA"
 				(at 0 0 0)
 				(effects
 					(font
@@ -7186,7 +7186,7 @@
 					(hide yes)
 				)
 			)
-			(property "LCSC" "C6277873"
+			(property "LCSC" "C5366535"
 				(at 0 0 0)
 				(effects
 					(font
@@ -7204,7 +7204,7 @@
 					(hide yes)
 				)
 			)
-			(symbol "ABS07AIG-32.768kHz-7-T_0_1"
+			(symbol "CM7V-T1A-32.768KHZ-6PF-20PPM-TB-QA_0_1"
 				(polyline
 					(pts
 						(xy -2.54 0)
@@ -7269,7 +7269,7 @@
 					)
 				)
 			)
-			(symbol "ABS07AIG-32.768kHz-7-T_1_1"
+			(symbol "CM7V-T1A-32.768KHZ-6PF-20PPM-TB-QA_1_1"
 				(pin passive line
 					(at -3.81 0 0)
 					(length 1.27)
@@ -9239,7 +9239,7 @@
 				(pin passive line
 					(at -24.13 -1.27 0)
 					(length 10.16)
-					(name "VREF+"
+					(name "PF9"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -9257,7 +9257,7 @@
 				(pin passive line
 					(at -24.13 -3.81 0)
 					(length 10.16)
-					(name "PC3_C"
+					(name "PF7"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -9275,7 +9275,7 @@
 				(pin passive line
 					(at -24.13 -6.35 0)
 					(length 10.16)
-					(name "PC2_C"
+					(name "PF6"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -9293,7 +9293,7 @@
 				(pin passive line
 					(at -24.13 -8.89 0)
 					(length 10.16)
-					(name "PC1"
+					(name "VBAT"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -9311,7 +9311,7 @@
 				(pin passive line
 					(at -24.13 -11.43 0)
 					(length 10.16)
-					(name "PC0"
+					(name "PE5"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -9347,7 +9347,7 @@
 				(pin passive line
 					(at -24.13 -16.51 0)
 					(length 10.16)
-					(name "PF7"
+					(name "PE2"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -9365,7 +9365,7 @@
 				(pin passive line
 					(at -24.13 -19.05 0)
 					(length 10.16)
-					(name "PF6"
+					(name "PE1"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -9383,7 +9383,7 @@
 				(pin passive line
 					(at -24.13 -21.59 0)
 					(length 10.16)
-					(name "PC13"
+					(name "PE0"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -9649,7 +9649,7 @@
 				(pin passive line
 					(at -24.13 13.97 0)
 					(length 10.16)
-					(name "PF10"
+					(name "VREF+"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -9685,7 +9685,7 @@
 				(pin passive line
 					(at -24.13 8.89 0)
 					(length 10.16)
-					(name "PF9"
+					(name "PC3_C"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -9703,7 +9703,7 @@
 				(pin passive line
 					(at -24.13 6.35 0)
 					(length 10.16)
-					(name "PF8"
+					(name "PC2_C"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -9721,7 +9721,7 @@
 				(pin passive line
 					(at -24.13 3.81 0)
 					(length 10.16)
-					(name "VBAT"
+					(name "PC1"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -9739,7 +9739,7 @@
 				(pin passive line
 					(at -24.13 1.27 0)
 					(length 10.16)
-					(name "PE6"
+					(name "PC0"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -9757,7 +9757,7 @@
 				(pin passive line
 					(at -24.13 -1.27 0)
 					(length 10.16)
-					(name "PE5"
+					(name "PF10"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -9775,7 +9775,7 @@
 				(pin passive line
 					(at -24.13 -3.81 0)
 					(length 10.16)
-					(name "PE4"
+					(name "PF8"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -9793,7 +9793,7 @@
 				(pin passive line
 					(at -24.13 -6.35 0)
 					(length 10.16)
-					(name "PE3"
+					(name "PC13"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -9811,7 +9811,7 @@
 				(pin passive line
 					(at -24.13 -8.89 0)
 					(length 10.16)
-					(name "PE2"
+					(name "PE6"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -9847,7 +9847,7 @@
 				(pin passive line
 					(at -24.13 -13.97 0)
 					(length 10.16)
-					(name "PE1"
+					(name "PE4"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -9865,7 +9865,7 @@
 				(pin passive line
 					(at -24.13 -16.51 0)
 					(length 10.16)
-					(name "PE0"
+					(name "PE3"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -18785,7 +18785,7 @@
 		(uuid "f1eaf05c-7df4-5235-b11d-a7b3d2f79801")
 	)
 	(symbol
-		(lib_id "gdh-mcu-stm32h725:ABS07AIG-32.768kHz-7-T")
+		(lib_id "gdh-mcu-stm32h725:CM7V-T1A-32.768KHZ-6PF-20PPM-TB-QA")
 		(at 1104.9 132.08 0)
 		(unit 1)
 		(exclude_from_sim no)
@@ -18811,7 +18811,7 @@
 				(justify left top)
 			)
 		)
-		(property "Footprint" "gdh-mcu-stm32h725:Crystal_SMD_Abracon_ABS07AIG-2Pin_3.2x1.5mm"
+		(property "Footprint" "gdh-mcu-stm32h725:Crystal_SMD_MicroCrystal_CM7V-T1A-2Pin_3.2x1.5mm"
 			(at 1104.9 132.08 0)
 			(effects
 				(font
@@ -18821,7 +18821,7 @@
 				(hide yes)
 			)
 		)
-		(property "Datasheet" "${KIPRJMOD}/../datasheets/ABS07AIG-32.768kHz-7-T_C6277873.pdf"
+		(property "Datasheet" "${KIPRJMOD}/../datasheets/CM7V-T1A-32.768KHZ-6PF-20PPM-TB-QA_C5366535.pdf"
 			(at 1104.9 132.08 0)
 			(effects
 				(font
@@ -18831,7 +18831,7 @@
 				(hide yes)
 			)
 		)
-		(property "Manufacturer" "Abracon"
+		(property "Manufacturer" "Micro Crystal"
 			(at 1104.9 132.08 0)
 			(effects
 				(font
@@ -18841,7 +18841,7 @@
 				(hide yes)
 			)
 		)
-		(property "Manufacturer Part" "ABS07AIG-32.768kHz-7-T"
+		(property "Manufacturer Part" "CM7V-T1A-32.768KHZ-6PF-20PPM-TB-QA"
 			(at 1104.9 132.08 0)
 			(effects
 				(font
@@ -18851,7 +18851,7 @@
 				(hide yes)
 			)
 		)
-		(property "LCSC" "C6277873"
+		(property "LCSC" "C5366535"
 			(at 1104.9 132.08 0)
 			(effects
 				(font
@@ -25974,7 +25974,7 @@
 				(justify left top)
 			)
 		)
-		(property "Value" "5pF"
+		(property "Value" "3pF"
 			(at 1083.788 190.11 0)
 			(effects
 				(font
@@ -25993,7 +25993,7 @@
 				(hide yes)
 			)
 		)
-		(property "Datasheet" "${KIPRJMOD}/../datasheets/CGA3E2NP01H050C080AA.pdf"
+		(property "Datasheet" "${KIPRJMOD}/../datasheets/CGA3E2NP01H030C080AA.pdf"
 			(at 1079.5 176.53 0)
 			(effects
 				(font
@@ -26013,7 +26013,7 @@
 				(hide yes)
 			)
 		)
-		(property "Manufacturer Part" "CGA3E2NP01H050C080AA"
+		(property "Manufacturer Part" "CGA3E2NP01H030C080AA"
 			(at 1079.5 176.53 0)
 			(effects
 				(font
@@ -26121,7 +26121,7 @@
 				(justify left top)
 			)
 		)
-		(property "Value" "5pF"
+		(property "Value" "3pF"
 			(at 1133.318 191.38 0)
 			(effects
 				(font
@@ -26140,7 +26140,7 @@
 				(hide yes)
 			)
 		)
-		(property "Datasheet" "${KIPRJMOD}/../datasheets/CGA3E2NP01H050C080AA.pdf"
+		(property "Datasheet" "${KIPRJMOD}/../datasheets/CGA3E2NP01H030C080AA.pdf"
 			(at 1129.03 177.8 0)
 			(effects
 				(font
@@ -26160,7 +26160,7 @@
 				(hide yes)
 			)
 		)
-		(property "Manufacturer Part" "CGA3E2NP01H050C080AA"
+		(property "Manufacturer Part" "CGA3E2NP01H030C080AA"
 			(at 1129.03 177.8 0)
 			(effects
 				(font

@@ -140,7 +140,8 @@ Research and alternates: `2026-12-05-mcu-crystal-research.md`. Datasheets: `modu
 | Ref | Part | What | Key numbers |
 |---|---|---|---|
 | HSE | **ECS ECS-400-8-33B2Q-JVY-TR3** | 40 MHz, 3.2 × 2.5 mm, AEC-Q200, −40…+150 °C | CL 8 pF, ESR 35 Ω, C0 2 pF → gm_crit 0.884 mA/V (limit 1.5); ±20 ppm at 25 °C, ±150 ppm over temperature |
-| LSE | **Abracon ABS07AIG-32.768kHz-7-T** (LCSC C6277873) | 32.768 kHz, 3.2 × 1.5 mm, AEC-Q200, −40…+125 °C | CL 7 pF, ESR 80 kΩ **guaranteed over −40…+125**, C0 <1.4 pF → gm_crit 0.957 µA/V at LSEDRV = 10 (limit 1.7) |
+| LSE | **Micro Crystal CM7V-T1A-32.768KHZ-6PF-20PPM-TB-QA** (LCSC C5366535) **[crystal change, 2026-12-11]** | 32.768 kHz, 3.2 × 1.5 mm, AEC-Q200, −40…+125 °C | CL 6 pF, ESR 70 kΩ maximum **at 25 °C** (50 kΩ typical), C0 1.2 pF typical → gm_crit 0.615 µA/V at LSEDRV = 10 (limit 1.7). Drive level 1.0 µW maximum |
+| ~~LSE~~ | ~~**Abracon ABS07AIG-32.768kHz-7-T** (LCSC C6277873)~~ Y2 until 2026-12-11 | ~~32.768 kHz, 3.2 × 1.5 mm, AEC-Q200, −40…+125 °C~~ | ~~CL 7 pF, ESR 80 kΩ **guaranteed over −40…+125**, C0 <1.4 pF → gm_crit 0.957 µA/V at LSEDRV = 10 (limit 1.7)~~ |
 
 - **Why 40 MHz:** FDCAN runs straight off hse_ck (RM0468 §8.7.19, the reset default), and 40 MHz divides every
   common CAN/CAN FD rate up to 5 Mbit/s. The USB DFU bootloader uses HSI48 + CRS (AN2606 Table 143), so the HSE
@@ -152,16 +153,39 @@ Research and alternates: `2026-12-05-mcu-crystal-research.md`. Datasheets: `modu
 - **CAN FD rates [user]:** 5 Mbit/s is beyond anything the owner has seen in use, so 40 MHz is sufficient;
   no further bitrate decision is needed.
 - **Sourcing:** the HSE is not on LCSC (DigiKey stocks it). It ships with the MCU through PCBWay.
+- **Crystal change [crystal change, 2026-12-11; user, 2026-12-11: "yes to all", to four questions. The second was "do you want
+  the crystal Y2 changed to the Micro Crystal CM7V-T1A 6 pF part, with C35 and C36 changed to 3 pF, in the schematic, the BOM and
+  the records?"]:** Y2 is the Micro Crystal CM7V-T1A-32.768KHZ-6PF-20PPM-TB-QA. C35 and C36 are 3 pF, TDK CGA3E2NP01H030C080AA.
+  - **Why:** the drive level. The part allows 1.0 µW where the ABS07AIG allows 0.5 µW, and a 6 pF load puts less current
+    through the crystal than a 7 pF load. On the printed figures the swing at which the crystal reaches its maximum rises from
+    2.04 V to 3.61 V (crystal research doc, "LSE drive level: crystal search (2026-12-11)").
+  - **What the change gives up:** Micro Crystal prints the ESR maximum for 25 °C only, and a typical C0. Abracon guarantees
+    80 kΩ over −40…+125 °C and prints a C0 maximum. So the figures for a hot crystal rest on an estimate (to-do 5, §9).
+  - **Start-up margin:** gm_crit is 0.615 µA/V at 70 kΩ. At LSEDRV = 10 ST's start-up condition holds up to 193 kΩ, which is
+    2.76 times the 25 °C maximum. The ABS07AIG had 142 kΩ, 1.78 times its guaranteed maximum.
+  - **Frequency:** the load capacitors can correct for a stray capacitance Cs of 3 to 6 pF. With the 7 pF part the range was 3 to
+    7 pF. A 1 pF error in the load moves the frequency by about 36 ppm, where it was about 33 ppm [analysis:
+    C1 / (2·(C0 + CL)²), with C1 3.7 fF typical for the CM7V-T1A, and 4.7 fF and the C0 maximum for the ABS07AIG].
+  - **The copper did not move.** Y2 keeps its pads of 1.00 × 1.80 mm at 2.55 mm centres. Micro Crystal draws the same pads at
+    2.50 mm centres, so each pad lies 0.025 mm further out than the maker draws it (`kicad/NOTICE.md`).
+    `mcu-kicad/update_board_parts.py` wrote the new part texts into the board, and no layout stage ran again
+    (`kicad/fabrication-notes.md`, the entry of 2026-12-11).
 - **LSE decision [user, 2026-12-06, D5]:** the ABS07AIG is rated +125 °C but sits in a ≈ 133–143 °C zone at Ta 125 °C. The owner keeps it
   as a **documented exception** (§9) with these conditions:
+  - **[crystal change, 2026-12-11]:** Y2 is now the CM7V-T1A (the entry above). Its ratings are the same: −40…+125 °C in
+    operation and −55…+125 °C in storage. So the exception and its conditions apply to the new part. The entries below were
+    written for the ABS07AIG. Each figure that changes with the part has an update with this tag.
   - Firmware enables the **LSE clock security system fallback**~~, and sets **LSEDRV = 11** when hot~~. The owner's ruling of
     2026-12-11 replaces the struck words: one LSEDRV setting for all temperatures (last item below).
   - The search for a **150 °C 32.768 kHz crystal** or an **AEC-Q100 MEMS 32 kHz oscillator** is finished: **none found**, so the
     ABS07AIG stays [Task 7a-2 update]. Record: `2026-12-05-mcu-crystal-research.md` ("LSE above +125 °C: search result (2026-12-06)").
   - **Two findings on "LSEDRV = 11 when hot" [analysis, 2026-12-11]** (owner to-do 5, §9). ~~The owner's decision stands as written
     until the owner rules on them:~~ The owner ruled on them on 2026-12-11 (last item):
-    - **The drive level is not shown on paper.** It is now a bench measurement with a pass limit: at most 2.04 V peak to peak
-      at OSC32_IN. Until it passes, firmware stays at LSEDRV = 10.
+    - **The drive level is not shown on paper.** It is now a bench measurement with a pass limit: ~~at most 2.04 V peak to peak
+      at OSC32_IN~~. Until it passes, firmware stays at LSEDRV = 10.
+      **[crystal change, 2026-12-11]:** with the CM7V-T1A the pass limit is at most **3.02 V** peak to peak at OSC32_IN
+      [analysis, with an inferred ESR for the hot crystal]. On the figures that Micro Crystal prints for 25 °C the limit is
+      3.61 V, which is above the 3.6 V supply maximum (to-do 5, §9).
     - **ST's documents disagree on a change while the oscillator runs.** RM0468 Rev 3 p. 322: "The driving capability must be
       set before enabling the LSE oscillator." AN2867 Rev 25 Table 5 lists the H7's LSE with the oscillators whose
       transconductance is "modifiable on the fly (dynamically)". With the LSE clock security system on, firmware cannot stop
@@ -174,6 +198,8 @@ Research and alternates: `2026-12-05-mcu-crystal-research.md`. Datasheets: `modu
       meets ST's start-up condition up to 142 kΩ. Firmware does not change the setting while the oscillator runs. This
       entry was the analysis's proposal [proposed, 2026-12-11] until the owner ruled. The measurement is still open
       (to-do 5, §9).
+      **[crystal change, 2026-12-11]:** with the CM7V-T1A, LSEDRV = 10 meets ST's start-up condition up to 193 kΩ. The
+      ruling is unchanged.
 
 ## 6. Power input **[user, 2026-12-05]**
 
@@ -218,13 +244,15 @@ Research and alternates: `2026-12-05-mcu-crystal-research.md`. Datasheets: `modu
 - Bench: the mandatory IEC 61000-4-2 ESD test, the 125 °C oven soak, the USB hot-plug and OVP re-enable test and the soft-start
   check (§9). A no-VBUS PGOOD/FLT check is recommended, not mandatory, and awaits the owner **[proposed]** (§9).
 - ~~Search for a 150 °C 32.768 kHz crystal or an AEC-Q100 MEMS 32 kHz oscillator (§5, D5).~~ Finished: none found, so the ABS07AIG
-  stays (§5, §9).
+  stays (§5, §9). **[crystal change, 2026-12-11]:** Y2 is now the Micro Crystal CM7V-T1A, with the same +125 °C rating (§5).
 - **Open check (D5):** does LSEDRV = 11 stay within the ABS07AIG's 0.5 µW drive-level maximum? Verify before firmware uses drive
   level 11 ~~when hot~~ (`2026-12-05-mcu-crystal-research.md`, firmware notes) [Final review fix, 2026-12-06]. It is owner to-do 5 in §9.
   **Analysed [analysis, 2026-12-11]:** published figures do not settle it. It is now a bench measurement with a pass limit, and
   the change "when hot" meets a conflict between two ST documents (§5, D5; §9, to-do 5).
   **Ruled [user, 2026-12-11]:** one LSEDRV setting for all temperatures, written before the LSE starts: 10 until the measurement
   passes at 11, cold and hot (§5, D5). The measurement is still open.
+  **[crystal change, 2026-12-11]:** the crystal is now the CM7V-T1A, with a 1.0 µW maximum. The pass limit is 3.02 V peak to
+  peak, where it was 2.04 V (§9, to-do 5). The measurement is still open.
 - Circuit-blocks §6.6 decided **[user, 2026-12-06]**: one ESD diode each on NRST and BOOT0, at the buttons. **Part decided [user,
   2026-12-06, D7 (b)]: ESDA6V1LY on both, D5 on NRST and D6 on BOOT0**, so the BOOT0 hole is limited to 0–5 V (§8 BOOT0 note, §9).
   The BOM carries option (b) in one row [Task 7c, 2026-12-06]; option (a), ESDA14V2LY on BOOT0, is the record (circuit-blocks §6.6).
@@ -936,6 +964,12 @@ PASS  board view marks (TT) on exactly the TT holes of the table
 ALL CHECKS PASSED
 ```
 
+**The KiCad module symbol follows this table [crystal change, 2026-12-11].** `mcu-footprint/check_kicad_library.py` compares the
+pin names of the symbol `GDH_MCU_STM32H725_Module` with this table, hole by hole. From the hole map change of 2026-12-08 until
+2026-12-11 the committed symbol named 19 left-row holes after their earlier signals, because the library was not generated
+again. The schematic drawing showed those names inside the M1 symbol. The nets, the board and this table were right
+(`kicad/fabrication-notes.md`, "Hole names in the module symbol").
+
 ## 9. Ratings and documented exceptions [user, 2026-12-06]
 
 Where the module does not meet the global rule (Ta −40…+125 °C, AEC-Q grade on the exact code), or carries a condition a user must know,
@@ -945,7 +979,7 @@ it is listed here. Each line points to the doc that holds the evidence. This lis
   below). No receptacle reaching +125 °C exists. For hot sealed installations, the rated path is the header holes PA11/PA12. J1 sits at
   Molex's recommended edge position, its mating face 0.18 mm proud of the module edge [user, 2026-12-06]. See
   `2026-12-05-mcu-usb-c-parts.md` §0, §2.4.
-- **LSE crystal ABS07AIG: +125 °C in a ≈ 133–143 °C zone.** Firmware enables the LSE clock security system fallback ~~and sets LSEDRV = 11 when
+- **LSE crystal ~~ABS07AIG~~ CM7V-T1A [crystal change, 2026-12-11]: +125 °C in a ≈ 133–143 °C zone.** Firmware enables the LSE clock security system fallback ~~and sets LSEDRV = 11 when
   hot~~. The search for a 150 °C crystal or an AEC-Q100 MEMS oscillator is **finished: none found**, so the ABS07AIG stays
   (`2026-12-05-mcu-crystal-research.md`, "LSE above +125 °C: search result (2026-12-06)"). See also §5. **Open check:** LSEDRV = 11
   against the ABS07AIG's 0.5 µW drive-level maximum, to verify before firmware uses drive level 11 (owner to-do 5 below).
@@ -953,6 +987,9 @@ it is listed here. Each line points to the doc that holds the evidence. This lis
   LSEDRV = 10 until it passes, and sets LSEDRV before it enables the LSE (to-do 5 below; §5, D5).
   **Ruled [user, 2026-12-11]:** firmware uses one LSEDRV setting for all temperatures: 10 until the measurement passes at 11,
   cold and hot, and 11 after that (§5, D5).
+  **[crystal change, 2026-12-11]:** Y2 is now the Micro Crystal CM7V-T1A-32.768KHZ-6PF-20PPM-TB-QA. It is also rated to +125 °C, so
+  the exception stands for it. Its drive-level maximum is 1.0 µW, and the bench limit is 3.02 V peak to peak where it was
+  2.04 V (to-do 5 below, and §5).
 - **Buttons: no AEC-Q200 tactile switch exists.** C&K KSC623J LFG (gold contacts, −40…+125 °C) is used. See `2026-12-05-mcu-button-parts.md` "Result in four lines" and §7.
 - **BOOT0 hole: 0–5 V [user, 2026-12-06, D7 (b)].** NRST and BOOT0 each carry an ESDA6V1LY (D5, D6). The BOOT0 pin is rated 0–9 V,
   but D6 conducts above about 5.9 V: a stiff source above that destroys it, probably short, which holds BOOT0 low, and the board still
@@ -1025,7 +1062,7 @@ it is listed here. Each line points to the doc that holds the evidence. This lis
   | 21 | C31, C46–C48 | CGA4J3X8R1C105K125AB | C2168274, **0** | Newark 210 (2026-12-05) | approved [user, 2026-12-06]: C31 (TDK 150 °C capacitors), C46–C48 (LM74700-Q1 capacitors, short list) |
   | 22 | C32 | CGA3E2NP01H221J080AA | not listed | not checked | approved [user, 2026-12-06] (TDK 150 °C capacitors) |
   | 23 | C33, C34 | CGA3E2NP01H080D080AA | not listed | not checked | approved [user, 2026-12-06] (HSE load capacitors) |
-  | 24 | C35, C36 | CGA3E2NP01H050C080AA | not listed | not checked | approved [user, 2026-12-06] (TDK 150 °C capacitors) |
+  | 24 | C35, C36 | ~~CGA3E2NP01H050C080AA~~ CGA3E2NP01H030C080AA [crystal change, 2026-12-11] | not checked | a web search on 2026-12-11 found no distributor listing for this code: **no confirmed stocked source**. TDK's product page gives the status "Production" | the series: approved [user, 2026-12-06] (TDK 150 °C capacitors). The 3 pF value: [user, 2026-12-11] (crystal change, §5). Confirm a source at order time |
   | 25 | C37 | CGA6P1X8L1C226M250AC (X8L) | C2181897, **0** | not checked | approved [user, 2026-12-06] (TI's X8L output capacitor, with the soak check) |
   | 26 | R1 | ESR10EZPF47R0 | not checked (LCSC search blocks automated lookup; no C-code known), 2026-12-06 | DigiKey 9,966 | approved [user, 2026-12-06] (DigiKey-only rows accepted) |
   | 27 | R2, R13, R15 | ESR10EZPF1003 | not checked (LCSC search blocks automated lookup; no C-code known), 2026-12-06 | DigiKey 81,611 | approved [user, 2026-12-06] (as R1) |
@@ -1102,9 +1139,10 @@ it is listed here. Each line points to the doc that holds the evidence. This lis
   3. ~~TDK's hot Isat for the SMPS inductor L1 TFM252012ALMA2R2MTAA, or a bench measurement (`2026-12-05-mcu-passives.md` §8 item 5).~~
      **Passes on TDK's published curves [to-do 3, 2026-12-11]** (status below).
   4. Ask Molex which rating the 201267-0005 has, +85 or +105 °C (`2026-12-05-mcu-usb-c-parts.md` §0, §7 item 4).
-  5. Check LSEDRV = 11 against the ABS07AIG's 0.5 µW drive-level maximum before firmware uses drive level 11 ~~when hot~~ (§5;
-     `2026-12-05-mcu-crystal-research.md`, firmware notes). The owner's ruling of 2026-12-11 drops "when hot": one setting
-     for all temperatures (§5, D5).
+  5. Check LSEDRV = 11 against ~~the ABS07AIG's 0.5 µW~~ the crystal's drive-level maximum before firmware uses drive level 11
+     ~~when hot~~ (§5; `2026-12-05-mcu-crystal-research.md`, firmware notes). The owner's ruling of 2026-12-11 drops "when hot":
+     one setting for all temperatures (§5, D5). **[crystal change, 2026-12-11]:** the crystal is the CM7V-T1A and its maximum
+     is 1.0 µW. The check stays a bench measurement, with a pass limit of 3.02 V peak to peak (status below).
   6. Save Coilcraft's XAL5030 land-pattern drawing by hand. Coilcraft's site refuses automated downloads; the KiCad footprint is
      KiCad's bundled one, which agrees with EasyEDA and a quoted Coilcraft figure.
 
@@ -1112,6 +1150,11 @@ it is listed here. Each line points to the doc that holds the evidence. This lis
   other five need a person at a browser, or the first board. **Later the same day: to-do 2 is done, and to-do 3 passes on
   TDK's published curves** (their entries below). The other four stay open. For to-dos 1, 5 and 6 a search for parts
   that publish the needed data is recorded [search, 2026-12-11].
+  **After the search [crystal change, 2026-12-11]:** the owner took the search's crystal for to-do 5. The to-do stays open as a
+  bench measurement with a higher pass limit (its entry below). **Coilcraft in a browser [user, 2026-12-11: "yes to all"; the
+  first question was to open Coilcraft's website in the browser]:** the browser session got Cloudflare's page "Performing
+  security verification", and the page did not clear in two waits of about 12 s and 25 s. No agent worked around the check. So
+  to-dos 1 and 6 stay open.
   - **The makers' sites still refuse automated requests.** A request with a browser User-Agent got HTTP 403 from coilcraft.com
     (a Cloudflare challenge page) and from product.tdk.com ("Access Denied"), and no answer from molex.com. st.com answered.
     This attempt downloaded nothing for to-dos 1, 2, 3, 4 and 6.
@@ -1137,6 +1180,9 @@ it is listed here. Each line points to the doc that holds the evidence. This lis
     `datasheets/TDK-CGA-high-temperature-catalog_20190401.pdf`, and `check_outputs.py` lists it as a kept file. TDK's CSV
     export of the curves is saved with the passives research. The points that the passives doc transcribes agree with it
     (`2026-12-05-mcu-passives.md` §8 item 1, Appendix A).
+    **[crystal change, 2026-12-11]:** C35 and C36 took the code CGA3E2NP01H030C080AA. Its sheet came from TDK's page for that
+    code in the same way (3 pages), and the sheet of CGA3E2NP01H050C080AA left the folder. The folder still holds ten TDK
+    part sheets.
   - **To-do 3, L1 hot Isat.** TDK publishes no figure above 85 °C: "Please contact us for the rated current vs. temperature
     characteristics (derating) at a product temperature of 85 °C or higher" (sheet p. 1). The question to send TDK: "For
     TFM252012ALMA2R2MTAA, what is the saturation current Isat (inductance drop of 30 %) at a product temperature of 125 °C and
@@ -1163,22 +1209,24 @@ it is listed here. Each line points to the doc that holds the evidence. This lis
     datasheet 987651-4081 gives −30 to +85 °C for series 201267. Which range applies to this part?" The working value stays
     +85 °C.
   - **To-do 5, drive level at LSEDRV = 11 [analysis, 2026-12-11].** Calculation: `mcu-calculations/lse_crystal_drive_level.py`,
-    with tests.
+    with tests. **[crystal change, 2026-12-11]:** Y2 is now the Micro Crystal CM7V-T1A at 6 pF, and the script computes for
+    it. The entries below keep the ABS07AIG's figures, struck where the new part changes them. The last entry gives the new
+    figures.
     - **No published figure settles it.** ST gives no oscillation amplitude for the LSE. DS13311 Table 38 gives Gm_crit_max and
       a typical supply current only.
     - **The pass limit.** With the crystal at its rated load, drive level = gm_crit × Vpp² / 8, where Vpp is the peak-to-peak
-      voltage at OSC32_IN. The crystal reaches its 0.5 µW maximum at **2.04 V** for the guaranteed 80 kΩ, and at 1.91 V for
-      the 92 kΩ estimated at 150 °C [inferred, crystal research doc]. Its 0.1 µW typical figure is at 0.91 V.
-    - **ST's own formula is less strict.** AN2867 Rev 25 §3.5.2 counts CL1 + Cs/2 = 7.25 pF at the pin, where the rated load
+      voltage at OSC32_IN. ~~The crystal reaches its 0.5 µW maximum at **2.04 V** for the guaranteed 80 kΩ, and at 1.91 V for
+      the 92 kΩ estimated at 150 °C [inferred, crystal research doc]. Its 0.1 µW typical figure is at 0.91 V.~~
+    - **ST's own formula is less strict.** ~~AN2867 Rev 25 §3.5.2 counts CL1 + Cs/2 = 7.25 pF at the pin, where the rated load
       puts 2 × CL = 14 pF there. By ST's formula a swing as large as the 3.6 V supply gives 0.42 µW (0.48 µW at 92 kΩ), so
-      no setting could exceed 0.5 µW. The two figures differ 3.7 times. The pass limit uses the stricter one, and the
+      no setting could exceed 0.5 µW. The two figures differ 3.7 times.~~ The pass limit uses the stricter one, and the
       script's docstring gives the reason.
-    - **The supply current does not settle it.** An estimate from ST's typical LSE current keeps the drive level inside
+    - **The supply current does not settle it.** ~~An estimate from ST's typical LSE current keeps the drive level inside
       0.5 µW at LSEDRV = 00 and 01. At 10 and 11 it does not exclude a swing above 2.04 V [inferred: typical current, ideal
-      amplifier].
+      amplifier].~~
     - **The bench check.** On the first board, measure the swing at OSC32_IN at LSEDRV = 10 and at 11, at 25 °C and hot, with
       a probe of at most 1 pF. ST recommends 0.1 pF for the LSE, because the pin is very sensitive to load capacitance
-      (AN2867 §3.5.2). Pass: at most 2.04 V peak to peak.
+      (AN2867 §3.5.2). Pass: ~~at most 2.04 V peak to peak~~ at most **3.02 V** peak to peak [crystal change, 2026-12-11].
     - **No series resistor.** Y2, C35 and C36 are the only parts on the two oscillator nets (`kicad/connections.csv`), so
       there is no pad for the series resistor of AN2867 §3.5.3. The LSEDRV setting is the only control.
     - **A change while the oscillator runs** is in question between two ST documents. The owner's ruling of 2026-12-11
@@ -1187,8 +1235,24 @@ it is listed here. Each line points to the doc that holds the evidence. This lis
     - **Search [search, 2026-12-11]:** four 3.2 × 1.5 mm crystals with a 1.0 µW maximum close this check on their
       printed 25 °C figures, each at a 6 pF load. The one in stock is Micro Crystal CM7V-T1A: its limit is 3.61 V where
       the present part has 2.04 V, and it needs 3 pF load capacitors. The choice of the crystal is the owner's (crystal
-      research doc, "LSE drive level: crystal search (2026-12-11)"). Until the owner rules, the to-do and its 2.04 V
-      limit stay.
+      research doc, "LSE drive level: crystal search (2026-12-11)"). ~~Until the owner rules, the to-do and its 2.04 V
+      limit stay.~~ **Ruled [user, 2026-12-11]:** the owner took the CM7V-T1A with 3 pF load capacitors (§5, the crystal
+      change).
+    - **With the CM7V-T1A [crystal change, 2026-12-11; analysis]:**
+      - **At 25 °C the printed figures close the check.** Micro Crystal prints a 70 kΩ maximum and a typical C0 of 1.2 pF,
+        both for 25 °C. With them gm_crit is 0.615 µA/V, and the crystal reaches its 1.0 µW maximum at **3.61 V**. The supply
+        is at most 3.6 V. So at 25 °C no LSEDRV setting can put more than 1.0 µW into the crystal.
+      - **The margin is 0.006 V, and it rests on a typical C0.** Each 0.1 pF of C0 above 1.2 pF lowers the limit by 1.4 %.
+      - **Hot, the figures rest on an estimate.** Micro Crystal prints no ESR for a hot crystal. The estimate is 100 kΩ:
+        the 70 kΩ times 1.43, the upper end of the rise from 25 to 150 °C in another maker's typical data [inferred,
+        crystal research doc]. At 100 kΩ the crystal reaches 1.0 µW at **3.02 V**. That is the pass limit, cold and hot.
+      - **ST's own formula** counts CL1 + Cs/2 = 5.25 pF at the pin, where the rated load puts 2 × CL = 12 pF there. By it
+        a swing as large as the 3.6 V supply gives 0.19 µW (0.27 µW at 100 kΩ). The two figures differ 5.2 times, and the
+        pass limit uses the stricter one.
+      - **The supply current.** The estimate from ST's typical LSE current keeps the drive level inside 1.0 µW at every
+        setting on the 25 °C figures. At 100 kΩ it keeps LSEDRV = 00, 01 and 10 inside 1.0 µW. It does not exclude more
+        than 1.0 µW at LSEDRV = 11 [inferred: typical current, ideal amplifier].
+      - **The to-do stays open as the bench measurement.** The figures do not cover LSEDRV = 11 with a hot crystal.
   - **To-do 6, XAL5030 land pattern.** The committed sheet has no dimension or land-pattern drawing: its four pages hold
     ratings, curves and packaging. By hand: from Coilcraft's XAL5030 page, save the drawing with the recommended land
     pattern as `datasheets/XAL5030-land-pattern_Coilcraft.pdf`. The layout agent then checks the KiCad footprint

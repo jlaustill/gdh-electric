@@ -15,6 +15,8 @@ byte-identical run). This script only reads kicad/. It checks:
   footprint doc's GitHub URL on main, whose path exists in this working tree. Any other form fails;
 - footprints marked "copied unchanged" in parts.csv are byte-identical to the bundled KiCad file;
 - the STM32H725ZGTx pin names against DS13311 Table 8 (through check_pinmap.parse_table8; needs pdftotext);
+- the module symbol's pin names against the footprint doc's section 8 pin map, hole by hole. The generator checks
+  the names as it writes them, so this check fails when the pin map changed and the library was not generated again;
 - the USB-C slot geometry from the written file against the Molex drawing. With --easyeda-usb-c it also
   compares the contact and hole centres with an easyeda2kicad conversion of LCSC C565324 (untrusted data, only
   parsed); without it, that comparison is skipped and counted as neither PASS nor FAIL;
@@ -56,6 +58,9 @@ THERMAL_VIA_FOOTPRINT = "Texas_RVC0020A_WQFN-20-1EP_3x4mm_P0.5mm_EP1.6x2.6mm_The
 THERMAL_VIA_COUNT = 6
 THERMAL_VIA_DRILL = 0.2  # TI's drill (SLVSDJ0E p. 49), kept by the owner's answer to KiCad plan question 3
 MODULE_SYMBOL = "GDH_MCU_STM32H725_Module"
+FOOTPRINT_DOCUMENT = REPOSITORY / "docs" / "superpowers" / "specs" / "2026-12-05-mcu-footprint-design.md"
+# The part of a rail hole's pad number that names its net -> the symbol pin name (generate_module_footprint.py).
+RAIL_PIN_NAMES = {"-VIN-": "VIN", "-rail-GND-": "RAIL_GND"}
 PROJECT_VARIABLE = "${KIPRJMOD}/"
 PROJECT_DATASHEET_PREFIX = "${KIPRJMOD}/../"
 GITHUB_BLOB_PREFIX = "https://github.com/jlaustill/gdh-electric/blob/main/"
@@ -309,10 +314,44 @@ def check_thermal_vias(kicad_directory, report):
                  f"the owner's question 3")
 
 
-def check_microcontroller_pins(project_symbols, report):
+def load_pin_map_checker():
+    """check_pinmap.py as a module: the readers of DS13311 Table 8 and of the footprint doc's section 8 pin map."""
     module_specification = importlib.util.spec_from_file_location("check_pinmap", SCRIPT_DIRECTORY / "check_pinmap.py")
     check_pinmap = importlib.util.module_from_spec(module_specification)
     module_specification.loader.exec_module(check_pinmap)
+    return check_pinmap
+
+
+def module_pin_name_problems(symbol_pins, pin_map):
+    """The module symbol's pins that are not named after their hole, as text. `symbol_pins` maps a pin number to its
+    name. `pin_map` holds the section 8 rows (check_pinmap.parse_pin_map). A signal hole's pin carries the row's
+    signal. A rail hole's pin carries its rail net (RAIL_PIN_NAMES)."""
+    wanted = {f"{row['side']}-{row['row']}-{row['position']}": row["signal"] for row in pin_map}
+    problems = [f"{number}: symbol {symbol_pins.get(number)!r}, section 8 {signal!r}"
+                for number, signal in sorted(wanted.items()) if symbol_pins.get(number) != signal]
+    for number, name in sorted(symbol_pins.items()):
+        if number in wanted:
+            continue
+        rail_net = next((net for part, net in RAIL_PIN_NAMES.items() if part in number), None)
+        if rail_net is None:
+            problems.append(f"{number}: symbol {name!r}, no such hole")
+        elif name != rail_net:
+            problems.append(f"{number}: symbol {name!r}, rail net {rail_net!r}")
+    return problems
+
+
+def check_module_pin_names(project_symbols, report):
+    pin_map = load_pin_map_checker().parse_pin_map(FOOTPRINT_DOCUMENT.read_text(encoding="utf-8"))
+    symbol_pins = dict(pins_of(project_symbols[MODULE_SYMBOL]))
+    problems = module_pin_name_problems(symbol_pins, pin_map)
+    report.check(not problems,
+                 f"{MODULE_SYMBOL} symbol pin names = the footprint doc's section 8 pin map for its {len(pin_map)} "
+                 f"signal holes, and the rail nets for the other {len(symbol_pins) - len(pin_map)} "
+                 f"({len(problems)} problems: {problems[:6] or 'none'}{' ...' if len(problems) > 6 else ''})")
+
+
+def check_microcontroller_pins(project_symbols, report):
+    check_pinmap = load_pin_map_checker()
     table8 = check_pinmap.parse_table8(check_pinmap.load_datasheet_lines(MODULE_VERSION / "datasheets/STM32H725ZGT3.pdf"))
     symbol_pins = dict(pins_of(project_symbols["STM32H725ZGTx"]))
 
@@ -448,6 +487,7 @@ def main():
     check_fields(kicad_directory, bill, parts, project_symbols, report)
     check_copied_footprints(kicad_directory, parts, report)
     check_microcontroller_pins(project_symbols, report)
+    check_module_pin_names(project_symbols, report)
     check_usb_c(kicad_directory, arguments.easyeda_usb_c, report)
     check_thermal_vias(kicad_directory, report)
 
