@@ -15,6 +15,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import check_board  # noqa: E402
 import check_netlist  # noqa: E402
 import design_sources  # noqa: E402
+import route_critical  # noqa: E402
+import stage_boards  # noqa: E402
 
 pcbnew = pytest.importorskip("pcbnew")
 
@@ -37,7 +39,9 @@ def run(check, board, netlist, capsys):
 
 
 @pytest.mark.parametrize("check", [check_board.check_created, check_board.check_placed, check_board.check_flat_bottom,
-                                   check_board.check_rail_ground, check_board.check_inline_rails])
+                                   check_board.check_rail_ground, check_board.check_inline_rails,
+                                   check_board.check_3v3, check_board.check_backup_diode_supply,
+                                   check_board.check_inductor_gaps])
 def test_the_committed_board_passes(check, board, netlist, capsys):
     failures, lines = run(check, board, netlist, capsys)
     assert failures == 0, lines
@@ -376,3 +380,138 @@ def test_an_output_capacitor_with_no_ground_via_of_its_own_fails_the_switching_s
     failures, lines = run(check_board.check_switching_supply, board, netlist, capsys)
     found = [re.search(OUTPUT_GROUND_LINE, line) for line in lines]
     assert any(match and f"{capacitor} 0" in match.group(1) for match in found), lines
+
+
+# ---------------------------------------------------------------- the backup diode's 3V3 feed and the inductors' gaps
+
+BACKUP_FEED = "route_backup_diode_supply"
+
+
+def add_track(board, net, layer, start, end, width):
+    """One track of net on board, from start to end in document mm."""
+    track = pcbnew.PCB_TRACK(board)
+    track.SetStart(check_board.kicad_vector(*start))
+    track.SetEnd(check_board.kicad_vector(*end))
+    track.SetWidth(pcbnew.FromMM(width))
+    track.SetLayer(layer)
+    track.SetNet(board.FindNet(net))
+    board.Add(track)
+    return track
+
+
+def add_via(board, net, point):
+    """One default via of net on board, at point in document mm."""
+    via = pcbnew.PCB_VIA(board)
+    via.SetPosition(check_board.kicad_vector(*point))
+    via.SetWidth(pcbnew.F_Cu, pcbnew.FromMM(0.6))
+    via.SetDrill(pcbnew.FromMM(0.3))
+    via.SetNet(board.FindNet(net))
+    board.Add(via)
+    return via
+
+
+def critical_board_without_backup_feed():
+    board = stage_boards.critical_board()
+    route_critical.delete_group(board, route_critical.GROUP_PREFIX + BACKUP_FEED)
+    return board
+
+
+def critical_board_with_backup_feed():
+    """The committed board as the critical stage leaves it, the backup diode's feed laid again by its function."""
+    board = critical_board_without_backup_feed()
+    router = route_critical.Router(board, BACKUP_FEED)
+    route_critical.route_backup_diode_supply(router)
+    router.finish()
+    return board
+
+
+def backup_diode_anode(board):
+    diode = route_critical.designator("Backup diode")
+    return next(pad for pad in check_board.pads_by_designator(board, diode) if str(pad.GetNetname()) == "3V3")
+
+
+def test_every_critical_routing_function_has_its_checks():
+    assert set(check_board.CRITICAL_CHECKS) == set(route_critical.FUNCTIONS)
+
+
+def test_the_backup_diodes_feed_passes_its_check(netlist, capsys):
+    failures, lines = run(check_board.check_backup_diode_supply, critical_board_with_backup_feed(), netlist, capsys)
+    assert failures == 0, lines
+
+
+def test_a_backup_diode_with_no_via_at_its_pad_fails_its_check(netlist, capsys):
+    """The critical stage of commit d87ed32 left the diode's 3V3 pad to the autorouter's supply run."""
+    failures, lines = run(check_board.check_backup_diode_supply, critical_board_without_backup_feed(), netlist, capsys)
+    assert failures == 1 and "the pad reaches 0 vias on L1" in lines[0], lines
+
+
+def test_a_backup_diode_fed_through_a_via_that_no_l3_track_leaves_fails_its_check(netlist, capsys):
+    """As the autorouter fed it on the board of commit d87ed32: 1.8 mm on L1 to a via, and on from there on L4."""
+    board = critical_board_without_backup_feed()
+    x, y = check_board.pad_center(backup_diode_anode(board))
+    via = (x - 1.66, y - 0.39)
+    add_track(board, "3V3", pcbnew.F_Cu, (x, y), via, 0.4)
+    add_via(board, "3V3", via)
+    add_track(board, "3V3", pcbnew.B_Cu, via, (via[0] - 0.4, via[1] - 0.4), 0.4)
+    failures, lines = run(check_board.check_backup_diode_supply, board, netlist, capsys)
+    assert failures == 1 and "no L3 track leads from its via into the pour" in lines[0], lines
+    assert "the pad reaches" not in lines[0], lines
+
+
+def test_the_backup_diodes_feed_into_the_pour_is_not_taken_for_a_neck(netlist, capsys):
+    failures, lines = run(check_board.check_3v3, critical_board_with_backup_feed(), netlist, capsys)
+    assert failures == 0, lines
+
+
+def test_another_l3_track_into_the_pour_still_fails_the_3v3_check(netlist, capsys):
+    board = critical_board_with_backup_feed()
+    left = route_critical.pour_box(route_critical.Router(board, "test"))[0]
+    y = check_board.pad_center(backup_diode_anode(board))[1] - 1.5  # below the feed, clear of it
+    add_track(board, "3V3", pcbnew.In2_Cu, (left - 1.0, y), (left + 0.6, y), 0.4)
+    failures, lines = run(check_board.check_3v3, board, netlist, capsys)
+    assert failures == 1 and "2 L3 tracks reach the pour" in lines[0], lines
+
+
+def smps_inductor(board):
+    return board.FindFootprintByReference(route_critical.designator("SMPS inductor"))
+
+
+def test_a_track_of_another_net_between_an_inductors_pads_fails_the_inductor_gaps(netlist, capsys):
+    """The autorouter ran the backup diode's 3V3 feed between the SMPS inductor's pads (the board of commit d87ed32)."""
+    board = stage_boards.critical_board()
+    assert run(check_board.check_inductor_gaps, board, netlist, capsys)[0] == 0
+    inductor = smps_inductor(board)
+    x, y = check_board.document_point_of(inductor.GetPosition())
+    add_track(board, "3V3", pcbnew.F_Cu, (x, y - 1.8), (x, y + 1.1), 0.4)
+    failures, lines = run(check_board.check_inductor_gaps, board, netlist, capsys)
+    assert failures == 1 and f"{inductor.GetReference()}: track of 3V3" in lines[0], lines
+
+
+def test_a_via_of_another_net_between_an_inductors_pads_fails_the_inductor_gaps(netlist, capsys):
+    board = stage_boards.critical_board()
+    inductor = smps_inductor(board)
+    add_via(board, "GND", check_board.document_point_of(inductor.GetPosition()))
+    failures, lines = run(check_board.check_inductor_gaps, board, netlist, capsys)
+    assert failures == 1 and f"{inductor.GetReference()}: via of GND" in lines[0], lines
+
+
+def test_a_track_of_the_inductors_own_net_in_its_gap_passes_the_inductor_gaps(netlist, capsys):
+    board = stage_boards.critical_board()
+    inductor = smps_inductor(board)
+    pad = next(iter(inductor.Pads()))
+    x, y = check_board.document_point_of(inductor.GetPosition())
+    add_track(board, str(pad.GetNetname()), pcbnew.F_Cu, check_board.pad_center(pad), (x, y), 0.3)
+    assert run(check_board.check_inductor_gaps, board, netlist, capsys)[0] == 0
+
+
+def test_a_track_of_another_net_under_an_inductor_on_another_layer_passes_the_inductor_gaps(netlist, capsys):
+    """The L2 ground plane lies between the inductor and the layers below it."""
+    board = stage_boards.critical_board()
+    x, y = check_board.document_point_of(smps_inductor(board).GetPosition())
+    add_track(board, "3V3", pcbnew.B_Cu, (x, y - 1.8), (x, y + 1.1), 0.4)
+    assert run(check_board.check_inductor_gaps, board, netlist, capsys)[0] == 0
+
+
+def test_the_inductor_gaps_are_checked_at_the_critical_stage_and_at_the_finished_stage():
+    assert check_board.check_inductor_gaps in check_board.WHOLE_BOARD_CRITICAL_CHECKS
+    assert check_board.check_inductor_gaps in check_board.FINISHED_CHECKS

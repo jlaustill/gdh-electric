@@ -740,6 +740,13 @@ POUR_NAME, BUS_NAME = "3V3 pour", "3V3 hole bus"
 NECK_FROM_CENTRE = 10.5  # mm left of the MCU centre: inside the pour, right of the RESET branch's climb
 
 
+def pour_box(router):
+    """(left, right, bottom, top) of the 3V3 pour in document mm: POUR_EXTENT about the microcontroller's centre."""
+    centre = document_point(router.footprints[design_sources.microcontroller_designator()].GetPosition())
+    return (centre[0] - POUR_EXTENT[0], centre[0] + POUR_EXTENT[1],
+            centre[1] - POUR_EXTENT[2], centre[1] + POUR_EXTENT[3])
+
+
 def route_3v3_pour_neck_and_hole_bus(router):
     """Footprint doc §8 "3V3 pour": the pour on L3 over the MCU; the 3V3-hole bus on L3 from the regulator's output
     capacitor along the +y end and down the R side into R outer 17 through both neighbouring gaps; one neck from the
@@ -747,8 +754,7 @@ def route_3v3_pour_neck_and_hole_bus(router):
     pcbnew = router.pcbnew
     microcontroller = router.footprints[design_sources.microcontroller_designator()]
     centre = document_point(microcontroller.GetPosition())
-    left, right = centre[0] - POUR_EXTENT[0], centre[0] + POUR_EXTENT[1]
-    bottom, top = centre[1] - POUR_EXTENT[2], centre[1] + POUR_EXTENT[3]
+    left, right, bottom, top = pour_box(router)
     router.zone("3V3", pcbnew.In2_Cu, [(left, top), (right, top), (right, bottom), (left, bottom)], priority=1,
                 name=POUR_NAME)
     output_capacitor = designator("Regulator output capacitor")
@@ -2109,6 +2115,50 @@ def route_lone_supply_pins(router):
         router.track("3V3", pcbnew.F_Cu, points, SIGNAL_WIDTH)
 
 
+# The backup diode's 3V3 feed [layout agent, 2026-12-10]. The 3V3 pour ends 4.6 mm right of the diode's 3V3 pad, so no
+# L3 copper lies under the pad and the plane drop finds no spot for it (route_remaining.drop_plane_pads). Left to the
+# supply run, the autorouter fed the pad from the SMPS input capacitor: 15 mm, two vias, and 2.9 mm of it on L1 between
+# the SMPS inductor's pads (the board of commit d87ed32). A via between the diode's two lower pads takes the pad to L3
+# instead. L3 is empty from there to the pour: the reset branch climbs left of the via, 1.2 mm from it.
+BACKUP_FEED_VIA_DROP = 0.27  # mm from the two pads' row, away from the body. There the via clears the diode's courtyard
+# (0.01 mm) and PF7's L4 escape route (0.17 mm, where the rule asks 0.16 mm). It stands 0.35 mm from each pad
+BACKUP_FEED_INTO_POUR = 0.6  # mm, the L3 track's end inside the pour's edge, as the neck's end is
+
+
+def route_backup_diode_supply(router):
+    """Blocks doc §4 B9: the backup diode's 3V3 pad to the L3 pour. One via between the diode's 3V3 pad and its unused
+    pad, BACKUP_FEED_VIA_DROP beyond their row on the side away from the body. An L1 stub from the pad to the via. One
+    straight L3 track from the via into the pour's left edge. No copper on L4. Stops if the diode does not stand beside
+    the pour's left edge, or if a piece does not fit."""
+    pcbnew = router.pcbnew
+    width = router.design("Supply track width")
+    diode = designator("Backup diode")
+    pads = {row["Pin name"]: router.pad(diode, row["Pin number"]) for row in design_sources.read_connections()
+            if row["Designator"] == diode}
+    anode, spare, cathode = (router.at(pads[name]) for name in ("A", "NC", "K"))
+    middle = ((anode[0] + spare[0]) / 2, (anode[1] + spare[1]) / 2)
+    reach = distance(cathode, middle)
+    via = (middle[0] + (middle[0] - cathode[0]) / reach * BACKUP_FEED_VIA_DROP,
+           middle[1] + (middle[1] - cathode[1]) / reach * BACKUP_FEED_VIA_DROP)
+    left, _, bottom, top = pour_box(router)
+    if not (via[0] < left and bottom < via[1] < top):
+        raise SystemExit(f"{router.name}: {diode} does not stand beside the pour's left edge. Its via spot is "
+                         f"({via[0]:.3f}, {via[1]:.3f}). The edge is x {left:.2f}, y {bottom:.2f} to {top:.2f}.")
+    stub = pad_stub(pad_box(pads["A"]), via, NODE_STUB_INSET)
+    end = (left + BACKUP_FEED_INTO_POUR, via[1])
+    blocked = [(start, finish) for start, finish in zip(stub, stub[1:])
+               if not router.stub_fits(start, finish, "3V3", width)]
+    if not router.stub_fits(via, end, "3V3", width, layer=pcbnew.In2_Cu):
+        blocked.append((via, end))
+    if not router.via_fits(via, "3V3"):
+        blocked.append(via)
+    if blocked:
+        raise SystemExit(f"{router.name}: the feed is blocked at {blocked}")
+    router.track("3V3", pcbnew.F_Cu, stub, width)
+    router.via("3V3", via)
+    router.track("3V3", pcbnew.In2_Cu, [via, end], width)
+
+
 # SWDIO (PA13, pin 102) on L1 (document mm) [Task 10 ruling]. Boxed in by the VCORE spoke to pin 103 under the body,
 # PA12's stub below and pin 103's capacitor C16 at the pad toe, it runs east under C16 (raised 0.2 mm for it), up inside
 # the USB pair's turn, and between R inner 17 and 18 into R outer 18
@@ -2581,6 +2631,7 @@ FUNCTIONS = {"route_3v3_pour_neck_and_hole_bus": route_3v3_pour_neck_and_hole_bu
              "route_inline_rails": route_inline_rails,  # after the signals it hops, before the vias that must leave it
              "route_decoupling_and_ground_vias": route_decoupling_and_ground_vias,
              "route_lone_supply_pins": route_lone_supply_pins,
+             "route_backup_diode_supply": route_backup_diode_supply,  # after the at-pin vias, which choose their spots
              "route_core_supply_trunk": route_core_supply_trunk,  # after the at-pin vias: it passes between them
              "route_regulator_loops": route_regulator_loops,
              "route_supply_path": route_supply_path,

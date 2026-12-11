@@ -65,6 +65,12 @@ Said 2026-12-10, after the rework, when the owner had seen the reworked board in
   locations" to include the signal on each hole. The layout agent decides every other change that improves the
   design. It records each such choice in these notes with the tag **[layout agent, date]**.
 
+Asked 2026-12-10, after checkpoint 4:
+
+- **The backup diode's 3V3 feed [user, 2026-12-10]:** "what can we do about the 3V3 feed now?" The layout agent
+  then laid the feed by hand, under the rule above, and did not ask again. Item 5 of checkpoint 4 no longer
+  applies: the feed no longer runs under the inductor. As built: "As-built figures", "Backup diode's 3V3 feed".
+
 ## Decisions made where the docs are silent
 
 - **J1 unused contacts:** TX1±, TX2±, RX1±, RX2± (A2, A3, B2, B3, A10, A11, B10, B11) and SBU1, SBU2 (A8, B8) connect to nothing.
@@ -297,7 +303,8 @@ Freerouting 2.6.0 routes the nets that Task 9 does not route by hand (Task 10, `
   Each row's Source says which. Freerouting still routes NRST, seven nets of the power section and the backup supply
   (VIN, ORED_SUPPLY, the two ideal-diode gates, the rail-ground switch gate, REGULATOR_ENABLE and
   BACKUP_SUPPLY_DIODE_OUTPUT), and the GND and 3V3 pads that join their plane through a via. On this table the repair
-  step finds nothing to repair.
+  step finds nothing to repair. The backup diode's 3V3 pad is no longer one of those pads: `route_critical.py` lays
+  its feed **[layout agent, 2026-12-10]**.
 
 ## Track bends
 
@@ -425,16 +432,40 @@ A meeting point under a pad or a via of the net is not judged: that copper cover
   - C25's GND pad lies 0.54 mm from the pad of PC3_C's hole (L inner 11) and 0.41 mm from the GND hole below it
     (L inner 10). No L1 track fits between the capacitor and the hole row any more, so PC3_C now leaves its hole on L4
     like its neighbours (footprint doc §8, "Left row, M1").
-  - The backup diode D4 still takes its 3V3 from this corner through a track the autorouter lays, as on the board of
-    commit c7d5ff8, where that track ended in a via between the inductor's pads. It now runs 1.8 mm on L1 from the
-    diode, 9.1 mm on L4 between two vias, and 4.2 mm on L1 to C22's pad. Of the last piece, 2.9 mm lies under the
-    inductor between its pads, 0.55 mm from each. The track is on the buck's input net, which the two 10 µF capacitors
-    hold, and it carries only the backup supply's current. The feed stays as the autorouter laid it **[user,
-    2026-12-10: accepted at checkpoint 4]**. A feed laid by hand clear of the inductor is a possible improvement for
-    the next rebuild.
+  - The backup diode D4 took its 3V3 from this corner through a track the autorouter laid, under the inductor
+    between its pads. The owner accepted that at checkpoint 4 and then asked what could be done about it. The
+    diode now has a feed of its own, and nothing lies between the inductor's pads: see "Backup diode's 3V3 feed"
+    below.
 
   To measure on the first boards, as before: VLXSMPS ringing and VDD ripple on a scope with the core running, the ADC
   noise floor, and now also the 32.768 kHz oscillator's start-up and drift with the buck running.
+- **Backup diode's 3V3 feed [layout agent, 2026-12-10].** The owner asked "what can we do about the 3V3 feed now?"
+  ("Owner answers"). `route_critical.py` now lays the feed, and the autorouter no longer does.
+  - **Why the autorouter had it.** The 3V3 pour ends 4.6 mm right of D4's 3V3 pad, so no L3 copper lies under the
+    pad. `route_remaining.py` joins such a pad to L3 through a via 0.6 to 3.0 mm from the pad, and it found no
+    spot. The pad went to Freerouting's supply run, which fed it from C22's pad: 1.8 mm on L1, 9.1 mm on L4 between
+    two vias, and 4.2 mm on L1. Of the last piece, 2.9 mm lay between the SMPS inductor's pads, 0.55 mm from each
+    (the board of commit d87ed32). That track was on the buck's input net, which the two 10 µF capacitors hold, and
+    it carried only the backup supply's current.
+  - **As built.** A via stands midway between D4's 3V3 pad and its unused pad (pin 2), 0.27 mm below the centres of
+    the two pads. An L1 track of 0.8 mm joins the pad to the via. An L3 track of 4.2 mm runs from the via straight
+    into the pour's left edge. The feed is 5.0 mm long and 0.4 mm wide. It has one via and no L4 copper. The
+    copper path from the pad to the pour was 21.4 mm.
+  - **Room at the via.** The via lies 0.35 mm from each of the two pads and 0.01 mm outside D4's courtyard. On L4 it
+    lies 0.17 mm from PF7's track, where the rule asks 0.16 mm, and 0.38 mm from PF6's track. On L3 the nearest
+    copper of another net is a GND via, 0.70 mm from the track. NRST's reset branch climbs left of the via, 1.2 mm
+    from it.
+  - **Why L3.** L3 is the 3V3 layer, and the L2 ground plane lies between it and the parts. L4 has no room here:
+    the fan-out of the left pin row crosses under D4.
+  - **Two checks hold it.** `check_board.py` fails if D4's 3V3 pad does not join the pour through one via at the
+    pad and an L3 track from that via. It also fails if a track or a via of another net lies between the pads of an
+    inductor (the parts L1 and L2), on the layer the inductor stands on. The board of commit d87ed32 fails both.
+    Zone fills are not judged: the power area's GND fill on the top layer lies under the regulator's inductor.
+  - **What else changed.** The other copper of the critical stage and all copper of the escape stage is the same,
+    item for item. Freerouting ran with one pad fewer to join. It laid REGULATOR_ENABLE (29.9 mm, was 30.2 mm),
+    USB_IDEAL_DIODE_GATE (16.8 mm, was 15.9 mm) and the last 4 mm of ORED_SUPPLY along other paths, and it moved
+    the vias of four GND pads by 0.01 to 0.3 mm. Each net keeps its number of vias. The board has 283 vias (was
+    284).
 
 ## Notes for the order
 

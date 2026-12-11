@@ -603,7 +603,8 @@ the layout starts.
 - L1 holds the parts and the outer-row traces.
 - L2 is solid GND.
 - L3 is the 3V3 pour. No signal crosses it (see "3V3 pour"); NRST's RESET-button branch, the 3V3-hole bus and the
-  five protection-chip signal routes run on L3 outside it.
+  five protection-chip signal routes run on L3 outside it. The backup diode's 3V3 feed joins the pour's left edge on
+  L3 **[layout agent, 2026-12-10]** (see "3V3 pour").
 - **Fab note: 1 oz copper on all four layers, inner layers included.** The 3V3-hole bus width below assumes it;
   at 0.5 oz inner copper that bus must be about twice as wide.
 - L4 is the bottom: inner-row traces plus three routes under the package body (NRST, SWO, and the USB pair to
@@ -711,6 +712,11 @@ around the package keeps them from crossing each other.
 - **NRST's RESET branch:** from NRST's via inside the pad ring, a stub of about 4 mm runs to the pour's left
   edge. That is a dead-end notch at y ≈ −4, far from the feed at the top edge. The branch then climbs outside
   the pour at x ≈ −14…−16 to the RESET button at (−16.5, 20), under L2 and clear of the neck.
+- **Backup diode's feed [layout agent, 2026-12-10]:** the pour ends 4.6 mm right of the backup diode's 3V3 pad. A
+  via between the diode's two lower pads takes the pad to L3. A 0.4 mm track runs 4.2 mm on L3 from the via straight
+  into the pour's left edge, right of the RESET branch's climb. It carries only the backup supply's current. It is
+  no second neck: it leaves the pour and ends at the diode. `kicad/fabrication-notes.md`, "As-built figures",
+  gives the figures and the reason.
 
 **Where the parts go (mm, relative to the MCU centre, which is at (+2.54, −10.16) in module coordinates (see "MCU position"); lead tips at x, y = ±11 from that centre).** The buttons are the exception: their positions are module coordinates, as in `fit-test.scad`.
 

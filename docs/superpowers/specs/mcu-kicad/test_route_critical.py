@@ -795,3 +795,101 @@ def test_the_stage_cuts_the_bends_of_what_its_functions_lay(tmp_path, monkeypatc
     board = pcbnew.LoadBoard(str(board_path))
     group = next(group for group in board.Groups() if str(group.GetName()) == route_critical.GROUP_PREFIX + "route_corner")
     assert len(list(group.GetItems())) == 3  # two legs and the diagonal between them
+
+
+# ---------------------------------------------------------------- the backup diode's 3V3 feed
+
+BACKUP_FEED = "route_backup_diode_supply"
+
+
+def backup_feed_router():
+    """A router for the backup diode's feed on the committed board as the critical stage leaves it, without the feed."""
+    board = stage_boards.critical_board()
+    route_critical.delete_group(board, route_critical.GROUP_PREFIX + BACKUP_FEED)
+    return route_critical.Router(board, BACKUP_FEED)
+
+
+def backup_feed_pads(router):
+    """The backup diode's pads by pin name: A (3V3), NC (unused) and K (towards VBAT)."""
+    diode = route_critical.designator("Backup diode")
+    return {row["Pin name"]: router.pad(diode, row["Pin number"]) for row in design_sources.read_connections()
+            if row["Designator"] == diode}
+
+
+def backup_feed_via_spot(router):
+    """Midway between the diode's 3V3 pad and its unused pad, BACKUP_FEED_VIA_DROP beyond their row, away from the
+    body."""
+    pads = backup_feed_pads(router)
+    (anode_x, anode_y), (spare_x, _), (_, cathode_y) = (router.at(pads[name]) for name in ("A", "NC", "K"))
+    away = -1.0 if cathode_y > anode_y else 1.0
+    return ((anode_x + spare_x) / 2, anode_y + away * route_critical.BACKUP_FEED_VIA_DROP)
+
+
+def test_the_pour_box_is_the_outline_of_the_pour_on_the_board():
+    router = committed_router()
+    pour = next(zone for zone in router.board.Zones() if str(zone.GetZoneName()) == route_critical.POUR_NAME)
+    box = pour.Outline().BBox()
+    left, top = route_critical.document_point(box.GetOrigin())
+    right, bottom = route_critical.document_point(box.GetEnd())
+    assert route_critical.pour_box(router) == pytest.approx((left, right, bottom, top), abs=1e-3)
+
+
+def test_the_backup_diodes_feed_takes_one_via_between_its_lower_pads_and_runs_on_l3_into_the_pour():
+    """The autorouter fed the diode from the SMPS input capacitor: 15 mm, two vias, 2.9 mm of it between the SMPS
+    inductor's pads (the board of commit d87ed32). The feed laid here has one via and no copper on L4."""
+    router = backup_feed_router()
+    pcbnew = router.pcbnew
+    anode = backup_feed_pads(router)["A"]
+    spot = backup_feed_via_spot(router)
+    route_critical.route_backup_diode_supply(router)
+    assert {str(item.GetNetname()) for item in router.items} == {"3V3"}
+    vias = [item for item in router.items if item.GetClass() == "PCB_VIA"]
+    tracks = [item for item in router.items if item.GetClass() == "PCB_TRACK"]
+    assert len(vias) == 1 and len(vias) + len(tracks) == len(router.items)
+    assert route_critical.document_point(vias[0].GetPosition()) == pytest.approx(spot, abs=1e-6)
+    assert {item.GetLayer() for item in tracks} == {pcbnew.F_Cu, pcbnew.In2_Cu}
+    for layer in (pcbnew.F_Cu, pcbnew.In2_Cu):  # each layer's copper starts on the via
+        ends = [end for item in tracks if item.GetLayer() == layer for end in (item.GetStart(), item.GetEnd())]
+        assert any(end == vias[0].GetPosition() for end in ends), layer
+    top_ends = [end for item in tracks if item.GetLayer() == pcbnew.F_Cu for end in (item.GetStart(), item.GetEnd())]
+    assert any(anode.HitTest(end, 0) for end in top_ends)
+    (inner,) = [item for item in tracks if item.GetLayer() == pcbnew.In2_Cu]
+    far = max((inner.GetStart(), inner.GetEnd()), key=lambda end: end.x)
+    left, right, bottom, top = route_critical.pour_box(router)
+    far_x, far_y = route_critical.document_point(far)
+    assert far_y == pytest.approx(spot[1], abs=1e-6)  # level: one straight piece from the via
+    assert left + inner.GetWidth() / 2e6 <= far_x < right and bottom < far_y < top  # its round end inside the pour
+
+
+def test_the_backup_diodes_feed_stops_where_another_nets_via_stands_on_its_spot():
+    router = backup_feed_router()
+    route_critical.Router(router.board, "test").via("GND", backup_feed_via_spot(router))
+    with pytest.raises(SystemExit, match="blocked"):
+        route_critical.route_backup_diode_supply(router)
+    assert not router.items
+
+
+def test_the_backup_diodes_feed_stops_where_another_nets_l3_track_crosses_its_way():
+    router = backup_feed_router()
+    spot = backup_feed_via_spot(router)
+    across = spot[0] + 2.0  # between the via and the pour
+    route_critical.Router(router.board, "test").track("NRST", router.pcbnew.In2_Cu,
+                                                      [(across, spot[1] - 1.0), (across, spot[1] + 1.0)], 0.2)
+    with pytest.raises(SystemExit, match="blocked"):
+        route_critical.route_backup_diode_supply(router)
+    assert not router.items
+
+
+def test_the_backup_diodes_feed_stops_when_the_diode_no_longer_stands_beside_the_pour():
+    router = backup_feed_router()
+    diode = router.footprints[route_critical.designator("Backup diode")]
+    diode.SetPosition(route_critical.kicad_point(-15.587, 12.0))  # above the pour's top edge
+    with pytest.raises(SystemExit, match="beside the pour"):
+        route_critical.route_backup_diode_supply(router)
+    assert not router.items
+
+
+def test_the_backup_diodes_feed_is_laid_before_the_protection_signals_thread_between_the_others():
+    order = list(route_critical.FUNCTIONS)
+    assert order.index(BACKUP_FEED) < order.index("route_protection_signals")
+    assert order.index(BACKUP_FEED) > order.index("route_3v3_pour_neck_and_hole_bus")  # it ends in the pour

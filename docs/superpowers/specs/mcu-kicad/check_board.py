@@ -2199,7 +2199,8 @@ def check_reset_branch(board, netlist, report):
 def check_3v3(board, netlist, report):
     """Footprint doc §8 "3V3 pour": the pour covers the MCU area on L3; one neck from the regulator; the hole bus leaves from
     the output capacitor, is not joined to the pour on L3, is at least its design width and enters the hole through both
-    neighbouring gaps."""
+    neighbouring gaps. The backup diode's feed leaves the pour on L3 and is no neck (check_backup_diode_supply judges
+    it). Every other L3 track that reaches the pour counts as a neck."""
     import pcbnew
     rules = design_sources.read_fabrication_rules()
     bus_width = float(rules[(design_sources.DESIGN_VALUE, "3V3 hole bus width")])
@@ -2225,8 +2226,9 @@ def check_3v3(board, netlist, report):
     bus_fill.Unfracture()
     if pour_fill.Collide(bus_fill):
         problems.append("the bus touches the pour on L3")
+    feed = {track.m_Uuid.AsString() for track in backup_diode_feed(board)[2]}
     necks = [track for track in net_tracks(board, "3V3", pcbnew.In2_Cu)
-             if pour_fill.Collide(track.GetEffectiveShape(pcbnew.In2_Cu))]
+             if track.m_Uuid.AsString() not in feed and pour_fill.Collide(track.GetEffectiveShape(pcbnew.In2_Cu))]
     if len({round(millimeters(track.GetWidth()), 3) for track in necks}) != 1 or not necks \
             or min(millimeters(track.GetWidth()) for track in necks) < neck_width - TOLERANCE_MILLIMETERS:
         problems.append(f"{len(necks)} L3 tracks reach the pour (want one neck at least {neck_width} mm)")
@@ -2317,10 +2319,48 @@ def check_heat(board, netlist, report):
                                                  f"copper-free strip on L1 (wider: {wide or 'none'})")
 
 
+def backup_diode_feed(board):
+    """(designator, vias, L3 tracks) of the backup diode's 3V3 feed: the vias its 3V3 pad reaches over L1 tracks without
+    passing another pad, and the L3 3V3 tracks that lead on from those vias."""
+    import pcbnew
+    diode = next(designator for designator, row in connections_by_designator().items()
+                 if row["Function"].startswith("Backup diode"))
+    pad = next(pad for pad in pads_by_designator(board, diode) if str(pad.GetNetname()) == "3V3")
+    reached = walk_to_vias(board, pad, pcbnew.F_Cu)
+    vias = [via for via in net_vias(board, "3V3") if via.m_Uuid.AsString() in reached]
+    tracks, taken = [], set()
+    frontier = [via.GetEffectiveShape(pcbnew.In2_Cu) for via in vias]
+    while frontier:
+        shape = frontier.pop()
+        for track in net_tracks(board, "3V3", pcbnew.In2_Cu):
+            if track.m_Uuid.AsString() not in taken and track.GetEffectiveShape(pcbnew.In2_Cu).Collide(shape):
+                taken.add(track.m_Uuid.AsString())
+                tracks.append(track)
+                frontier.append(track.GetEffectiveShape(pcbnew.In2_Cu))
+    return diode, vias, tracks
+
+
+def check_backup_diode_supply(board, netlist, report):
+    """Blocks doc §4 B9 and route_critical.py "The backup diode's 3V3 feed" [layout agent, 2026-12-10]: the diode's 3V3
+    pad joins the L3 pour through one via at the pad and an L3 track from that via. The pad then needs nothing from the
+    remaining route, which fed it between the SMPS inductor's pads (the board of commit d87ed32)."""
+    import pcbnew
+    diode, vias, tracks = backup_diode_feed(board)
+    pour = three_v3_pour(board)
+    problems = []
+    if len(vias) != 1:
+        problems.append(f"the pad reaches {len(vias)} vias on L1 (want 1)")
+    elif pour is None or not any(pour.GetFilledPolysList(pcbnew.In2_Cu).Collide(track.GetEffectiveShape(pcbnew.In2_Cu))
+                                 for track in tracks):
+        problems.append("no L3 track leads from its via into the pour")
+    report.check(not problems, f"{diode}'s 3V3 pad joins the L3 pour through one via at the pad and "
+                               f"{track_length(tracks):.2f} mm of L3 track (problems: {problems or 'none'})")
+
+
 # L3 carries only what footprint doc §8 puts there: the 3V3 pour, neck and hole bus; NRST's RESET branch; the five
 # protection-chip signals; the ORed-node area; and the USB switch's dVdT and OVP hops, outside the pour (§8's one L3
 # prohibition is a signal crossing the pour; on L4 they took half the corridor the top-right inner bus needs) [Task 10
-# ruling].
+# ruling]. The backup diode's feed is 3V3 too: it joins the pour's left edge [layout agent, 2026-12-10].
 L3_NETS = ("3V3", "NRST", "USB_CURRENT_MONITOR", "USB_FAULT", "USB_POWER_GOOD", "USB_LOW_CURRENT_MODE", "3V3_POWER_GOOD",
            "ORED_SUPPLY", "USB_SWITCH_RAMP", "USB_OVERVOLTAGE_SENSE")
 
@@ -2386,6 +2426,7 @@ CRITICAL_CHECKS = {
     "route_3v3_pour_neck_and_hole_bus": [check_3v3],
     "route_decoupling_and_ground_vias": [check_ground_return, decoupling_join_check(), check_signal_lanes],
     "route_lone_supply_pins": [check_supply_pins_joined],
+    "route_backup_diode_supply": [check_backup_diode_supply],
     "route_core_supply_trunk": [check_core_trunk],
     "route_microcontroller_switching_supply": [check_switching_supply],
     "route_high_speed_crystal": [crystal_check("HSE crystal")],
@@ -2480,8 +2521,37 @@ def check_track_bends(board, netlist, report):
                             f"{[track_bends.describe(violation) for violation in found[:4]] or 'none'})")
 
 
-# the bends are checked here as well as on the finished board: the stages after this one build on its copper
-WHOLE_BOARD_CRITICAL_CHECKS = [check_heat, check_l3_nets, check_copper_conflicts, check_tented_vias, check_track_bends]
+def check_inductor_gaps(board, netlist, report):
+    """[layout agent, 2026-12-10] On an inductor's layer, no track and no via of another net lies between the
+    inductor's pads (the box of its pads). The autorouter ran the backup diode's 3V3 feed through the SMPS inductor's
+    gap, 0.55 mm from the switch node's pad (the board of commit d87ed32). Zone fills are not judged: the critical
+    stage draws the power area's L1 GND fill under the regulator's inductor. The layers below are not judged: the L2
+    ground plane lies between."""
+    import pcbnew
+    inductors = sorted(designator for designator, row in connections_by_designator().items()
+                       if re.match(r"\w+ inductor\b", row["Function"]))
+    found = set()
+    for designator in inductors:
+        footprint = board.FindFootprintByReference(designator)
+        layer = pcbnew.B_Cu if footprint.IsFlipped() else pcbnew.F_Cu
+        pads = list(footprint.Pads())
+        box = pads[0].GetBoundingBox()
+        for pad in pads[1:]:
+            box.Merge(pad.GetBoundingBox())
+        gap = pcbnew.SHAPE_RECT(box.GetLeft(), box.GetTop(), box.GetWidth(), box.GetHeight())
+        own = {str(pad.GetNetname()) for pad in pads}
+        for item in board.GetTracks():
+            if str(item.GetNetname()) not in own and item.IsOnLayer(layer) \
+                    and item.GetEffectiveShape(layer).Collide(gap, 0):
+                found.add(f"{designator}: {'via' if item.GetClass() == 'PCB_VIA' else 'track'} of {item.GetNetname()}")
+    report.check(bool(inductors) and not found, f"no track or via of another net between the pads of the inductors "
+                                                f"{', '.join(inductors)} (found: {sorted(found) or 'none'})")
+
+
+# the bends and the inductors' gaps are checked here as well as on the finished board: the stages after this one build
+# on its copper
+WHOLE_BOARD_CRITICAL_CHECKS = [check_heat, check_l3_nets, check_copper_conflicts, check_tented_vias, check_track_bends,
+                               check_inductor_gaps]
 ONLY = None  # set by main from --only
 
 
@@ -2806,7 +2876,7 @@ def check_order_notes(board, netlist, report):
 
 
 FINISHED_CHECKS = [check_finished_routing, check_flat_bottom, check_outer_fills, check_silkscreen, check_order_notes,
-                   check_tented_vias, check_track_bends]
+                   check_tented_vias, check_track_bends, check_inductor_gaps]
 
 
 def check_finished(board, netlist, report):
