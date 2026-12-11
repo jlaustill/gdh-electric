@@ -71,6 +71,15 @@ Asked 2026-12-10, after checkpoint 4:
   then laid the feed by hand, under the rule above, and did not ask again. Item 5 of checkpoint 4 no longer
   applies: the feed no longer runs under the inductor. As built: "As-built figures", "Backup diode's 3V3 feed".
 
+Said 2026-12-11, on a recommendation that the layout agent made when it wrote the module README:
+
+- **3V3 output note on the bottom silkscreen [user, 2026-12-11]:** "add it". The recommendation was: 'I recommend
+  adding "do not connect another supply" to the bottom silkscreen. It needs a board regeneration and a full
+  verification run, so I have not started it.' The reason is power-path doc §3.4. A supply on the 3V3 hole that sits
+  below the regulator's 3.322 V set point takes up to the regulator's current limit, 4 to 5.5 A, and only thermal
+  shutdown ends that. The full sentence on the board, its place and its size are the layout agent's choices. As
+  built: "Silkscreen", "3V3 output note".
+
 ## Decisions made where the docs are silent
 
 - **J1 unused contacts:** TX1±, TX2±, RX1±, RX2± (A2, A3, B2, B3, A10, A11, B10, B11) and SBU1, SBU2 (A8, B8) connect to nothing.
@@ -230,6 +239,29 @@ references the L3 pour through the same prepreg, so it gets the same figures.
 - Footprint outlines are 0.12 mm lines. That is the KiCad library convention, and it holds in the footprints copied
   unchanged from KiCad, which must stay byte-identical. PCBWay publishes no minimum for lines, as opposed to characters.
   The risk is a faint or broken outline, which is cosmetic. Task 10's order notes mention it.
+- **3V3 output note [user, 2026-12-11: "add it"].** The bottom's middle block ends with a note on two lines:
+  "3V3 is an output:" over "do not connect another supply". The second line is the wording that the owner approved.
+  The first line is the layout agent's [layout agent, 2026-12-11]: it names the hole, because the note is not beside
+  the hole. The hole is R outer 17. Its name lies 4.0 mm from the note toward the +y end and 6.9 mm to the side. The
+  text is 1.0 mm tall with a 0.15 mm stroke, as the USB-only note above it. The note is 23.4 mm wide and 3.1 mm tall
+  (x −11.7 to 11.7, y −1.35 to 1.75). It lies 0.5 mm under the USB-only note and more than 6 mm from the hole names
+  on each side. `check_board.py` fails a bottom without it.
+- **The top does not carry the note [layout agent, 2026-12-11].** The note fits nowhere on the top: no place on a
+  0.25 mm grid takes it on two lines or on three, flat or turned 90 degrees. A module that sits in a breadboard or on
+  a carrier hides its bottom, so the README's "Power" section gives the same sentence. A mark of two words, "output
+  only", fits on the top beside the name of the 3V3 hole. It is not on the board: the owner asked for the bottom
+  note, and the mark would read "output only 3V3" from left to right.
+- **Only the note changed [layout agent, 2026-12-11].** `finish_board.py` laid the note. The board file differs from
+  that of commit 14fb983 in three things: the note, the member list of group `stage:finished` (169 items, was 168),
+  and two UUIDs (the group's and that of the order notes' text). In `Gerber.zip` the bottom silkscreen file gained the
+  note's strokes and lost none. No other Gerber file changed, and `PickAndPlace.csv`, `Schematic.svg`, `PCB-Top.svg`
+  and `Picture.png` have the same bytes as before.
+- **A rerun of `finish_board.py` gives the same file [finding, 2026-12-11].** KiCad takes a UUID from the seeded
+  generator for each item that it reads. The UUIDs that a stage gives therefore depend on what the board file held.
+  A run on a board that still held group `stage:finished` gave 168 items again with other UUIDs, and KiCad saved
+  them in another order. `finish_board.py` now saves such a board without the group and starts a new process for the
+  stage. A rerun then gives the same bytes (`test_finish_board.py`). The other stages seed the generator in the same
+  way. A rerun of one of them alone, on a board that still holds its group, is not tested.
 
 ## Autorouter (Task 7)
 

@@ -76,7 +76,9 @@ def seed_uuids(stage):
     [Task 10 ruling]. KiCad saves a board's items in UUID order and exports the Specctra design in that order, and
     Freerouting's result follows the order: with random UUIDs two builds of the same sources route differently. Each
     stage has its own seed (its name's CRC-32), so no two stages mint the same UUID. Call it before the stage adds
-    anything."""
+    anything. KiCad also takes a UUID from the generator for each item that it reads, so a stage gives the same UUIDs
+    only on the same board file: finish_board.py saves a finished board without its group before it starts
+    [finding, 2026-12-11]."""
     import zlib
     import pcbnew
     pcbnew.KIID.SeedGenerator(zlib.crc32(stage.encode("utf-8")))

@@ -15,6 +15,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import check_board  # noqa: E402
 import check_netlist  # noqa: E402
 import design_sources  # noqa: E402
+import finish_board  # noqa: E402
 import route_critical  # noqa: E402
 import stage_boards  # noqa: E402
 
@@ -41,7 +42,7 @@ def run(check, board, netlist, capsys):
 @pytest.mark.parametrize("check", [check_board.check_created, check_board.check_placed, check_board.check_flat_bottom,
                                    check_board.check_rail_ground, check_board.check_inline_rails,
                                    check_board.check_3v3, check_board.check_backup_diode_supply,
-                                   check_board.check_inductor_gaps])
+                                   check_board.check_inductor_gaps, check_board.check_silkscreen])
 def test_the_committed_board_passes(check, board, netlist, capsys):
     failures, lines = run(check, board, netlist, capsys)
     assert failures == 0, lines
@@ -515,3 +516,46 @@ def test_a_track_of_another_net_under_an_inductor_on_another_layer_passes_the_in
 def test_the_inductor_gaps_are_checked_at_the_critical_stage_and_at_the_finished_stage():
     assert check_board.check_inductor_gaps in check_board.WHOLE_BOARD_CRITICAL_CHECKS
     assert check_board.check_inductor_gaps in check_board.FINISHED_CHECKS
+
+
+OUTPUT_NOTE = "3V3 is an output: do not connect another supply"
+OUTPUT_NOTE_MISSING = f"""(missing: ["'{OUTPUT_NOTE}' on the bottom"])"""  # the end of the silkscreen check's line
+OUTPUT_NOTE_CENTRE = (0.0, 0.2)  # mm: on the bottom this is free board under the USB-only note
+
+
+def without_output_note(board):
+    """board with the 3V3 output note taken off both sides."""
+    for drawing in list(board.GetDrawings()):
+        if drawing.GetClass() == "PCB_TEXT" and check_board.normalised(drawing.GetText()) == OUTPUT_NOTE:
+            if drawing.GetParentGroup():
+                drawing.GetParentGroup().RemoveItem(drawing)
+            board.Delete(drawing)
+    return board
+
+
+def with_output_note(board, layer):
+    """board with the 3V3 output note added on layer, over its two lines."""
+    text = finish_board.new_text(board, check_board.OUTPUT_ONLY_NOTE, layer, finish_board.LABEL_SIZE)
+    finish_board.shift_to(text, OUTPUT_NOTE_CENTRE)
+    board.Add(text)
+    return board
+
+
+def silkscreen_lines(board, netlist, capsys):
+    check_board.check_silkscreen(board, netlist, design_sources.CheckReport())
+    return capsys.readouterr().out.splitlines()
+
+
+def test_the_silkscreen_check_names_the_output_note_it_finds_on_the_bottom(board, netlist, capsys):
+    lines = silkscreen_lines(with_output_note(without_output_note(board), pcbnew.B_SilkS), netlist, capsys)
+    assert any(line.startswith("PASS") and OUTPUT_NOTE in line for line in lines), lines
+
+
+def test_a_bottom_without_the_output_note_fails_the_silkscreen(board, netlist, capsys):
+    lines = silkscreen_lines(without_output_note(board), netlist, capsys)
+    assert any(line.startswith("FAIL") and line.endswith(OUTPUT_NOTE_MISSING) for line in lines), lines
+
+
+def test_the_output_note_on_the_top_alone_fails_the_silkscreen(board, netlist, capsys):
+    lines = silkscreen_lines(with_output_note(without_output_note(board), pcbnew.F_SilkS), netlist, capsys)
+    assert any(line.startswith("FAIL") and line.endswith(OUTPUT_NOTE_MISSING) for line in lines), lines

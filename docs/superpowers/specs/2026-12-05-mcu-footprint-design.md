@@ -145,18 +145,21 @@ Research and alternates: `2026-12-05-mcu-crystal-research.md`. Datasheets: `modu
 - **Why 40 MHz:** FDCAN runs straight off hse_ck (RM0468 §8.7.19, the reset default), and 40 MHz divides every
   common CAN/CAN FD rate up to 5 Mbit/s. The USB DFU bootloader uses HSI48 + CRS (AN2606 Table 143), so the HSE
   frequency cannot break USB recovery.
-- **Firmware:** set LSEDRV = 10 (medium-high) at normal temperature; when hot, see the LSE decision below. Load capacitors are CL1 = CL2 = 2·(CL − Cs). Size them once the
+- **Firmware:** ~~set LSEDRV = 10 (medium-high) at normal temperature; when hot, see the LSE decision below.~~ One LSEDRV setting
+  for all temperatures, written before the LSE starts: 10 (medium-high) until the bench measurement passes at 11
+  [user, 2026-12-11; the LSE decision below]. Load capacitors are CL1 = CL2 = 2·(CL − Cs). Size them once the
   layout gives the stray capacitance Cs, then tune on the bench (AN2867 §3.3, §4.2).
 - **CAN FD rates [user]:** 5 Mbit/s is beyond anything the owner has seen in use, so 40 MHz is sufficient;
   no further bitrate decision is needed.
 - **Sourcing:** the HSE is not on LCSC (DigiKey stocks it). It ships with the MCU through PCBWay.
 - **LSE decision [user, 2026-12-06, D5]:** the ABS07AIG is rated +125 °C but sits in a ≈ 133–143 °C zone at Ta 125 °C. The owner keeps it
   as a **documented exception** (§9) with these conditions:
-  - Firmware enables the **LSE clock security system fallback**, and sets **LSEDRV = 11** when hot.
+  - Firmware enables the **LSE clock security system fallback**~~, and sets **LSEDRV = 11** when hot~~. The owner's ruling of
+    2026-12-11 replaces the struck words: one LSEDRV setting for all temperatures (last item below).
   - The search for a **150 °C 32.768 kHz crystal** or an **AEC-Q100 MEMS 32 kHz oscillator** is finished: **none found**, so the
     ABS07AIG stays [Task 7a-2 update]. Record: `2026-12-05-mcu-crystal-research.md` ("LSE above +125 °C: search result (2026-12-06)").
-  - **Two findings on "LSEDRV = 11 when hot" [analysis, 2026-12-11]** (owner to-do 5, §9). The owner's decision stands as written
-    until the owner rules on them:
+  - **Two findings on "LSEDRV = 11 when hot" [analysis, 2026-12-11]** (owner to-do 5, §9). ~~The owner's decision stands as written
+    until the owner rules on them:~~ The owner ruled on them on 2026-12-11 (last item):
     - **The drive level is not shown on paper.** It is now a bench measurement with a pass limit: at most 2.04 V peak to peak
       at OSC32_IN. Until it passes, firmware stays at LSEDRV = 10.
     - **ST's documents disagree on a change while the oscillator runs.** RM0468 Rev 3 p. 322: "The driving capability must be
@@ -164,9 +167,13 @@ Research and alternates: `2026-12-05-mcu-crystal-research.md`. Datasheets: `modu
       transconductance is "modifiable on the fly (dynamically)". With the LSE clock security system on, firmware cannot stop
       the LSE to change the setting: LSECSSON clears only after a backup-domain reset or an LSE failure (RM0468 §8.5.3,
       p. 325).
-    - **Proposed [proposed, 2026-12-11]:** one setting for all temperatures, written before the LSE starts. It is 11 if the
-      bench measurement passes at 11, cold and hot. If it does not pass, it is 10, which meets ST's start-up condition up
-      to 142 kΩ.
+    - **Ruling [user, 2026-12-11]:** "yes" to this recommendation of the analysis: "I recommend one setting written
+      before the oscillator starts: 10 until the bench measurement passes at 11, cold and hot." So firmware uses one
+      setting for all temperatures and writes it before the LSE starts. The setting is 10 until the bench measurement
+      passes at 11, cold and hot. After that it is 11. If the measurement does not pass, the setting stays 10, which
+      meets ST's start-up condition up to 142 kΩ. Firmware does not change the setting while the oscillator runs. This
+      entry was the analysis's proposal [proposed, 2026-12-11] until the owner ruled. The measurement is still open
+      (to-do 5, §9).
 
 ## 6. Power input **[user, 2026-12-05]**
 
@@ -213,9 +220,11 @@ Research and alternates: `2026-12-05-mcu-crystal-research.md`. Datasheets: `modu
 - ~~Search for a 150 °C 32.768 kHz crystal or an AEC-Q100 MEMS 32 kHz oscillator (§5, D5).~~ Finished: none found, so the ABS07AIG
   stays (§5, §9).
 - **Open check (D5):** does LSEDRV = 11 stay within the ABS07AIG's 0.5 µW drive-level maximum? Verify before firmware uses drive
-  level 11 when hot (`2026-12-05-mcu-crystal-research.md`, firmware notes) [Final review fix, 2026-12-06]. It is owner to-do 5 in §9.
+  level 11 ~~when hot~~ (`2026-12-05-mcu-crystal-research.md`, firmware notes) [Final review fix, 2026-12-06]. It is owner to-do 5 in §9.
   **Analysed [analysis, 2026-12-11]:** published figures do not settle it. It is now a bench measurement with a pass limit, and
   the change "when hot" meets a conflict between two ST documents (§5, D5; §9, to-do 5).
+  **Ruled [user, 2026-12-11]:** one LSEDRV setting for all temperatures, written before the LSE starts: 10 until the measurement
+  passes at 11, cold and hot (§5, D5). The measurement is still open.
 - Circuit-blocks §6.6 decided **[user, 2026-12-06]**: one ESD diode each on NRST and BOOT0, at the buttons. **Part decided [user,
   2026-12-06, D7 (b)]: ESDA6V1LY on both, D5 on NRST and D6 on BOOT0**, so the BOOT0 hole is limited to 0–5 V (§8 BOOT0 note, §9).
   The BOM carries option (b) in one row [Task 7c, 2026-12-06]; option (a), ESDA14V2LY on BOOT0, is the record (circuit-blocks §6.6).
@@ -693,7 +702,8 @@ around the package keeps them from crossing each other.
   internal-layer formula); there is no minimum length (see "Capacitance").
 - **3V3 hole (R outer 17): tapped on the regulator side of the neck [analysis].** A short or another supply on
   the hole makes the TPS62903 source its current limit, 4–5.5 A (power path doc §3.4; datasheet p. 6). It has no
-  hiccup mode, so only thermal shutdown ends that. So the hole has its own path, sized for **5.5 A continuous**:
+  hiccup mode, so only thermal shutdown ends that. The bottom silkscreen and the README warn of the other supply
+  (§9, "3V3 output note"). So the hole has its own path, sized for **5.5 A continuous**:
   - a bus on L3 from the regulator's output capacitor down the R side, between the pour's right edge (x ≈ 13)
     and the R inner row (x ≈ 23), clear of the USB pair's connector vias. It runs against the inner-row side
     (x ≈ 17.5–22.5), about 4 mm from the pour, and is not joined to the pour on L3. It is **≥ 5 mm wide**: the IPC-2221
@@ -935,12 +945,14 @@ it is listed here. Each line points to the doc that holds the evidence. This lis
   below). No receptacle reaching +125 °C exists. For hot sealed installations, the rated path is the header holes PA11/PA12. J1 sits at
   Molex's recommended edge position, its mating face 0.18 mm proud of the module edge [user, 2026-12-06]. See
   `2026-12-05-mcu-usb-c-parts.md` §0, §2.4.
-- **LSE crystal ABS07AIG: +125 °C in a ≈ 133–143 °C zone.** Firmware enables the LSE clock security system fallback and sets LSEDRV = 11 when
-  hot. The search for a 150 °C crystal or an AEC-Q100 MEMS oscillator is **finished: none found**, so the ABS07AIG stays
+- **LSE crystal ABS07AIG: +125 °C in a ≈ 133–143 °C zone.** Firmware enables the LSE clock security system fallback ~~and sets LSEDRV = 11 when
+  hot~~. The search for a 150 °C crystal or an AEC-Q100 MEMS oscillator is **finished: none found**, so the ABS07AIG stays
   (`2026-12-05-mcu-crystal-research.md`, "LSE above +125 °C: search result (2026-12-06)"). See also §5. **Open check:** LSEDRV = 11
   against the ABS07AIG's 0.5 µW drive-level maximum, to verify before firmware uses drive level 11 (owner to-do 5 below).
   **Analysed [analysis, 2026-12-11]:** it is a bench measurement, at most 2.04 V peak to peak at OSC32_IN. Firmware stays at
   LSEDRV = 10 until it passes, and sets LSEDRV before it enables the LSE (to-do 5 below; §5, D5).
+  **Ruled [user, 2026-12-11]:** firmware uses one LSEDRV setting for all temperatures: 10 until the measurement passes at 11,
+  cold and hot, and 11 after that (§5, D5).
 - **Buttons: no AEC-Q200 tactile switch exists.** C&K KSC623J LFG (gold contacts, −40…+125 °C) is used. See `2026-12-05-mcu-button-parts.md` "Result in four lines" and §7.
 - **BOOT0 hole: 0–5 V [user, 2026-12-06, D7 (b)].** NRST and BOOT0 each carry an ESDA6V1LY (D5, D6). The BOOT0 pin is rated 0–9 V,
   but D6 conducts above about 5.9 V: a stiff source above that destroys it, probably short, which holds BOOT0 low, and the board still
@@ -949,6 +961,11 @@ it is listed here. Each line points to the doc that holds the evidence. This lis
   `2026-12-05-mcu-power-path-parts.md` §0, §3.7.
 - **USB-only ground caveat (D2).** Silkscreen and README text: "USB-only: use the GND holes". With USB-only power and nothing driving the
   + rail row, the rail GND row is not a return path. See `2026-12-05-mcu-power-path-parts.md` §0, §2.5.
+- **3V3 output note [user, 2026-12-11: "add it"].** Bottom silkscreen and README text: "3V3 is an output: do not connect
+  another supply". A supply on the 3V3 hole that sits below the regulator's 3.322 V set point takes up to the regulator's
+  current limit, 4–5.5 A, and only thermal shutdown ends that. The owner asked for the note on the bottom silkscreen. The
+  sentence and its place are the layout agent's choices (`kicad/fabrication-notes.md`, "Silkscreen"). See
+  `2026-12-05-mcu-power-path-parts.md` §3.4.
 - **Rail ground silkscreen: "RAIL GND" [user, 2026-12-06, KiCad plan question 6].** The rail-ground holes are printed "RAIL GND",
   not "GND", so "USB-only: use the GND holes" points only at module-ground holes. Set in `generate_module_footprint.py`.
   **On two lines, "RAIL" over "GND" [user, 2026-12-07, Task 8 checkpoint 3],** 1.8 mm tall so it fits beside the USB-C
@@ -1083,8 +1100,9 @@ it is listed here. Each line points to the doc that holds the evidence. This lis
   2. Download the TDK per-part PDFs for every TDK code (`2026-12-05-mcu-passives.md` §8 item 1).
   3. TDK's hot Isat for the SMPS inductor L1 TFM252012ALMA2R2MTAA, or a bench measurement (`2026-12-05-mcu-passives.md` §8 item 5).
   4. Ask Molex which rating the 201267-0005 has, +85 or +105 °C (`2026-12-05-mcu-usb-c-parts.md` §0, §7 item 4).
-  5. Check LSEDRV = 11 against the ABS07AIG's 0.5 µW drive-level maximum before firmware uses drive level 11 when hot (§5;
-     `2026-12-05-mcu-crystal-research.md`, firmware notes).
+  5. Check LSEDRV = 11 against the ABS07AIG's 0.5 µW drive-level maximum before firmware uses drive level 11 ~~when hot~~ (§5;
+     `2026-12-05-mcu-crystal-research.md`, firmware notes). The owner's ruling of 2026-12-11 drops "when hot": one setting
+     for all temperatures (§5, D5).
   6. Save Coilcraft's XAL5030 land-pattern drawing by hand. Coilcraft's site refuses automated downloads; the KiCad footprint is
      KiCad's bundled one, which agrees with EasyEDA and a quoted Coilcraft figure.
 
@@ -1140,7 +1158,9 @@ it is listed here. Each line points to the doc that holds the evidence. This lis
       (AN2867 §3.5.2). Pass: at most 2.04 V peak to peak.
     - **No series resistor.** Y2, C35 and C36 are the only parts on the two oscillator nets (`kicad/connections.csv`), so
       there is no pad for the series resistor of AN2867 §3.5.3. The LSEDRV setting is the only control.
-    - **A change while the oscillator runs** is in question: §5, D5 has the two ST passages and the proposal.
+    - **A change while the oscillator runs** is in question between two ST documents. The owner's ruling of 2026-12-11
+      keeps firmware clear of the question: one setting, written before the LSE starts (§5, D5, which also has the two
+      ST passages).
   - **To-do 6, XAL5030 land pattern.** The committed sheet has no dimension or land-pattern drawing: its four pages hold
     ratings, curves and packaging. By hand: from Coilcraft's XAL5030 page, save the drawing with the recommended land
     pattern as `datasheets/XAL5030-land-pattern_Coilcraft.pdf`. The layout agent then checks the KiCad footprint

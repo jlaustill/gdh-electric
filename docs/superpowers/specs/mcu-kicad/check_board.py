@@ -2577,6 +2577,7 @@ PIN_ONE_REACH = 1.5  # mm from the MCU's pin 1 pad centre to its silkscreen mark
 BUTTON_LABEL_REACH = 3.0  # mm from a button's courtyard to its name
 NOTE_REACH = 8.0  # mm from the VREF+ resistor's centre to its note
 USB_ONLY_TEXT = "USB-only: use the GND holes"  # footprint doc §9 D2
+OUTPUT_ONLY_NOTE = "3V3 is an output:\ndo not connect another supply"  # power-path doc §3.4 [user, 2026-12-11]
 ORDER_NOTES_HEADING = "## Notes for the order"
 
 
@@ -2751,11 +2752,12 @@ def name_text_for(texts, signal, point):
 
 
 def check_silkscreen(board, netlist, report):
-    """Task 10 Step 1: the module name and version; the rail-end names; RAIL GND; the USB-only note; the VREF+ resistor's
-    note; RESET and BOOT0 at the buttons; every hole's name on the bottom beside it (the owner's question 7 answer: the
-    name nearer the holes is the inner row's), and on the top where it fits (reported); the MCU's pin-1 mark; no
-    silkscreen on a pad or a hole; all silkscreen inside the board outline (a text past the edge prints on the panel or
-    is cut) [Task 11 ruling]; every text within the fab's height and line limits; every reference designator on F.Fab."""
+    """Task 10 Step 1: the module name and version; the rail-end names; RAIL GND; the USB-only note; the 3V3 output note
+    on the bottom [user, 2026-12-11]; the VREF+ resistor's note; RESET and BOOT0 at the buttons; every hole's name on
+    the bottom beside it (the owner's question 7 answer: the name nearer the holes is the inner row's), and on the top
+    where it fits (reported); the MCU's pin-1 mark; no silkscreen on a pad or a hole; all silkscreen inside the board
+    outline (a text past the edge prints on the panel or is cut) [Task 11 ruling]; every text within the fab's height
+    and line limits; every reference designator on F.Fab."""
     import pcbnew
     rules = design_sources.read_fabrication_rules()
     minimum_height = float(rules[(design_sources.FABRICATION_LIMIT, "silkscreen text height")])
@@ -2775,6 +2777,9 @@ def check_silkscreen(board, netlist, report):
     for wanted in ("in line", "half pitch", "RAIL GND", USB_ONLY_TEXT):
         if wanted not in values:
             missing.append(wanted)
+    output_note = normalised(OUTPUT_ONLY_NOTE)
+    if output_note not in [value for _, value, _ in silk_texts(board, pcbnew.B_SilkS)]:
+        missing.append(f"'{output_note}' on the bottom")
     reference_resistor = designator_for("Link from VDDA to MCU VREF+")
     resistor_centre = footprint_center(footprints[reference_resistor])
     if not any(reference_resistor in value and "VREF+" in value and "remove" in value.lower()
@@ -2814,8 +2819,9 @@ def check_silkscreen(board, netlist, report):
     on_top = sum(1 for number, signal, side, row, point in holes if name_text_for(top, signal, point) is not None)
     report.info(f"hole names on the top silkscreen, where they fit (owner's question 7): {on_top} of {len(holes)}")
     report.check(not missing, f"silkscreen holds the module name and version, the rail-end names, RAIL GND, "
-                              f"'{USB_ONLY_TEXT}', the {reference_resistor} note, RESET and BOOT0, all {len(holes)} hole "
-                              f"names on the bottom, the pin-1 mark (missing: {missing or 'none'})")
+                              f"'{USB_ONLY_TEXT}', '{output_note}' on the bottom, the {reference_resistor} note, RESET "
+                              f"and BOOT0, all {len(holes)} hole names on the bottom, the pin-1 mark "
+                              f"(missing: {missing or 'none'})")
     # nothing on a pad or a hole; text sizes
     pads = [(str(footprint.GetReference()), pad) for footprint in board.GetFootprints() for pad in footprint.Pads()]
     pad_boxes = [(owner, pad, document_box(pad.GetBoundingBox())) for owner, pad in pads]

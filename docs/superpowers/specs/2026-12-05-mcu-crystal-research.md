@@ -66,8 +66,10 @@ At 40 MHz every common rate divides straight off the crystal; at 25 MHz the FD r
 | Epson FC-13A 9.0 pF (X1A0000910005) | 3215 | 9 pF | 70 kΩ | 0.9 | 1.163 → 10 | LCSC C255869 968 |
 
 - **Decision D5 [user, 2026-12-06]:** the ABS07AIG stays as a documented exception (+125 °C in a ≈ 133–143 °C zone). Firmware enables the LSE clock
-  security fallback and sets LSEDRV = 11 when hot. The search for a 150 °C 32.768 kHz crystal or an AEC-Q100 MEMS 32 kHz oscillator is finished: none found, so the ABS07AIG
+  security fallback ~~and sets LSEDRV = 11 when hot~~. The search for a 150 °C 32.768 kHz crystal or an AEC-Q100 MEMS 32 kHz oscillator is finished: none found, so the ABS07AIG
   stays (section "LSE above +125 °C: search result (2026-12-06)" below; footprint doc §5, §9) [Final review fix, 2026-12-06].
+  **Ruled [user, 2026-12-11]:** one LSEDRV setting for all temperatures, written before the LSE starts: 10 until the bench measurement passes at 11, cold and hot, and 11 after that (footprint doc §5, D5, which quotes the owner's answer). This
+  replaces the struck words.
 - **CL 7 pF at LSEDRV = 10 gives about 2× ESR headroom on every part.** That is the rugged default. 6 pF at
   LSEDRV = 01 passes, but with 1–30 % headroom, mostly against 25 °C ESR figures.
 - **ESR maximums are stated under different conditions.** Abracon states its maximum over the full −40…+125;
@@ -107,7 +109,7 @@ has both an AEC qualification and a ≥ +150 °C rating. **ABS07AIG stays.**
 - **Firmware notes:**
   - The LSE clock security system detects a dead LSE in Run, Stop and Standby, but not in VBAT mode (RM0468 §8.5.3).
   - **Open check:** does LSEDRV = 11 stay within ABS07AIG's 0.5 µW drive-level maximum? Verify before the firmware
-    uses drive level 11 when hot.
+    uses drive level 11 ~~when hot~~.
   - **The open check, analysed [analysis, 2026-12-11]** (`mcu-calculations/lse_crystal_drive_level.py`, with tests). It
     stays open as a bench measurement:
     - ST gives no oscillation amplitude for the LSE. DS13311 Table 38 gives Gm_crit_max and a typical supply current only.
@@ -128,7 +130,10 @@ has both an AEC qualification and a ≥ +150 °C rating. **ABS07AIG stays.**
   - **Setting LSEDRV [analysis, 2026-12-11]:** RM0468 Rev 3 p. 322 says "The driving capability must be set before
     enabling the LSE oscillator." AN2867 Rev 25 Table 5 lists the H7's LSE as "modifiable on the fly (dynamically)". The
     two disagree. With the LSE clock security system on, firmware cannot stop the LSE to change the setting (RM0468
-    §8.5.3, p. 325: LSECSSON clears only after a backup-domain reset or an LSE failure). The proposal, one setting
-    written before the LSE starts, is in the footprint doc §5 (D5) **[proposed, 2026-12-11]**.
+    §8.5.3, p. 325: LSECSSON clears only after a backup-domain reset or an LSE failure). ~~The proposal, one setting
+    written before the LSE starts, is in the footprint doc §5 (D5) **[proposed, 2026-12-11]**.~~
+    **Ruled [user, 2026-12-11]:** the owner took the proposal. Firmware uses one setting for all temperatures and
+    writes it before the LSE starts: 10 until the bench measurement passes at 11, cold and hot, and 11 after that
+    (footprint doc §5, D5).
 - **Fallback, not recommended:** clock the RTC from the HSE (ECS crystal, −40…+150 °C, AEC-Q200) at 40 MHz / 50
   = 800 kHz through RTCPRE. It loses timekeeping in VBAT, Stop and Standby.

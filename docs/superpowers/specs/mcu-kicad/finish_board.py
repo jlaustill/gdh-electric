@@ -5,12 +5,13 @@ Deletes group stage:finished, then adds again, in that group and locked:
   - the outer GND fills: on L1 at each crystal guard and over the power area (the +y side of the copper-free strip); on
     L4 over the whole board, which the strip's rule area splits (power-path doc §3.7 constraint 3);
   - the silkscreen: every hole's signal name on the bottom beside it (the name nearer the holes is the inner row's) and
-    on the top where it fits (the owner's question 7 answer); the module name and version; the USB-only note; the VREF+
-    link resistor's note; RESET and BOOT0 at the buttons;
+    on the top where it fits (the owner's question 7 answer); the module name and version; the USB-only note; the 3V3
+    output note on the bottom [user, 2026-12-11]; the VREF+ link resistor's note; RESET and BOOT0 at the buttons;
   - fabrication-notes.md's order notes as text on User.Comments.
 It also places each part's reference designator on the silkscreen where it fits without touching a pad, a hole or other
-silkscreen, and hides it where it does not (it stays on F.Fab). Then it fills every zone and saves. Every placement is searched from
-fixed candidates, so a rerun gives the same board. Dedicated to the public domain under CC0 1.0.
+silkscreen, and hides it where it does not (it stays on F.Fab). Then it fills every zone and saves. Every placement is
+searched from fixed candidates, and a board that still holds the group is first saved without it and finished by a new
+process, so a rerun gives the same file. Dedicated to the public domain under CC0 1.0.
 
 Usage:
     /usr/bin/python3 -I -B finish_board.py [--board PATH]
@@ -20,6 +21,7 @@ Needs KiCad 9.0.9's pcbnew module (/usr/bin/python3).
 import argparse
 import math
 import pathlib
+import subprocess
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -46,7 +48,9 @@ SILK_MARGIN = 0.15  # mm kept between a placed text and any pad, hole, courtyard
 EDGE_MARGIN = 0.4  # mm from the board edge (the copper-to-edge design value; KiCad's silk-to-edge check)
 REFERENCE_GAP = 0.15  # mm from a part's courtyard to its reference designator
 LEGEND = ("Names beside the holes:", "inner row nearest,", "outer row beyond")
-BLOCK_TOP = 12.0  # mm: y where the bottom's middle block (name, version, legend, USB-only note) starts downward
+BLOCK_TOP = 12.0  # mm: y where the bottom's middle block (name, version, legend, the two notes) starts downward
+BLOCK_GAP = 0.5  # mm between two texts of the block
+BLOCK_STEP, BLOCK_STEPS = 0.25, 80  # mm a text of the block moves down at a time past what is in its way; how often
 REFERENCE_NOTE = "{designator} links VREF+\nto VDDA: remove it\nbefore driving an\nexternal reference"
 
 
@@ -125,6 +129,22 @@ def place_first(board, router, space, value, layer, size, centres, angle=0.0):
             space.take(box)
             return box
     return None
+
+
+def place_in_block(board, router, space, value, size, y):
+    """Add value on the bottom, centred on the board's middle line, with its top at y (document mm) or as far below y
+    as it must go to fit. The top of one line is counted from the text's nominal height, the top of several lines from
+    their drawn height. Returns the y for the next text of the block."""
+    import pcbnew
+    height = size[1]
+    if "\n" in value:
+        box = box_of(new_text(board, value, pcbnew.B_SilkS, size))
+        height = box[3] - box[2]
+    box = place_first(board, router, space, value, pcbnew.B_SilkS, size,
+                      [(0.0, y - height / 2 - step * BLOCK_STEP) for step in range(BLOCK_STEPS)])
+    if box is None:
+        raise SystemExit(f"'{value}' does not fit on the bottom")
+    return box[2] - BLOCK_GAP
 
 
 def around(box, width, height, gap, steps=(0.0, -0.25, 0.25, -0.5, 0.5)):
@@ -322,13 +342,9 @@ def add_silkscreen(board, router, board_box):
     version = design_sources.KICAD_DIRECTORY.parent.name
     blocks = [("GDH Electric", TITLE_SIZE), (f"{design_sources.PROJECT_NAME} {version}", TITLE_SIZE)] + \
         [(line, LABEL_SIZE) for line in LEGEND] + [(check_board.USB_ONLY_TEXT, LABEL_SIZE)]
-    y = BLOCK_TOP
+    block_end = BLOCK_TOP
     for value, size in blocks:
-        box = place_first(board, router, bottom, value, pcbnew.B_SilkS, size,
-                          [(0.0, y - size[1] / 2 - step * 0.25) for step in range(80)])
-        if box is None:
-            raise SystemExit(f"'{value}' does not fit on the bottom")
-        y = box[2] - 0.5
+        block_end = place_in_block(board, router, bottom, value, size, block_end)
     # the VREF+ link resistor's note, the button names: the top where they fit, else the bottom under the part
     resistor = designator_for("Link from VDDA to MCU VREF+")
     note = REFERENCE_NOTE.format(designator=resistor)
@@ -348,6 +364,9 @@ def add_silkscreen(board, router, board_box):
     # then the top's hole names where they fit, then the references in what room is left
     top_names = place_hole_names(board, router, top, pcbnew.F_SilkS, required=False, reach=TOP_NAME_REACH)
     shown, hidden = place_references(board, top)
+    # the 3V3 output note ends the bottom's middle block. It is made after every other silkscreen text, so that those
+    # texts keep the UUIDs that they had before the note existed [user, 2026-12-11]
+    place_in_block(board, router, bottom, check_board.OUTPUT_ONLY_NOTE, LABEL_SIZE, block_end)
     return {"bottom names": names, "top names": top_names, "placed": placed, "references shown": len(shown),
             "references hidden": len(hidden)}
 
@@ -449,6 +468,24 @@ def add_order_notes(board, router, board_box):
     router.items.append(note)
 
 
+def holds_finished_group(path):
+    """True when the board file at path holds group stage:finished. The file is read as text: pcbnew mints UUIDs when
+    it reads a board."""
+    return f'(group "{FINISHED_GROUP}"' in pathlib.Path(path).read_text(encoding="utf-8")
+
+
+def save_unfinished(path):
+    """Save the board at path without group stage:finished. A group that is still in the file stops the run: main()
+    would start a new process for it without end."""
+    import pcbnew
+    board = pcbnew.LoadBoard(str(path))
+    route_critical.delete_group(board, FINISHED_GROUP)
+    if not pcbnew.SaveBoard(str(path), board):
+        raise SystemExit(f"could not save {path}")
+    if holds_finished_group(path):
+        raise SystemExit(f"group {FINISHED_GROUP} is still in {path}")
+
+
 def board_box(board):
     import pcbnew
     outline = [item for item in board.GetDrawings() if item.GetLayer() == pcbnew.Edge_Cuts][0]
@@ -460,10 +497,18 @@ def main(arguments=None):
     parser = argparse.ArgumentParser(description="Add the outer fills, silkscreen and order notes.")
     parser.add_argument("--board", type=pathlib.Path, default=route_critical.BOARD_PATH)
     options = parser.parse_args(arguments)
+    if holds_finished_group(options.board):
+        # KiCad mints a UUID for every item it reads, and the seed below is set before the read, as in every stage. The
+        # old group's items would shift each UUID that this run gives. So the board is saved without the group and a
+        # new process finishes it: the result is the file that the stage gives on a board the earlier stages just
+        # laid [finding, 2026-12-11]
+        save_unfinished(options.board)
+        return subprocess.call([sys.executable, "-I", "-B", str(pathlib.Path(__file__).resolve()),
+                                "--board", str(options.board)])
     design_sources.seed_uuids("finish_board")  # the same UUIDs every run [Task 10 ruling]
     import pcbnew
     board = pcbnew.LoadBoard(str(options.board))
-    route_critical.delete_group(board, FINISHED_GROUP)
+    route_critical.delete_group(board, FINISHED_GROUP)  # the step above left none: no board is finished twice
     router = route_critical.Router(board, "", group_name=FINISHED_GROUP)
     outline = board_box(board)
     add_fills(board, router, outline)

@@ -68,11 +68,11 @@ assembler fits no pins. You fit them to suit your breadboard.
 - The module does not limit its USB current to 500 or 900 mA. At its own peak, with 500 mA taken from the 3V3
   hole, it draws up to about 0.74 A from VBUS, which is more than a default USB 2.0 port supplies. The switch on
   VBUS is fault protection that limits at 1.88 to 2.29 A.
-- Do not tie another supply to the 3V3 hole. The regulator pushes up to its current limit, 4 to 5.5 A, into a
-  supply that sits below its 3.322 V set point, and only thermal shutdown ends that. A nominal 3.3 V supply is
-  below that set point about half the time. The module is designed to survive a supply that holds the hole at up
-  to 3.6 V. By inference from the regulator's datasheet, the regulator then stops switching, and two bench tests
-  check that.
+- **3V3 is an output: do not connect another supply.** The same sentence is on the bottom of the board, under
+  the USB-only one. The regulator pushes up to its current limit, 4 to 5.5 A, into a supply that sits below its
+  3.322 V set point, and only thermal shutdown ends that. A nominal 3.3 V supply is below that set point about
+  half the time. The module is designed to survive a supply that holds the hole at up to 3.6 V. By inference
+  from the regulator's datasheet, the regulator then stops switching, and two bench tests check that.
 - A rail-ground MOSFET that fails open goes unnoticed. Two MOSFETs in parallel carry the rail ground, and the
   module has no circuit that detects the loss of one.
 
@@ -196,9 +196,10 @@ With a debug probe, use the six debug holes, R outer 16 to 21.
    is below 98 °C. Step the clock down as the reading rises, and hold the reading at or below 133 °C. At 125 °C
    ambient, worst-case silicon manages about 170 MHz with no margin.
 3. Write LSEDRV, the drive setting of the 32.768 kHz oscillator (LSE), before you enable the LSE. The reference
-   manual requires that order (RM0468 Rev 3, p. 322). Use 10 (medium high), and do not use 11 until the
-   drive-level check under [Test status](#test-status) passes. Then enable the LSE clock security system. ST's
-   application note AN5419 Rev 3 has the LSEDRV encoding swapped, so follow RM0468.
+   manual requires that order (RM0468 Rev 3, p. 322). Then enable the LSE clock security system. Use one LSEDRV
+   setting at every temperature: 10 (medium high). Do not use 11 until the drive-level check under
+   [Test status](#test-status) passes at 11. ST's application note AN5419 Rev 3 has the LSEDRV encoding swapped,
+   so follow RM0468.
 4. Leave the voltage reference buffer (VREFBUF) off while R1 is on the board.
 
 ## Ratings and exceptions
@@ -233,7 +234,8 @@ These tests are mandatory on the first boards:
 
 Other open checks:
 
-- The swing at the 32.768 kHz oscillator pin OSC32_IN, at LSEDRV 10 and 11. It gives the crystal's drive level.
+- The swing at the 32.768 kHz oscillator pin OSC32_IN, at LSEDRV 10 and 11, at 25 °C and hot. It gives the
+  crystal's drive level.
   Pass: at most 2.04 V peak to peak ([calculation](../../../docs/superpowers/specs/mcu-calculations/lse_crystal_drive_level.py)).
 - The saturation current of the two inductors at 125 °C, from the makers' data or a measurement.
 - USB_POWER_GOOD and USB_FAULT with no USB power.

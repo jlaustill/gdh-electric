@@ -563,7 +563,7 @@ The TPS6290x-Q1 passes Focus 4 with no output-OVP low-side turn-on: a grep of th
 | −5.5 V on VIN (Focus 3) | **Pass by construction:** the ORed node never goes below 0 V | §2.3, §2.5 |
 | Output driven to 3.6 V, input present (Focus 4) | **Pass by inference [analysis, bench item 2].** Details below this table | p. 5, 6, 16, 21 |
 | Output driven to 3.6 V, no input (Focus 4) | **[analysis, bench]**. Details below this table | p. 5, 6, 14, 18 |
-| Output driven *below* the set point | With ±1.5 % accuracy, a "3.3 V" supply is below the 3.322 V set point about half the time. The regulator then sources up to its current limit (TPS62903: 4–5.5 A; TPS62902: 2.7–3.9 A; p. 6) into that supply, drawing about 3 A from the input; the TPS25940 limit may act first on USB. This favours TPS62902. **Silkscreen [proposed]: "3V3 OUT — do not connect another supply"** | p. 6 |
+| Output driven *below* the set point | With ±1.5 % accuracy, a "3.3 V" supply is below the 3.322 V set point about half the time. The regulator then sources up to its current limit (TPS62903: 4–5.5 A; TPS62902: 2.7–3.9 A; p. 6) into that supply, drawing about 3 A from the input; the TPS25940 limit may act first on USB. This favours TPS62902. **Silkscreen [proposed]: "3V3 OUT — do not connect another supply"** **Decided [user, 2026-12-11: "add it"]: the bottom silkscreen says "3V3 is an output: do not connect another supply" (`kicad/fabrication-notes.md`, "Silkscreen").** | p. 6 |
 
 **Output driven to 3.6 V, input present.**
 - In power-save mode the device runs in PFM while the inductor current is discontinuous (p. 21).
