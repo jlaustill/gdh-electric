@@ -474,11 +474,16 @@ def parse_pin_map(document_text):
     return rows
 
 
-def parse_board_view(document_text):
-    """The 28-row board view: | Position | y | L outer | L inner | R inner | R outer |."""
+BOARD_VIEW_HEADER = "| Position | y (mm) | L outer |"
+BOARD_VIEW_COLUMNS = [("L", "outer"), ("L", "inner"), ("R", "inner"), ("R", "outer")]
+
+
+def parse_board_view(document_text, header=BOARD_VIEW_HEADER, first_signal_column=2):
+    """The 28-row board view: | Position | y | L outer | L inner | R inner | R outer |, as {hole: (name, has the (TT)
+    mark)}. None when no line starts with `header`. A table without the y column (the module README's) has its first
+    signal in column 1."""
     lines = document_text.split("\n")
-    header_index = next((index for index, line in enumerate(lines)
-                         if line.startswith("| Position | y (mm) | L outer |")), None)
+    header_index = next((index for index, line in enumerate(lines) if line.startswith(header)), None)
     if header_index is None:
         return None
     view = {}
@@ -487,11 +492,21 @@ def parse_board_view(document_text):
             break
         cells = [cell.strip().strip("*") for cell in line.strip().strip("|").split("|")]
         position = int(cells[0])
-        for (side, row), cell in zip([("L", "outer"), ("L", "inner"), ("R", "inner"),
-                                      ("R", "outer")], cells[2:6]):
+        for (side, row), cell in zip(BOARD_VIEW_COLUMNS, cells[first_signal_column:first_signal_column + 4]):
             parts = cell.split(" ")
             view[(side, row, position)] = (parts[0].strip("*"), "(TT)" in parts[1:])
     return view
+
+
+def board_view_differences(view, rows, holes):
+    """(mismatches, wrong marks) of a board view against the pin map rows, over `holes`: the holes whose name in the
+    view is not the pin map's signal, and the holes of the view whose (TT) mark is not the pin map's TT structure."""
+    table_signals = {(row["side"], row["row"], row["position"]): row["signal"] for row in rows}
+    structures = {(row["side"], row["row"], row["position"]): row["structure"] for row in rows}
+    mismatches = [hole for hole in holes if (view.get(hole) or (None,))[0] != table_signals.get(hole)]
+    wrong_marks = [f"{view[hole][0]} {hole[0]} {hole[1]} {hole[2]}" for hole in holes
+                   if hole in view and view[hole][1] != structures.get(hole, "").startswith("TT")]
+    return mismatches, wrong_marks
 
 
 # ---------------------------------------------------------------- checks
@@ -821,15 +836,9 @@ def main():
     # Board view agrees with the table.
     view = parse_board_view(document_text)
     if view is not None:
-        table_signals = {(row["side"], row["row"], row["position"]): row["signal"] for row in rows}
-        mismatches = [hole for hole in all_holes
-                      if (view.get(hole) or (None,))[0] != table_signals.get(hole)]
+        mismatches, wrong_marks = board_view_differences(view, rows, all_holes)
         report.check(not mismatches, "board view agrees with the 112-row table"
                      + (f"; mismatches: {sorted(mismatches)}" if mismatches else ""))
-        structures = {(row["side"], row["row"], row["position"]): row["structure"] for row in rows}
-        wrong_marks = [f"{view[hole][0]} {hole[0]} {hole[1]} {hole[2]}" for hole in all_holes
-                       if hole in view
-                       and view[hole][1] != structures.get(hole, "").startswith("TT")]
         report.check(not wrong_marks, "board view marks (TT) on exactly the TT holes of the table"
                      + (f"; wrong: {wrong_marks}" if wrong_marks else ""))
 

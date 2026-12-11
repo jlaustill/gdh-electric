@@ -108,5 +108,27 @@ has both an AEC qualification and a ≥ +150 °C rating. **ABS07AIG stays.**
   - The LSE clock security system detects a dead LSE in Run, Stop and Standby, but not in VBAT mode (RM0468 §8.5.3).
   - **Open check:** does LSEDRV = 11 stay within ABS07AIG's 0.5 µW drive-level maximum? Verify before the firmware
     uses drive level 11 when hot.
+  - **The open check, analysed [analysis, 2026-12-11]** (`mcu-calculations/lse_crystal_drive_level.py`, with tests). It
+    stays open as a bench measurement:
+    - ST gives no oscillation amplitude for the LSE. DS13311 Table 38 gives Gm_crit_max and a typical supply current only.
+    - With the crystal at its rated load, drive level = gm_crit × Vpp² / 8, where Vpp is the peak-to-peak voltage at
+      OSC32_IN. That is 0.5 µW at **2.04 V** for the guaranteed 80 kΩ and at 1.91 V for the 92 kΩ estimate above. The
+      0.1 µW typical figure is at 0.91 V.
+    - AN2867 Rev 25 §3.5.2 as ST prints it counts CL1 + Cs/2 = 7.25 pF at the pin, where the rated load puts
+      2 × CL = 14 pF there. By ST's formula a swing as large as the 3.6 V supply gives 0.42 µW (0.48 µW at 92 kΩ), so no
+      setting could exceed 0.5 µW. The two figures differ 3.7 times. The pass limit uses the stricter one. The script's
+      docstring gives the reason.
+    - An estimate from ST's typical LSE current (290 / 390 / 550 / 900 nA) keeps the drive level inside 0.5 µW at
+      LSEDRV = 00 and 01. At 10 and 11 it does not exclude a swing above 2.04 V [inferred: typical current, ideal
+      amplifier].
+    - **Bench check:** measure the swing at OSC32_IN at LSEDRV = 10 and at 11, at 25 °C and hot, with a probe of at most
+      1 pF. ST recommends 0.1 pF for the LSE (AN2867 §3.5.2). Pass: at most 2.04 V peak to peak. Until it passes,
+      firmware stays at LSEDRV = 10.
+    - The board has no pad for a series resistor (AN2867 §3.5.3), so the LSEDRV setting is the only control.
+  - **Setting LSEDRV [analysis, 2026-12-11]:** RM0468 Rev 3 p. 322 says "The driving capability must be set before
+    enabling the LSE oscillator." AN2867 Rev 25 Table 5 lists the H7's LSE as "modifiable on the fly (dynamically)". The
+    two disagree. With the LSE clock security system on, firmware cannot stop the LSE to change the setting (RM0468
+    §8.5.3, p. 325: LSECSSON clears only after a backup-domain reset or an LSE failure). The proposal, one setting
+    written before the LSE starts, is in the footprint doc §5 (D5) **[proposed, 2026-12-11]**.
 - **Fallback, not recommended:** clock the RTC from the HSE (ECS crystal, −40…+150 °C, AEC-Q200) at 40 MHz / 50
   = 800 kHz through RTCPRE. It loses timekeeping in VBAT, Stop and Standby.

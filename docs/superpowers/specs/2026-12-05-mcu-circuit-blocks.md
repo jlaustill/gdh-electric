@@ -269,6 +269,9 @@ Trade-offs the owner weighed before the 2026-12-06 decision above (kept as the r
   (decision D5 [user, 2026-12-06], footprint doc §5). RM0468 (RCC_BDCR, "10: Medium high drive") and DS Table 38 agree.
   **AN5419 Rev 3 §3.2 (p. 26) has the encoding swapped** ("10: Medium low drive, 01: Medium high drive").
   Follow RM0468.
+  **Before firmware uses 11 [analysis, 2026-12-11]:** the crystal's drive level at 11 is not measured yet, and RM0468 Rev 3
+  p. 322 says "The driving capability must be set before enabling the LSE oscillator". See the footprint doc §5 (D5) and §9,
+  owner to-do 5.
 - **VREFBUF:** leave it off while the 47 Ω VREF+ resistor is fitted (§6.2).
 - **Thermal policy:** VOS0 only below a DTS reading of 98 °C (105 − 7 °C offset **[inferred]** from the
   selection doc's "same 7 °C margin"), throttle at a reading of 133 °C (selection doc §4.3; DS Table 14:

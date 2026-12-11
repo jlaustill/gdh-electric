@@ -155,6 +155,18 @@ Research and alternates: `2026-12-05-mcu-crystal-research.md`. Datasheets: `modu
   - Firmware enables the **LSE clock security system fallback**, and sets **LSEDRV = 11** when hot.
   - The search for a **150 °C 32.768 kHz crystal** or an **AEC-Q100 MEMS 32 kHz oscillator** is finished: **none found**, so the
     ABS07AIG stays [Task 7a-2 update]. Record: `2026-12-05-mcu-crystal-research.md` ("LSE above +125 °C: search result (2026-12-06)").
+  - **Two findings on "LSEDRV = 11 when hot" [analysis, 2026-12-11]** (owner to-do 5, §9). The owner's decision stands as written
+    until the owner rules on them:
+    - **The drive level is not shown on paper.** It is now a bench measurement with a pass limit: at most 2.04 V peak to peak
+      at OSC32_IN. Until it passes, firmware stays at LSEDRV = 10.
+    - **ST's documents disagree on a change while the oscillator runs.** RM0468 Rev 3 p. 322: "The driving capability must be
+      set before enabling the LSE oscillator." AN2867 Rev 25 Table 5 lists the H7's LSE with the oscillators whose
+      transconductance is "modifiable on the fly (dynamically)". With the LSE clock security system on, firmware cannot stop
+      the LSE to change the setting: LSECSSON clears only after a backup-domain reset or an LSE failure (RM0468 §8.5.3,
+      p. 325).
+    - **Proposed [proposed, 2026-12-11]:** one setting for all temperatures, written before the LSE starts. It is 11 if the
+      bench measurement passes at 11, cold and hot. If it does not pass, it is 10, which meets ST's start-up condition up
+      to 142 kΩ.
 
 ## 6. Power input **[user, 2026-12-05]**
 
@@ -202,6 +214,8 @@ Research and alternates: `2026-12-05-mcu-crystal-research.md`. Datasheets: `modu
   stays (§5, §9).
 - **Open check (D5):** does LSEDRV = 11 stay within the ABS07AIG's 0.5 µW drive-level maximum? Verify before firmware uses drive
   level 11 when hot (`2026-12-05-mcu-crystal-research.md`, firmware notes) [Final review fix, 2026-12-06]. It is owner to-do 5 in §9.
+  **Analysed [analysis, 2026-12-11]:** published figures do not settle it. It is now a bench measurement with a pass limit, and
+  the change "when hot" meets a conflict between two ST documents (§5, D5; §9, to-do 5).
 - Circuit-blocks §6.6 decided **[user, 2026-12-06]**: one ESD diode each on NRST and BOOT0, at the buttons. **Part decided [user,
   2026-12-06, D7 (b)]: ESDA6V1LY on both, D5 on NRST and D6 on BOOT0**, so the BOOT0 hole is limited to 0–5 V (§8 BOOT0 note, §9).
   The BOM carries option (b) in one row [Task 7c, 2026-12-06]; option (a), ESDA14V2LY on BOOT0, is the record (circuit-blocks §6.6).
@@ -925,6 +939,8 @@ it is listed here. Each line points to the doc that holds the evidence. This lis
   hot. The search for a 150 °C crystal or an AEC-Q100 MEMS oscillator is **finished: none found**, so the ABS07AIG stays
   (`2026-12-05-mcu-crystal-research.md`, "LSE above +125 °C: search result (2026-12-06)"). See also §5. **Open check:** LSEDRV = 11
   against the ABS07AIG's 0.5 µW drive-level maximum, to verify before firmware uses drive level 11 (owner to-do 5 below).
+  **Analysed [analysis, 2026-12-11]:** it is a bench measurement, at most 2.04 V peak to peak at OSC32_IN. Firmware stays at
+  LSEDRV = 10 until it passes, and sets LSEDRV before it enables the LSE (to-do 5 below; §5, D5).
 - **Buttons: no AEC-Q200 tactile switch exists.** C&K KSC623J LFG (gold contacts, −40…+125 °C) is used. See `2026-12-05-mcu-button-parts.md` "Result in four lines" and §7.
 - **BOOT0 hole: 0–5 V [user, 2026-12-06, D7 (b)].** NRST and BOOT0 each carry an ESDA6V1LY (D5, D6). The BOOT0 pin is rated 0–9 V,
   but D6 conducts above about 5.9 V: a stiff source above that destroys it, probably short, which holds BOOT0 low, and the board still
@@ -1071,6 +1087,64 @@ it is listed here. Each line points to the doc that holds the evidence. This lis
      `2026-12-05-mcu-crystal-research.md`, firmware notes).
   6. Save Coilcraft's XAL5030 land-pattern drawing by hand. Coilcraft's site refuses automated downloads; the KiCad footprint is
      KiCad's bundled one, which agrees with EasyEDA and a quoted Coilcraft figure.
+
+  **Status of the six to-dos [to-do review, 2026-12-11].** All six stay open. To-do 5 is analysed and has a pass limit. The
+  other five need a person at a browser, or the first board.
+  - **The makers' sites still refuse automated requests.** A request with a browser User-Agent got HTTP 403 from coilcraft.com
+    (a Cloudflare challenge page) and from product.tdk.com ("Access Denied"), and no answer from molex.com. st.com answered.
+    This attempt downloaded nothing for to-dos 1, 2, 3, 4 and 6.
+  - **To-do 1, L2 hot Isat.** The committed sheet (Coilcraft Document 908, revised 02/26/26, four pages) has no Isat against
+    temperature. Its page 1 links "Click for temperature derating information" to Coilcraft's web tool. By hand: open that
+    tool for XAL5030-222, read Isat (30 % drop) at 125 °C, and save the curve as
+    `datasheets/XAL5030-222MEC-derating_Coilcraft.pdf`. Pass: at least 5.6 A at 125 °C, which lets heat cut the 9.2 A by at
+    most 39 % (power-path §3.6). Without the curve: measure inductance against DC current at 125 °C on the first board.
+  - **To-do 2, TDK capacitor sheets.** The BOM has ten TDK capacitor codes (IDs 19 to 25, 37, 42 and 43). Each of their files
+    in `datasheets/` is the same TDK catalog ("Automotive grade, high temperature application", April 2019, 16 pages), byte
+    for byte. By hand: for each code, open `product.tdk.com/en/search/capacitor/ceramic/mlcc/info?part_no=<code>`, use
+    "Save Page as PDF", and save it over the file of that code. Keep one copy of the catalog under its own name: the passives
+    doc cites its pages. The codes: CGA6P3X8R1C106K250AB, CGA5L3X8R1E225K160AB, CGA4J3X8R1C105K125AB, CGA3E2NP01H221J080AA,
+    CGA3E2NP01H080D080AA, CGA3E2NP01H050C080AA, CGA6P1X8L1C226M250AC, CGA6P1X8R1E106K250AC, CGA6M1X8R1E685K200AC and
+    CGA3E2NP01H222J080AA.
+  - **To-do 3, L1 hot Isat.** TDK publishes no figure above 85 °C: "Please contact us for the rated current vs. temperature
+    characteristics (derating) at a product temperature of 85 °C or higher" (sheet p. 1). The question to send TDK: "For
+    TFM252012ALMA2R2MTAA, what is the saturation current Isat (inductance drop of 30 %) at a product temperature of 125 °C and
+    of 150 °C? A curve of inductance against DC current at those temperatures also answers it." Pass: at least 1.7 A at
+    125 °C, a derating of at most 39 % from the rated 2.8 A. Between 1.0 A and 1.7 A (at most 64 %) it needs the owner's
+    acceptance (passives doc §3). Without TDK's answer: the same bench measurement as to-do 1.
+  - **To-do 4, Molex rating.** The two committed Molex sheets still disagree: the part sheet gives −40 to +105 °C
+    (`2012670005_C565324.pdf`, p. 1) and the family datasheet gives −30 to +85 °C for series 201267
+    (`Molex-USB-Type-C-family_987651-4081.pdf`, p. 5). The committed customer drawing has no temperature note. Two sheets
+    name the deciding document: the part sheet lists "Product Specification 2012670005-000 (PDF)" on Molex's page for the
+    part, and note 3 of the drawing reads "PRODUCT SPEC REFER TO PS-201267-001". By hand: download the product
+    specification, read the operating temperature, and save it as `datasheets/2012670005-product-specification_Molex.pdf`
+    (to commit it is the owner's choice, as with the drawing). If it does not settle the figure, the question to send Molex:
+    "For part 2012670005, your part detail sheet gives an operating temperature of −40 to +105 °C and your USB Type-C family
+    datasheet 987651-4081 gives −30 to +85 °C for series 201267. Which range applies to this part?" The working value stays
+    +85 °C.
+  - **To-do 5, drive level at LSEDRV = 11 [analysis, 2026-12-11].** Calculation: `mcu-calculations/lse_crystal_drive_level.py`,
+    with tests.
+    - **No published figure settles it.** ST gives no oscillation amplitude for the LSE. DS13311 Table 38 gives Gm_crit_max and
+      a typical supply current only.
+    - **The pass limit.** With the crystal at its rated load, drive level = gm_crit × Vpp² / 8, where Vpp is the peak-to-peak
+      voltage at OSC32_IN. The crystal reaches its 0.5 µW maximum at **2.04 V** for the guaranteed 80 kΩ, and at 1.91 V for
+      the 92 kΩ estimated at 150 °C [inferred, crystal research doc]. Its 0.1 µW typical figure is at 0.91 V.
+    - **ST's own formula is less strict.** AN2867 Rev 25 §3.5.2 counts CL1 + Cs/2 = 7.25 pF at the pin, where the rated load
+      puts 2 × CL = 14 pF there. By ST's formula a swing as large as the 3.6 V supply gives 0.42 µW (0.48 µW at 92 kΩ), so
+      no setting could exceed 0.5 µW. The two figures differ 3.7 times. The pass limit uses the stricter one, and the
+      script's docstring gives the reason.
+    - **The supply current does not settle it.** An estimate from ST's typical LSE current keeps the drive level inside
+      0.5 µW at LSEDRV = 00 and 01. At 10 and 11 it does not exclude a swing above 2.04 V [inferred: typical current, ideal
+      amplifier].
+    - **The bench check.** On the first board, measure the swing at OSC32_IN at LSEDRV = 10 and at 11, at 25 °C and hot, with
+      a probe of at most 1 pF. ST recommends 0.1 pF for the LSE, because the pin is very sensitive to load capacitance
+      (AN2867 §3.5.2). Pass: at most 2.04 V peak to peak.
+    - **No series resistor.** Y2, C35 and C36 are the only parts on the two oscillator nets (`kicad/connections.csv`), so
+      there is no pad for the series resistor of AN2867 §3.5.3. The LSEDRV setting is the only control.
+    - **A change while the oscillator runs** is in question: §5, D5 has the two ST passages and the proposal.
+  - **To-do 6, XAL5030 land pattern.** The committed sheet has no dimension or land-pattern drawing: its four pages hold
+    ratings, curves and packaging. By hand: from Coilcraft's XAL5030 page, save the drawing with the recommended land
+    pattern as `datasheets/XAL5030-land-pattern_Coilcraft.pdf`. The layout agent then checks the KiCad footprint
+    `L_Coilcraft_XAL5030-XXX` against it.
 - **Mandatory bench tests.**
   - IEC 61000-4-2 ESD on a prototype, at the connector shell, VBUS, D+ and D− (`2026-12-05-mcu-usb-c-parts.md` §4).
   - 125 °C oven soak at 1.2 A out, 3V3 hole loaded (`2026-12-05-mcu-power-path-parts.md` §7 item 4). It decides whether the 225 mA figure

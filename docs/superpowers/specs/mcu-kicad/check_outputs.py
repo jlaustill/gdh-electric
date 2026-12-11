@@ -15,6 +15,8 @@ module-folder outputs. The groups run in this order and the check stops at the f
 - Outputs <-> schematic and board: a fresh export_outputs.py run compares equal with the committed files; the Edge.Cuts
   Gerber spans the fit-test.scad board size.
 - Docs <-> BOM: the row and placement counts of footprint doc section 9 ("BOM status") are BOM.csv's.
+- Docs <-> README: the module README's pin table is the footprint doc section 8 pin map, its BOM counts are
+  BOM.csv's, and every file it links to exists.
 - Datasheets: every BOM Datasheet path is a PDF that exists; every other PDF in datasheets/ is one the owner kept
   (fabrication-notes.md, "Datasheet folder convention": one copy per part, rejects deleted, two J1 files kept).
 - Hygiene: no scratch, home or SDD-workspace path in a file committed since the plan began; no __pycache__.
@@ -39,6 +41,7 @@ import zipfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import design_sources  # noqa: E402
+import check_pinmap  # noqa: E402  (design_sources puts mcu-footprint on the path)
 
 SCRIPTS = design_sources.SCRIPT_DIRECTORY
 FOOTPRINT_SCRIPTS = SCRIPTS.parent / "mcu-footprint"
@@ -51,6 +54,10 @@ KEPT_DATASHEETS = ("2012670005-customer-drawing_RS.pdf", "Molex-USB-Type-C-famil
 LOCAL_PATH = re.compile(rb"(/tmp/|/home/|\.superpowers/)[A-Za-z0-9_.-]")  # a path, not a pattern naming the prefix
 POSITION_TOLERANCE = 0.0005  # mm: placement.csv keeps three decimals
 BOM_STATUS = re.compile(r"\*\*BOM status:[^\n]*? has (\d+) rows and (\d+) placements")
+README_PATH = MODULE / "README.md"
+README_PIN_TABLE_HEADER = "| Position | L outer |"
+README_BOM_COUNTS = re.compile(r"`BOM\.csv` \| (\d+) rows, (\d+) placements")
+README_LINK = re.compile(r"\]\(([^)\s]+)\)")
 GERBER_FORMAT = re.compile(r"%FSLAX(\d)(\d)Y(\d)(\d)\*%")
 GERBER_OPERATION = re.compile(r"^(?:X(-?\d+))?(?:Y(-?\d+))?D0[123]\*$", re.MULTILINE)
 
@@ -151,6 +158,33 @@ def datasheet_problems(bom_rows, module_directory, kept=KEPT_DATASHEETS):
     neither = sorted(path.name for path in (module_directory / "datasheets").glob("*.pdf")
                      if path.name not in named and path.name not in kept)
     return {"missing": missing, "not a PDF": not_pdf, "neither": neither}
+
+
+def readme_pin_table_differences(readme_text, pin_rows):
+    """Where the module README's pin table departs from the pin map rows: a hole with another name or with none, and
+    a (TT) mark that is not the pin map's. A README without the table is one difference."""
+    view = check_pinmap.parse_board_view(readme_text, header=README_PIN_TABLE_HEADER, first_signal_column=1)
+    if view is None:
+        return ["no pin table"]
+    holes = {(row["side"], row["row"], row["position"]) for row in pin_rows} | set(view)
+    mismatches, wrong_marks = check_pinmap.board_view_differences(view, pin_rows, holes)
+    return [f"{side} {row} {position}" for side, row, position in sorted(mismatches)] + wrong_marks
+
+
+def readme_bom_counts(text):
+    """(rows, placements) from the module README's `BOM.csv` line. Raises ValueError when there is none."""
+    found = README_BOM_COUNTS.search(text)
+    if not found:
+        raise ValueError("no 'BOM.csv' line with row and placement counts")
+    return int(found.group(1)), int(found.group(2))
+
+
+def readme_missing_links(text, directory):
+    """The link and picture targets of the README that are files and do not exist, read from `directory`. A link to
+    a section of the page or to a web address is not a file."""
+    targets = sorted({target for target in README_LINK.findall(text)
+                      if not target.startswith("#") and "://" not in target})
+    return [target for target in targets if not (pathlib.Path(directory) / target.split("#")[0]).exists()]
 
 
 def run(command, cwd=None):
@@ -276,6 +310,20 @@ def check_docs_and_bom(scratch, report):
                  f"{len(bom_rows)} and {quantity}")
 
 
+def check_docs_and_readme(scratch, report):
+    group = "Docs <-> README"
+    text = README_PATH.read_text(encoding="utf-8")
+    differences = readme_pin_table_differences(text, design_sources.read_pin_map())
+    report.check(not differences, f"{group}: the README's pin table names every hole as the footprint doc section 8 "
+                                  f"pin map does, with its (TT) marks (differences: {differences or 'none'})")
+    bom_rows = design_sources.read_bill_of_materials()
+    counts = (len(bom_rows), sum(int(row["Quantity"]) for row in bom_rows))
+    report.check(readme_bom_counts(text) == counts,
+                 f"{group}: the README states {readme_bom_counts(text)} rows and placements; BOM.csv has {counts}")
+    missing = readme_missing_links(text, MODULE)
+    report.check(not missing, f"{group}: every file the README links to exists (missing: {missing or 'none'})")
+
+
 def check_datasheets(scratch, report):
     problems = datasheet_problems(design_sources.read_bill_of_materials(), MODULE)
     report.check(not any(problems.values()), f"Datasheets: every BOM sheet exists and is a PDF; every other PDF is one "
@@ -309,7 +357,8 @@ CHECK_GROUPS = [("Docs <-> sources", check_docs_and_sources), ("Docs <-> schemat
                 ("BOM <-> schematic", check_bom_and_schematic),
                 ("BOM <-> board <-> pick-and-place", check_bom_board_and_pick_and_place),
                 ("Outputs <-> schematic and board", check_outputs_against_design), ("Docs <-> BOM", check_docs_and_bom),
-                ("Datasheets", check_datasheets), ("Hygiene", check_hygiene)]
+                ("Docs <-> README", check_docs_and_readme), ("Datasheets", check_datasheets),
+                ("Hygiene", check_hygiene)]
 
 
 def main():
