@@ -345,9 +345,10 @@ Freerouting 2.6.0 routes the nets that Task 9 does not route by hand (Task 10, `
     which lay 0.04 mm inside the lane that `route_critical.py` keeps free of vias for PA10.
   - PE12 and PE13 take the routes of the second scratch run, because their old vias lay where RAIL_GND now runs.
 
-  Each row's Source says which. Freerouting still routes NRST, seven nets of the power section and the backup supply
-  (VIN, ORED_SUPPLY, the two ideal-diode gates, the rail-ground switch gate, REGULATOR_ENABLE and
-  BACKUP_SUPPLY_DIODE_OUTPUT), and the GND and 3V3 pads that join their plane through a via. On this table the repair
+  Each row's Source says which. Freerouting still routes NRST, ~~seven~~ six nets of the power section and the
+  backup supply (VIN, ORED_SUPPLY, the two ideal-diode gates, the rail-ground switch gate, ~~REGULATOR_ENABLE~~ and
+  BACKUP_SUPPLY_DIODE_OUTPUT), and the GND and 3V3 pads that join their plane through a via. REGULATOR_ENABLE is a
+  row set of the table since 2026-12-12 ("Shell legs of the USB-C receptacle" below). On this table the repair
   step finds nothing to repair. The backup diode's 3V3 pad is no longer one of those pads: `route_critical.py` lays
   its feed **[layout agent, 2026-12-10]**.
 
@@ -512,15 +513,22 @@ A meeting point under a pad or a via of the net is not judged: that copper cover
     the vias of four GND pads by 0.01 to 0.3 mm. Each net keeps its number of vias. The board has 283 vias (was
     284).
 - **Crystal change [layout agent, 2026-12-11].** The owner changed Y2 to the Micro Crystal
-  CM7V-T1A-32.768KHZ-6PF-20PPM-TB-QA, and C35 and C36 to 3 pF ("Owner answers"). No copper moved.
-  - **Y2's pads stay.** They are 1.00 × 1.80 mm at 2.55 mm centres, the land pattern of the Abracon ABS07AIG that Y2
-    was. Micro Crystal recommends the same pads at 2.50 mm centres (datasheet p. 1). So each pad lies 0.025 mm
+  CM7V-T1A-32.768KHZ-6PF-20PPM-TB-QA, and C35 and C36 to 3 pF ("Owner answers"). No copper moved ~~.~~ on
+  2026-12-11.
+  - **Y2's pads moved on 2026-12-12 [layout agent, 2026-12-12].** They are 1.00 × 1.80 mm at 2.50 mm centres,
+    Micro Crystal's recommended solder pad (datasheet p. 1). With the part centred, each 0.75 mm terminal lies on
+    its pad with 0.10 mm of pad inside it and 0.15 mm outside, as the maker draws it [analysis, nominal
+    dimensions]. The board was laid again through every stage for the copper at the USB-C receptacle ("Shell legs
+    of the USB-C receptacle" below), so the move needed no run of its own. The crystal's tracks and its guard
+    follow the pads. `NOTICE.md` §2 no longer lists a departure from the maker's drawing.
+  - ~~**Y2's pads stay.** They are 1.00 × 1.80 mm at 2.55 mm centres, the land pattern of the Abracon ABS07AIG that
+    Y2 was. Micro Crystal recommends the same pads at 2.50 mm centres (datasheet p. 1). So each pad lies 0.025 mm
     further out than the maker draws it. With the part centred, each 0.75 mm terminal lies on its pad with 0.075 mm
     of pad inside it and 0.175 mm outside. The maker's drawing gives 0.10 and 0.15 mm [analysis, nominal
-    dimensions]. The footprint has a new name for the fitted part,
+    dimensions].~~ The footprint has a new name for the fitted part,
     `Crystal_SMD_MicroCrystal_CM7V-T1A-2Pin_3.2x1.5mm` (`NOTICE.md` §2).
-  - **Why the pads did not move.** A move of 0.025 mm needs every layout stage from `create_board.py` on, with a new
-    autorouter run and new zone fills. The gain is 0.025 mm of pad at the inner end of each terminal.
+  - ~~**Why the pads did not move.** A move of 0.025 mm needs every layout stage from `create_board.py` on, with a
+    new autorouter run and new zone fills. The gain is 0.025 mm of pad at the inner end of each terminal.~~
   - **How the board took the change.** `mcu-kicad/update_board_parts.py` wrote the new texts into three footprints
     and changed nothing else. For Y2 they are the library name, the description, the keywords and four fields. For
     C35 and C36 they are the value and two fields each. The board file differs from the board of commit 9441284 in
@@ -549,7 +557,7 @@ A meeting point under a pad or a via of the net is not judged: that copper cover
   - **The fix.** The library, the schematic and its two drawings are generated again. `check_kicad_library.py`
     now compares the symbol's pin names with the pin map, hole by hole. It fails with 19 problems on the library
     of commit 9441284.
-- **Copper under the USB-C receptacle [layout agent, 2026-12-11; analysis].** Issue 1 lists for the first-article
+- **Copper under the USB-C receptacle [layout agent, 2026-12-11; analysis].** Issue 1 listed for the first-article
   inspection: "a VBUS track and four vias lie under J1's metal shell and rely on the mask's tenting". Measured on the
   board of commit 786f68e and read from Molex's customer drawing (`../datasheets/2012670005-customer-drawing_RS.pdf`,
   revision J1):
@@ -562,12 +570,61 @@ A meeting point under a pad or a via of the net is not judged: that copper cover
     drawing does not show if the underside at y 30.0 to 31.0 is the steel shell or the nylon housing.
   - **The two signal vias belong to this receptacle's pattern.** B5 (CC2) and B7 (PA11) have no way out on L1: the
     A row closes the side away from the body. So each has a via between the B row and the body.
-  - **The closest copper to a soldered shell leg** that is not ground is the VBUS run at x 8.7 on L1. It lies
+  - ~~**The closest copper to a soldered shell leg** that is not ground is the VBUS run at x 8.7 on L1. It lies
     0.20 mm from the pad of the left rear leg, along the pad's 2.1 mm. The board minimum is 0.16 mm. Three signal
     vias at x 7.9 stand 0.30 mm from the run's other side, so the run has no room to move alone. On L4 the VBUS
-    run lies 0.74 mm from the right rear leg.
-  - **Not changed.** More room at the leg needs the three vias and the run moved about 0.3 mm, and then a new
-    autorouter run. It is a change for the next layout session and not one to make alone.
+    run lies 0.74 mm from the right rear leg.~~
+  - ~~**Not changed.** More room at the leg needs the three vias and the run moved about 0.3 mm, and then a new
+    autorouter run. It is a change for the next layout session and not one to make alone.~~ Changed on 2026-12-12:
+    the next entry.
+- **Shell legs of the USB-C receptacle [layout agent, 2026-12-12].** The owner chose this item from a list of
+  possible improvements [user, 2026-12-11: "let's start with #2"]. The four shell legs are through-hole joints on
+  GND, open in both masks. On the board of commit 786f68e the VBUS run to the input capacitor passed 0.20 mm from
+  the pad of the left rear leg, along the pad's 2.1 mm. The clearance rule allows that (0.16 mm). Only the
+  soldermask kept the joint's solder off the run.
+  - **What moved.** The VBUS run moved from x 8.7 to x 8.4. The column of three signal vias left of it
+    (USB_FAULT, USB_CURRENT_MONITOR, USB_LOW_CURRENT_MODE) moved from x 7.9 to x 7.6. On L4, the side the legs are
+    soldered on, the lane of USB_LOW_CURRENT_MODE moved from x 7.3 to x 7.0 and the lane of USB_CURRENT_MONITOR
+    from x 8.6 to x 8.4. `route_critical.py` holds the run and the column as VBUS_DOWN_X and PROTECTION_COLUMN_X.
+  - **As built.** The run lies 0.50 mm from the leg's pad, and 0.30 mm from the vias as before. On L1 and L4 the
+    closest copper of another net than GND to a leg is the VBUS track over the contacts, 0.49 mm from the left
+    front leg, where it was. On L4 the closest is USB_CURRENT_MONITOR's lane, at 0.61 mm (was 0.41 mm).
+  - **The limit is 0.4 mm, and it is provisional** (`check_board.py`, SHELL_LEG_SPACING, a new check at the
+    critical and finished stages). It is the sum of three parts, rounded up, and no part is a firm figure. The fab
+    may open the mask up to 0.076 mm wider than the pad on each side [the layout agent's reading of the PCBWay
+    capabilities page, read 2026-12-12: Advanced PCB table item 23, green solder mask opening, "the maximum is
+    3mil". The page does not say that this figure is the growth over the pad]. A bare lead termination at 16 to
+    30 V asks 0.25 mm (IPC-2221 table 6-1, column A6) [recalled, not read for this change]. About 0.07 mm is for
+    the mask's registration [estimate: PCBWay's page gives no figure]. The board keeps 0.49 mm, so a limit up to
+    that figure passes. The check fails on the board of commit 786f68e. It does not judge the inner layers:
+    USB_FAULT's L3 track lies 0.18 mm from two legs' barrels, inside the board.
+  - **The board was laid again through every stage**, from `create_board.py` to `finish_board.py`. Y2's pads moved
+    in the same run ("Crystal change" above). The other copper of the critical stage is the same, item for item.
+  - **The regulator's enable net is now laid as data.** On the first new run Freerouting laid REGULATOR_ENABLE
+    along another path: 41.8 mm on L1 with no via, where it had 29.9 mm with two vias. For 1.2 mm that path lay
+    0.35 mm from L2's switch-node pad. The enable pin reads the 300 kΩ / 100 kΩ divider and stops the regulator
+    at 0.82 to 0.88 V. On USB power at 4.4 V it stands at 1.1 V. So the net is one to keep away from the switch
+    node [analysis: no coupled voltage was calculated]. `escape-routes.csv` now holds the route of the board of
+    commit 786f68e, six rows, and `check_board.py` has a second new check: REGULATOR_ENABLE keeps 1.0 mm from the
+    switch node's copper on its layer (ENABLE_SPACING). The closest place is at U2's own pins, 1.23 mm. The check
+    fails on the board of the first run.
+  - **What Freerouting changed on the last run.** It laid the last part of ORED_SUPPLY (21.6 mm, was 21.2 mm)
+    and some GND pad links (59.1 mm in all, was 65.2 mm) along other paths, and it moved one of VIN's two vias by
+    0.1 mm. Each of those nets keeps its number of vias. The board has 283 vias, as before. The in-line rail link
+    is the same: VIN 39 mΩ and RAIL_GND 36 mΩ at 20 °C.
+  - **Checks.** `check_board.py --stage finished` passes, with the two new checks. Its figures for the 3V3 bus,
+    the rail link, the SMPS loops and the USB pair are the same as on the board of commit 786f68e. For the ORed
+    node it prints 342 mm² with 13 vias (343 mm² on that board). KiCad's rules check has 0 violations.
+    `check_outputs.py` passes, and so do the 12 test files of `mcu-kicad` (352 tests).
+- **USB D− beside RAIL_GND [layout agent, 2026-12-12; measured, not changed].** Issue 1 lists a bench test with
+  the figure "RAIL_GND runs 0.375 mm from PA11 for 17.6 mm". That figure is from before the in-line rails were
+  widened. On L4, PA11 at x 4.2 now lies 0.185 mm from RAIL_GND for 7.05 mm (y −5.05 to 2.0, where RAIL_GND is
+  0.7 mm wide) and 0.225 mm for 10.5 mm (y 2.24 to 12.75, where it is 1.1 mm wide). The rule asks 0.16 mm.
+  - **No room to widen the gap.** Left of RAIL_GND lies VIN, 0.2 mm away. Right of the pair stand the escape vias
+    of PD7, PG9 and PG10 and a GND via, from 0.22 mm. More gap means a narrower RAIL_GND, and the owner chose the
+    wide one [user, 2026-12-10: "widen"].
+  - **What it can cost.** The port is full speed (12 Mbit/s). RAIL_GND is a ground return, tens of millivolts from
+    the ground plane at 1 A [analysis: 36 mΩ]. The bench test stays on the list: USB errors under rail load steps.
 
 ## Notes for the order
 

@@ -1783,6 +1783,10 @@ SUPPLY_PLACEMENT = {
 SUPPLY_WIDTH = 0.4  # mm, the Supply class width (fabrication-rules.csv)
 SIGNAL_WIDTH = 0.2  # mm, the Signal class width
 VBUS_OVER_CONTACTS = 30.8  # mm: y of the VBUS track above J1's B row, 0.2 mm clear of the CC2 and D- vias below it
+# mm: x of the VBUS track from there down to the capacitor, between J1's left rear shield leg and the protection
+# signals' via column. Its edge lies 0.5 mm from the leg's pad (check_board.SHELL_LEG_SPACING asks 0.4 mm) and 0.3 mm
+# from the vias [layout agent, 2026-12-12; at 8.7 it lay 0.2 mm from the pad]
+VBUS_DOWN_X = 8.4
 
 
 def expect_placement(router, designators):
@@ -1890,7 +1894,8 @@ def route_supply_path(router):
     over = VBUS_OVER_CONTACTS
     router.track("VBUS_CONNECTOR", top, [(12.67, 29.6), (12.67, 30.6)], SIGNAL_WIDTH)  # pad escape, 1.0 mm
     router.track("VBUS_CONNECTOR", top, [(12.67, 30.6), (12.67, over)], SUPPLY_WIDTH)
-    router.track("VBUS_CONNECTOR", top, [(8.7, 26.2), (8.7, over), (12.67, over), (15.22, over), (15.22, 30.25)],
+    router.track("VBUS_CONNECTOR", top, [(VBUS_DOWN_X, 26.2), (VBUS_DOWN_X, over), (12.67, over), (15.22, over),
+                                         (15.22, 30.25)],
                  SUPPLY_WIDTH)
     router.track("GND", top, [(8.8, 22.9), (8.8, 22.0)], SUPPLY_WIDTH)  # the capacitor's ground pad to its via
     router.via("GND", (8.8, 22.0))
@@ -2306,7 +2311,8 @@ def route_inline_rails(router):
 # The protection chips' five signals (document mm) [Task 9 ruling]. The TPS25940A-Q1 sits below the L3 3V3-hole bus band
 # (y 19.9-26.9) while IMON's, FLT's and DEVSLP's holes lie above it, so those three hop the band: on L1 from their pins to a
 # via just above the USB pair's L4 run, north on L4 inside the pair's hook (no fan-out runs there), west below J1's left
-# shield legs and up through a via in the column at x 7.9 left of them. West-to-east order is DEVSLP, FLT, IMON at the
+# shield legs and up through a via in the column left of them (PROTECTION_COLUMN_X). West-to-east order is
+# DEVSLP, FLT, IMON at the
 # pins and on L4; in the column FLT is lowest and DEVSLP highest, so nothing crosses. On L3: FLT east just above the band
 # and below J1's lower legs, into the strip between the hole rows through R inner gap 25/26 (the first above the band) and
 # down it into R inner 19 from outboard; IMON east under J1 between its vias and its upper legs, up the corridor into
@@ -2315,7 +2321,11 @@ def route_inline_rails(router):
 # beside the pour into R inner 10. PG crosses over the bus's left end and down the left corridor, outboard of the RESET
 # branch, into L inner 19.
 PROTECTION_DOWN_VIAS = {"USB_LOW_CURRENT_MODE": (9.1, 19.6), "USB_FAULT": (9.8, 19.2), "USB_CURRENT_MONITOR": (10.5, 19.6)}
-PROTECTION_UP_VIAS = {"USB_FAULT": (7.9, 27.5), "USB_CURRENT_MONITOR": (7.9, 28.3), "USB_LOW_CURRENT_MODE": (7.9, 29.1)}
+# mm: x of the column of up vias. The VBUS track (VBUS_DOWN_X) runs between the column and J1's left rear shield leg,
+# so the column stands 0.8 mm left of it [layout agent, 2026-12-12; it was 7.9, when the VBUS track ran at 8.7]
+PROTECTION_COLUMN_X = 7.6
+PROTECTION_UP_VIAS = {"USB_FAULT": (PROTECTION_COLUMN_X, 27.5), "USB_CURRENT_MONITOR": (PROTECTION_COLUMN_X, 28.3),
+                      "USB_LOW_CURRENT_MODE": (PROTECTION_COLUMN_X, 29.1)}
 PGOOD_VIA = (9.3, 13.35)  # between OUT pin 6 and the output capacitor's link, in U5's courtyard margin: pin 2 reaches
 # no spot outside it on L1 (DEVSLP's link to its pull-down above, the OUT link below)
 FLT_RUN_Y = 27.1  # just above the bus band (26.9), 0.18 mm below J1's lower shield legs (27.38)
@@ -2431,10 +2441,15 @@ def route_protection_signals(router):
     for net in (devslp, flt, imon):
         router.via(net, down[net])
     # L4: north inside the pair's hook, west below J1's left legs and C39's ground via, up to the column
-    router.track(devslp, inner, [down[devslp], (down[devslp][0], 20.6), (7.3, 20.6), (7.3, up[devslp][1]), up[devslp]],
-                 width)
+    devslp_x = PROTECTION_COLUMN_X - 0.6  # DEVSLP's L4 lane, left of FLT's, which runs down from the column
+    router.track(devslp, inner, [down[devslp], (down[devslp][0], 20.6), (devslp_x, 20.6), (devslp_x, up[devslp][1]),
+                                 up[devslp]], width)
     router.track(flt, inner, [down[flt], (down[flt][0], 21.2), (up[flt][0], 21.2), up[flt]], width)
-    router.track(imon, inner, [down[imon], (down[imon][0], 22.7), (8.6, 22.7), (8.6, up[imon][1]), up[imon]], width)
+    # IMON's L4 lane, right of the column: 0.6 mm from the left rear shield leg's pad, which is soldered on this side
+    # [layout agent, 2026-12-12; at 8.6 it lay 0.41 mm from the pad]
+    imon_x = PROTECTION_COLUMN_X + 0.8
+    router.track(imon, inner, [down[imon], (down[imon][0], 22.7), (imon_x, 22.7), (imon_x, up[imon][1]), up[imon]],
+                 width)
     for net in (devslp, flt, imon):
         router.via(net, up[net])
     # L3 above the band
@@ -2664,11 +2679,7 @@ def main(arguments=None):
         print(f"{name}: {router.finish()} items in {router.name}")
     filler = pcbnew.ZONE_FILLER(board)
     filler.Fill(board.Zones())
-    if not pcbnew.SaveBoard(str(options.board), board):
-        raise SystemExit(f"could not save {options.board}")
-    local_settings = options.board.with_suffix(".kicad_prl")
-    if local_settings.exists():
-        local_settings.unlink()
+    design_sources.save_board(options.board, board)
     return 0
 
 

@@ -91,4 +91,4 @@ Designator	Footprint	Mid X	Mid Y	Ref X	Ref Y	Pad X	Pad Y	Layer	Rotation	Comment
 "U5"	"WQFN-20_3x4mm_P0.5mm"	"11.151mm"	"15.297mm"	"11.151mm"	"15.297mm"	"9.751mm"	"16.547mm"	"T"	"0"	"TPS25940AQRVCTQ1"
 "U6"	"SOT-23-3"	"12.25mm"	"20.88mm"	"12.25mm"	"20.88mm"	"11.3mm"	"19.9425mm"	"T"	"90"	"TPD2E2U06QDBZRQ1"
 "Y1"	"Crystal_SMD_3225-4Pin_3.2x2.5mm"	"-15.275mm"	"-15.995mm"	"-15.275mm"	"-15.995mm"	"-14.125mm"	"-15.095mm"	"T"	"180"	"40MHz"
-"Y2"	"Crystal_SMD_3215-2Pin_3.2x1.5mm"	"-14.322mm"	"-4.168mm"	"-14.322mm"	"-4.168mm"	"-15.597mm"	"-4.168mm"	"T"	"0"	"32.768kHz"
+"Y2"	"Crystal_SMD_3215-2Pin_3.2x1.5mm"	"-14.322mm"	"-4.168mm"	"-14.322mm"	"-4.168mm"	"-15.572mm"	"-4.168mm"	"T"	"0"	"32.768kHz"

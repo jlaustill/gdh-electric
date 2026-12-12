@@ -214,8 +214,10 @@ below stands as it was written for the search, with updates under this tag.
   centres (board file). Micro Crystal recommends pads of 1.0 × 1.8 mm with a 1.5 mm gap, which is 2.5 mm centres
   (p. 1). Epson recommends 1.0 × 1.8 mm at 2.5 mm centres for FC3215BA (p. 1). For the other parts the pad figures are
   the search's reading: 1.0 × 1.8 mm with a 1.5 mm gap, and 1.1 × 1.9 mm with a 1.4 mm gap for Citizen.
-  **[crystal change, 2026-12-11]:** the pads stay at 2.55 mm centres with the CM7V-T1A, 0.025 mm further out on each side
-  than Micro Crystal draws them (`modules/mcu-stm32h725/v0.0.1/kicad/NOTICE.md`).
+  **[crystal change, 2026-12-11]:** ~~the pads stay at 2.55 mm centres with the CM7V-T1A, 0.025 mm further out on each side
+  than Micro Crystal draws them (`modules/mcu-stm32h725/v0.0.1/kicad/NOTICE.md`).~~
+  **[layout agent, 2026-12-12]:** Y2's pads are now at 2.50 mm centres, as Micro Crystal draws them. They moved when the
+  board was laid again (`modules/mcu-stm32h725/v0.0.1/kicad/fabrication-notes.md`, "Crystal change").
 - **A 6 pF crystal needs other load capacitors.** CL1 = CL2 = 2·(CL − Cs) gives 3 pF at the Cs ≈ 4.5 pF of passives doc
   §2.2, where the 7 pF crystal has 5 pF. TDK makes the 3 pF value in the series of C35 and C36: CGA3E2NP01H030C080AA,
   "Production", "3pF ±0.25pF", "50VDC", "NP0(0±30ppm/°C)", "-55 to 150°C", AEC-Q200 "YES" (TDK product page, read

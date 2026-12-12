@@ -9,9 +9,12 @@ escapes and PD6 (each row's Source names its step). Since the in-line rails were
 it also lays the right row's fan-out from pin 73 to pin 99 and the bottom row's right half (pins 61 to 72), as the
 remaining stage had laid them on the board of commit c7d5ff8 [owner, 2026-12-10: accepted at checkpoint 4]: with
 less room under the package, Freerouting no longer brought every one of those pins out within the via budget, and the
-old routes still fit, a few moved by a fraction of a millimetre (their rows' Sources say which). Freerouting is left
-the reset net and the nets of the power section. Deletes group stage:escape, then lays every row in it, each item and
-the group locked, so route_remaining.py exports it as fixed wiring and keeps it (it deletes only stage:remaining).
+old routes still fit, a few moved by a fraction of a millimetre (their rows' Sources say which). Since 2026-12-12 it
+lays the regulator's enable net too, as the remaining stage had laid it on the board of commit 786f68e: on a later
+run Freerouting ran that net 0.35 mm from the regulator's switch node (check_board.py check_enable_spacing)
+[layout agent, 2026-12-12]. Freerouting is left the reset net and the other nets of the power section. Deletes
+group stage:escape, then lays every row in it, each item and the group locked, so route_remaining.py exports it
+as fixed wiring and keeps it (it deletes only stage:remaining).
 
 Each piece is checked against the board as it is laid: a track segment clears every other net's pads and copper and
 the left row's signal lanes (route_critical's Router.stub_fits); a via does too, on every layer, and keeps the
@@ -181,11 +184,7 @@ def main(arguments=None):
     board = pcbnew.LoadBoard(str(options.board))
     pieces = read_escape_routes()
     count = lay_escape(board, pieces)
-    if not pcbnew.SaveBoard(str(options.board), board):
-        raise SystemExit(f"could not save {options.board}")
-    local_settings = options.board.with_suffix(".kicad_prl")
-    if local_settings.exists():
-        local_settings.unlink()
+    design_sources.save_board(options.board, board)
     by_source = collections.Counter(piece.source for piece in pieces)
     print(f"{count} items in {ESCAPE_GROUP} from {len(pieces)} rows: {dict(by_source)}")
     return 0

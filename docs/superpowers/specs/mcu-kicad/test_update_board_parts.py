@@ -172,11 +172,12 @@ def test_a_renamed_footprint_keeps_its_place_its_nets_and_its_pads(board_path, n
 
 
 def test_a_footprint_with_pads_25_micrometres_away_stops_the_update_and_leaves_the_file(board_path, netlist, tmp_path):
-    """Micro Crystal draws the CM7V-T1A's pads with a gap of 1.5 mm. The board's copper has 1.55 mm."""
+    """Micro Crystal draws the CM7V-T1A's pads with a gap of 1.5 mm. Until 2026-12-12 the board's copper had 1.55 mm,
+    Abracon's gap: a part change must not take such a footprint in silence."""
     before = board_path.read_bytes()
     old = ask_for(netlist, CRYSTAL, "gdh-mcu-stm32h725:Moved_Pads")
-    load = library_variant(tmp_path, old, "Moved_Pads", [("(at -1.275 0)", "(at -1.25 0)"),
-                                                         ("(at 1.275 0)", "(at 1.25 0)")])
+    load = library_variant(tmp_path, old, "Moved_Pads", [("(at -1.25 0)", "(at -1.275 0)"),
+                                                         ("(at 1.25 0)", "(at 1.275 0)")])
     netlist["components"][CAPACITOR]["value"] = "4pF"
 
     with pytest.raises(SystemExit) as stopped:
@@ -188,7 +189,7 @@ def test_a_footprint_with_pads_25_micrometres_away_stops_the_update_and_leaves_t
 
 def test_a_footprint_with_another_drawing_stops_the_update(board_path, netlist, tmp_path):
     old = ask_for(netlist, CRYSTAL, "gdh-mcu-stm32h725:Longer_Silkscreen_Line")
-    load = library_variant(tmp_path, old, "Longer_Silkscreen_Line", [("(start -0.575 -1.02)", "(start -0.6 -1.02)")])
+    load = library_variant(tmp_path, old, "Longer_Silkscreen_Line", [("(start -0.55 -1.02)", "(start -0.6 -1.02)")])
 
     with pytest.raises(SystemExit) as stopped:
         update_board_parts.update(board_path, netlist, load_footprint=load)

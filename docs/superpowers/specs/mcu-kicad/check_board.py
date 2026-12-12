@@ -1231,6 +1231,12 @@ def connections_by_designator():
     return found
 
 
+def usb_receptacle_designator():
+    """The designator of the USB-C receptacle (connections.csv's Function column)."""
+    return next(designator for designator, row in connections_by_designator().items()
+                if row["Function"].startswith("USB-C receptacle"))
+
+
 def crystal_check(block):
     def check(board, netlist, report):
         """Footprint doc §8: each crystal net on L1 only with no via, enclosed by a GND guard track with at least two vias
@@ -1664,7 +1670,7 @@ def check_usb_pair(board, netlist, report):
     the one net whose contacts cannot join on L1 (the rows put the other net's link between them) [Task 9 ruling]."""
     import pcbnew
     rows = connections_by_designator()
-    connector = next(designator for designator, row in rows.items() if row["Function"].startswith("USB-C receptacle"))
+    connector = usb_receptacle_designator()
     esd = next(designator for designator, row in rows.items() if "ESD array" in row["Function"])
     microcontroller = design_sources.microcontroller_designator()
     module = design_sources.MODULE_HOLES_REFERENCE
@@ -2548,10 +2554,85 @@ def check_inductor_gaps(board, netlist, report):
                                                 f"{', '.join(inductors)} (found: {sorted(found) or 'none'})")
 
 
-# the bends and the inductors' gaps are checked here as well as on the finished board: the stages after this one build
-# on its copper
+# The least distance (mm) on an outer layer from a pad of a shell leg of the USB-C receptacle to copper of another net
+# than GND [layout agent, 2026-12-12]. A leg is a through-hole joint on GND, open in both masks, and a hand makes or
+# repairs it. Provisional: the sum of three parts, rounded up, and no part is a firm figure (the board keeps 0.49 mm):
+#   0.076 mm  the fab may open the mask this much wider than the pad, on each side [the layout agent's reading of the
+#             PCBWay capabilities page, read 2026-12-12: Advanced PCB table item 23, green solder mask opening, "the
+#             maximum is 3mil"; the page does not say that the figure is the growth over the pad];
+#   0.25 mm   the spacing for a bare lead termination at 16 to 30 V (IPC-2221 table 6-1, column A6) [recalled, not read
+#             for this change]: the copper beside the opening counts as bare, and VBUS can stand at 20 V in a fault;
+#   0.07 mm   the mask's registration [estimate: PCBWay's page gives no figure].
+SHELL_LEG_SPACING = 0.4
+
+
+def check_shell_leg_spacing(board, netlist, report):
+    """[layout agent, 2026-12-12] On L1 and L4, no track, via or pad of another net than GND lies within
+    SHELL_LEG_SPACING of a shell leg's pad of the USB-C receptacle. The VBUS run to the input capacitor passed 0.20 mm
+    from a leg's pad (the board of commit 786f68e): the clearance rule allows that, and only the soldermask kept the
+    joint's solder off the run. Zone fills are not judged: check_outer_fills allows GND fills only on the outer layers.
+    The inner layers are not judged: no solder reaches them, and the clearance rule holds there."""
+    import pcbnew
+    receptacle = usb_receptacle_designator()
+    footprint = board.FindFootprintByReference(receptacle)
+    legs = [pad for pad in footprint.Pads() if pad.GetAttribute() == pcbnew.PAD_ATTRIB_PTH]
+    others = [(item, "via" if item.GetClass() == "PCB_VIA" else "track") for item in board.GetTracks()]
+    others += [(pad, f"pad {other.GetReference()}.{pad.GetNumber()}") for other in board.GetFootprints()
+               for pad in other.Pads() if pad not in legs]
+    found = set()
+    for layer, name in ((pcbnew.F_Cu, "L1"), (pcbnew.B_Cu, "L4")):
+        for item, kind in others:
+            if str(item.GetNetname()) == "GND" or not item.IsOnLayer(layer):
+                continue
+            shape = item.GetEffectiveShape(layer)
+            gap = min(millimeters(leg.GetEffectiveShape(layer).GetClearance(shape)) for leg in legs)
+            if gap < SHELL_LEG_SPACING - TOLERANCE_MILLIMETERS:
+                found.add(f"{name} {kind} of {item.GetNetname()} at {gap:.2f} mm")
+    report.check(bool(legs) and not found,
+                 f"no copper of another net than GND within {SHELL_LEG_SPACING} mm of the {len(legs)} shell legs of "
+                 f"{receptacle} on L1 and L4 (found: {sorted(found) or 'none'})")
+
+
+# The least distance (mm), on one layer, from the regulator's enable net to the copper of its switch node
+# [layout agent, 2026-12-12]. The enable pin reads a 300 kOhm / 100 kOhm divider (75 kOhm seen from the pin) and stops
+# the regulator at 0.82 to 0.88 V. On USB power at 4.4 V the pin stands at 1.1 V, so about 0.2 V of margin is left
+# for what the switch node's edges couple into the net. At the regulator's own pins the two nets lie 1.23 mm apart,
+# and the package sets that. The limit asks that no other place is closer than about that.
+ENABLE_SPACING = 1.0
+
+
+def check_enable_spacing(board, netlist, report):
+    """[layout agent, 2026-12-12] No track or via of the regulator's enable net lies within ENABLE_SPACING of a
+    track or a pad of the regulator's switch node on the same layer. The autorouter ran the enable net 0.35 mm from
+    the inductor's switch-node pad for the pad's whole width (a board rebuilt on 2026-12-12; the route is now a row
+    of escape-routes.csv). The other layers are not judged: the L2 ground plane lies between L1 and what is below."""
+    import pcbnew
+    enable, node = "REGULATOR_ENABLE", "REGULATOR_SWITCH_NODE"
+    loud = [(item, "its track") for item in board.GetTracks() if str(item.GetNetname()) == node]
+    loud += [(pad, f"pad {footprint.GetReference()}.{pad.GetNumber()}") for footprint in board.GetFootprints()
+             for pad in footprint.Pads() if str(pad.GetNetname()) == node]
+    quiet = [item for item in board.GetTracks() if str(item.GetNetname()) == enable]
+    found = set()
+    for item in quiet:
+        kind = "via" if item.GetClass() == "PCB_VIA" else "track"
+        for layer, name in ((pcbnew.F_Cu, "L1"), (pcbnew.In1_Cu, "L2"), (pcbnew.In2_Cu, "L3"), (pcbnew.B_Cu, "L4")):
+            if not item.IsOnLayer(layer):
+                continue
+            shape = item.GetEffectiveShape(layer)
+            gaps = [(millimeters(shape.GetClearance(other.GetEffectiveShape(layer))), what) for other, what in loud
+                    if other.IsOnLayer(layer)]
+            if gaps and min(gaps)[0] < ENABLE_SPACING - TOLERANCE_MILLIMETERS:
+                gap, what = min(gaps)
+                found.add(f"{name} {kind} at {gap:.2f} mm from {what}")
+    report.check(bool(loud) and bool(quiet) and not found,
+                 f"{enable} keeps {ENABLE_SPACING} mm from {node}'s copper on its layer "
+                 f"({len(quiet)} tracks and vias; found: {sorted(found) or 'none'})")
+
+
+# the bends, the inductors' gaps and the shell legs' spacing are checked here as well as on the finished board: the
+# stages after this one build on its copper
 WHOLE_BOARD_CRITICAL_CHECKS = [check_heat, check_l3_nets, check_copper_conflicts, check_tented_vias, check_track_bends,
-                               check_inductor_gaps]
+                               check_inductor_gaps, check_shell_leg_spacing]
 ONLY = None  # set by main from --only
 
 
@@ -2654,8 +2735,7 @@ def check_flat_bottom(board, netlist, report):
     """Task 10 Step 1, Review Focus 4: no footprint on the back; nothing on B.Paste; every B.Mask opening is a plated
     hole of the module holes or of the USB-C receptacle's shell legs; every via covered on the back."""
     import pcbnew
-    usb_connector = next(designator for designator, row in connections_by_designator().items()
-                         if row["Function"].startswith("USB-C receptacle"))
+    usb_connector = usb_receptacle_designator()
     flipped = sorted(str(footprint.GetReference()) for footprint in board.GetFootprints() if footprint.IsFlipped())
     paste = sorted({str(footprint.GetReference()) for footprint in board.GetFootprints() for pad in footprint.Pads()
                     if pad.IsOnLayer(pcbnew.B_Paste)})
@@ -2882,7 +2962,8 @@ def check_order_notes(board, netlist, report):
 
 
 FINISHED_CHECKS = [check_finished_routing, check_flat_bottom, check_outer_fills, check_silkscreen, check_order_notes,
-                   check_tented_vias, check_track_bends, check_inductor_gaps]
+                   check_tented_vias, check_track_bends, check_inductor_gaps, check_shell_leg_spacing,
+                   check_enable_spacing]
 
 
 def check_finished(board, netlist, report):

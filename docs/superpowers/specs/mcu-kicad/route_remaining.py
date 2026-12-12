@@ -44,6 +44,7 @@ import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import design_sources  # noqa: E402
 import route_critical  # noqa: E402
 import track_bends  # noqa: E402
 
@@ -620,11 +621,7 @@ def main(arguments=None):
         raise SystemExit(f"the critical stage changed during the run ({before[1]} items before, {after[1]} after); "
                          f"board not saved")
     pcbnew.ZONE_FILLER(board).Fill(board.Zones())
-    if not pcbnew.SaveBoard(str(options.board), board):
-        raise SystemExit(f"could not save {options.board}")
-    local_settings = options.board.with_suffix(".kicad_prl")
-    if local_settings.exists():
-        local_settings.unlink()
+    design_sources.save_board(options.board, board)
     for run, (nets, vias, duplicates, unrouted) in runs.items():
         source = f"session {kept_path(options.session, run, '.ses')}" if options.session else \
             f"Freerouting, {options.passes} passes: {unrouted if unrouted is not None else 'unknown'} unrouted"

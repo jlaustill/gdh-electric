@@ -480,8 +480,7 @@ def save_unfinished(path):
     import pcbnew
     board = pcbnew.LoadBoard(str(path))
     route_critical.delete_group(board, FINISHED_GROUP)
-    if not pcbnew.SaveBoard(str(path), board):
-        raise SystemExit(f"could not save {path}")
+    design_sources.save_board(path, board)
     if holds_finished_group(path):
         raise SystemExit(f"group {FINISHED_GROUP} is still in {path}")
 
@@ -517,11 +516,7 @@ def main(arguments=None):
     count = router.finish()
     pcbnew.ZONE_FILLER(board).Fill(board.Zones())
     summary["guard ends left open"] = open_guard_ends(board)
-    if not pcbnew.SaveBoard(str(options.board), board):
-        raise SystemExit(f"could not save {options.board}")
-    local_settings = options.board.with_suffix(".kicad_prl")
-    if local_settings.exists():
-        local_settings.unlink()
+    design_sources.save_board(options.board, board)
     print(f"finished: {count} items in {FINISHED_GROUP}; {summary}")
     return 0
 

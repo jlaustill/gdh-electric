@@ -59,3 +59,20 @@ def test_a_table_row_with_a_quoted_comma_in_its_source_is_read_whole(tmp_path, n
     path = tmp_path / name
     path.write_text(f"{head}\n{quoted}\n", encoding="utf-8")
     assert len(reader(path)) == 1
+
+
+def test_saving_a_board_writes_it_and_leaves_no_view_state_file_beside_it(tmp_path):
+    """KiCad's SaveBoard also writes the per-user view state (.kicad_prl). It is not a design file."""
+    pcbnew = pytest.importorskip("pcbnew")
+    path = tmp_path / "board.kicad_pcb"
+    path.with_suffix(".kicad_prl").write_text("{}", encoding="utf-8")
+    design_sources.save_board(path, pcbnew.BOARD())
+    assert path.read_text(encoding="utf-8").startswith("(kicad_pcb")
+    assert not path.with_suffix(".kicad_prl").exists()
+
+
+def test_a_board_that_cannot_be_saved_stops_the_script_and_names_the_path(tmp_path):
+    pcbnew = pytest.importorskip("pcbnew")
+    path = tmp_path / "no such folder" / "board.kicad_pcb"
+    with pytest.raises(SystemExit, match="could not save .*no such folder"):
+        design_sources.save_board(path, pcbnew.BOARD())

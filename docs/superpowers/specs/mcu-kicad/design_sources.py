@@ -71,6 +71,22 @@ PLANE_NETS = ("GND", "3V3")  # each of their vias is one pad's drop into its pla
 VIA_BUDGET = 2  # vias per net in stage:escape and stage:remaining together, the plane nets aside (Task 10 Step 1) [Task 10 ruling]
 
 
+def save_board(path, board):
+    """Saves board at path, or stops the script. KiCad's SaveBoard also writes the per-user view state beside the board
+    (.kicad_prl). It is not a design file, so it is deleted."""
+    import pcbnew
+    saved = False
+    try:
+        saved = pcbnew.SaveBoard(str(path), board)
+    except OSError:
+        pass
+    if not saved:
+        raise SystemExit(f"could not save {path}")
+    local_settings = pathlib.Path(path).with_suffix(".kicad_prl")
+    if local_settings.exists():
+        local_settings.unlink()
+
+
 def seed_uuids(stage):
     """Seeds KiCad's UUID generator for one pipeline stage, so that a rerun gives its new items the same UUIDs
     [Task 10 ruling]. KiCad saves a board's items in UUID order and exports the Specctra design in that order, and

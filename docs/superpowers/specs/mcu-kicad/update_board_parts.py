@@ -34,6 +34,7 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import check_netlist  # noqa: E402
 import create_board  # noqa: E402
+import design_sources  # noqa: E402
 
 FOOTPRINT = "footprint"   # the name a difference of the library identifier goes by
 VALUE = "Value"
@@ -120,23 +121,13 @@ def apply(board, netlist, load_footprint=create_board.load_footprint):
     return changes
 
 
-def save_board(board_path, board):
-    """Save the board. SaveBoard also writes the per-user view state (.kicad_prl), which is not a design file."""
-    import pcbnew
-    if not pcbnew.SaveBoard(str(board_path), board):
-        raise SystemExit(f"could not save {board_path}")
-    local_settings = pathlib.Path(board_path).with_suffix(".kicad_prl")
-    if local_settings.exists():
-        local_settings.unlink()
-
-
 def update(board_path, netlist, load_footprint=create_board.load_footprint):
     """Load the board, apply the netlist's parts and save the board if a text changed. Returns apply()'s list."""
     import pcbnew
     board = pcbnew.LoadBoard(str(board_path))
     changes = apply(board, netlist, load_footprint)
     if changes:
-        save_board(board_path, board)
+        design_sources.save_board(board_path, board)
     return changes
 
 

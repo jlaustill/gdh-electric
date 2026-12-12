@@ -42,7 +42,9 @@ def run(check, board, netlist, capsys):
 @pytest.mark.parametrize("check", [check_board.check_created, check_board.check_placed, check_board.check_flat_bottom,
                                    check_board.check_rail_ground, check_board.check_inline_rails,
                                    check_board.check_3v3, check_board.check_backup_diode_supply,
-                                   check_board.check_inductor_gaps, check_board.check_silkscreen])
+                                   check_board.check_inductor_gaps, check_board.check_shell_leg_spacing,
+                                   check_board.check_enable_spacing,
+                                   check_board.check_silkscreen])
 def test_the_committed_board_passes(check, board, netlist, capsys):
     failures, lines = run(check, board, netlist, capsys)
     assert failures == 0, lines
@@ -516,6 +518,109 @@ def test_a_track_of_another_net_under_an_inductor_on_another_layer_passes_the_in
 def test_the_inductor_gaps_are_checked_at_the_critical_stage_and_at_the_finished_stage():
     assert check_board.check_inductor_gaps in check_board.WHOLE_BOARD_CRITICAL_CHECKS
     assert check_board.check_inductor_gaps in check_board.FINISHED_CHECKS
+
+
+def shell_leg_edge(board):
+    """(x of the right edge, y of the centre) of the receptacle's shell leg that lies farthest toward (+x, +y), in
+    document mm: the board has no copper of another net to the right of it."""
+    receptacle = board.FindFootprintByReference(check_board.usb_receptacle_designator())
+    legs = [pad for pad in receptacle.Pads() if pad.GetAttribute() == pcbnew.PAD_ATTRIB_PTH]
+    leg = max(legs, key=lambda pad: sum(check_board.pad_center(pad)))
+    box = check_board.document_box(leg.GetBoundingBox())
+    return box[1], check_board.pad_center(leg)[1]
+
+
+def test_a_track_of_another_net_beside_a_shell_leg_fails_the_shell_leg_spacing(netlist, capsys):
+    """The VBUS run passed 0.20 mm from the pad of a soldered shell leg (the board of commit 786f68e)."""
+    board = stage_boards.critical_board()
+    edge, y = shell_leg_edge(board)
+    x = edge + 0.3 + 0.2  # a 0.4 mm track, 0.3 mm from the pad
+    add_track(board, "PD6", pcbnew.F_Cu, (x, y - 1.0), (x, y + 1.0), 0.4)
+    failures, lines = run(check_board.check_shell_leg_spacing, board, netlist, capsys)
+    assert failures == 1 and "L1 track of PD6 at 0.30 mm" in lines[0], lines
+
+
+def test_a_track_of_another_net_beside_a_shell_leg_on_the_back_fails_the_shell_leg_spacing(netlist, capsys):
+    """A shell leg is soldered on the back as well: its hole is open in both masks."""
+    board = stage_boards.critical_board()
+    edge, y = shell_leg_edge(board)
+    x = edge + 0.3 + 0.2
+    add_track(board, "PD6", pcbnew.B_Cu, (x, y - 1.0), (x, y + 1.0), 0.4)
+    failures, lines = run(check_board.check_shell_leg_spacing, board, netlist, capsys)
+    assert failures == 1 and "L4 track of PD6 at 0.30 mm" in lines[0], lines
+
+
+def test_a_via_of_another_net_beside_a_shell_leg_fails_the_shell_leg_spacing(netlist, capsys):
+    board = stage_boards.critical_board()
+    edge, y = shell_leg_edge(board)
+    add_via(board, "PD6", (edge + 0.3 + 0.3, y))  # a 0.6 mm via, 0.3 mm from the pad
+    failures, lines = run(check_board.check_shell_leg_spacing, board, netlist, capsys)
+    assert failures == 1 and "L1 via of PD6 at 0.30 mm" in lines[0] and "L4 via of PD6 at 0.30 mm" in lines[0], lines
+
+
+def test_a_track_at_the_spacing_passes_the_shell_leg_spacing(netlist, capsys):
+    board = stage_boards.critical_board()
+    edge, y = shell_leg_edge(board)
+    x = edge + check_board.SHELL_LEG_SPACING + 0.2
+    add_track(board, "PD6", pcbnew.F_Cu, (x, y - 1.0), (x, y + 1.0), 0.4)
+    failures, lines = run(check_board.check_shell_leg_spacing, board, netlist, capsys)
+    assert not any("PD6" in line for line in lines), lines
+
+
+def test_a_ground_track_beside_a_shell_leg_passes_the_shell_leg_spacing(netlist, capsys):
+    """The shell is on GND: ground copper may touch a leg."""
+    board = stage_boards.critical_board()
+    edge, y = shell_leg_edge(board)
+    add_track(board, "GND", pcbnew.F_Cu, (edge + 0.3, y - 1.0), (edge + 0.3, y + 1.0), 0.4)
+    failures, lines = run(check_board.check_shell_leg_spacing, board, netlist, capsys)
+    assert not any("of GND" in line for line in lines), lines
+
+
+def test_a_track_beside_a_shell_leg_on_an_inner_layer_passes_the_shell_leg_spacing(netlist, capsys):
+    """No solder reaches an inner layer. The clearance rule holds there."""
+    board = stage_boards.critical_board()
+    edge, y = shell_leg_edge(board)
+    x = edge + 0.3 + 0.2
+    add_track(board, "PD6", pcbnew.In2_Cu, (x, y - 1.0), (x, y + 1.0), 0.4)
+    failures, lines = run(check_board.check_shell_leg_spacing, board, netlist, capsys)
+    assert not any("PD6" in line for line in lines), lines
+
+
+def test_the_shell_leg_spacing_is_checked_at_the_critical_stage_and_at_the_finished_stage():
+    assert check_board.check_shell_leg_spacing in check_board.WHOLE_BOARD_CRITICAL_CHECKS
+    assert check_board.check_shell_leg_spacing in check_board.FINISHED_CHECKS
+
+
+def switch_node_inductor_pad_box(board):
+    """(left, right, bottom, top) in document mm of the regulator inductor's pad on the switch node."""
+    pad = next(pad for footprint in board.GetFootprints() if len(footprint.Pads()) == 2 for pad in footprint.Pads()
+               if str(pad.GetNetname()) == "REGULATOR_SWITCH_NODE")
+    return check_board.document_box(pad.GetBoundingBox())
+
+
+def test_the_enable_track_beside_the_switch_nodes_inductor_pad_fails_the_enable_spacing(netlist, capsys):
+    """The autorouter ran the regulator's enable net 0.35 mm below the inductor's switch-node pad, on a board rebuilt
+    on 2026-12-12 from the sources of commit 1aa74de with the copper at the USB-C receptacle moved."""
+    board = stage_boards.critical_board()
+    assert run(check_board.check_enable_spacing, board, netlist, capsys)[0] == 0
+    left, right, bottom, top = switch_node_inductor_pad_box(board)
+    y = bottom - 0.35 - 0.1  # a 0.2 mm track, 0.35 mm from the pad
+    add_track(board, "REGULATOR_ENABLE", pcbnew.F_Cu, (left - 3.0, y), (right + 3.0, y), 0.2)
+    failures, lines = run(check_board.check_enable_spacing, board, netlist, capsys)
+    assert failures == 1 and "L1 track at 0.35 mm" in lines[0], lines
+
+
+def test_the_enable_track_under_the_switch_node_on_the_back_passes_the_enable_spacing(netlist, capsys):
+    """The L2 ground plane lies between the switch node on L1 and a track on L4."""
+    board = stage_boards.critical_board()
+    left, right, bottom, top = switch_node_inductor_pad_box(board)
+    y = (bottom + top) / 2
+    add_track(board, "REGULATOR_ENABLE", pcbnew.B_Cu, (left - 3.0, y), (right + 3.0, y), 0.2)
+    assert run(check_board.check_enable_spacing, board, netlist, capsys)[0] == 0
+
+
+def test_the_enable_spacing_is_checked_at_the_finished_stage():
+    assert check_board.check_enable_spacing in check_board.FINISHED_CHECKS
 
 
 OUTPUT_NOTE = "3V3 is an output: do not connect another supply"

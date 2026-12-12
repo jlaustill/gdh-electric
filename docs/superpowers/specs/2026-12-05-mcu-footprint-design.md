@@ -166,10 +166,13 @@ Research and alternates: `2026-12-05-mcu-crystal-research.md`. Datasheets: `modu
   - **Frequency:** the load capacitors can correct for a stray capacitance Cs of 3 to 6 pF. With the 7 pF part the range was 3 to
     7 pF. A 1 pF error in the load moves the frequency by about 36 ppm, where it was about 33 ppm [analysis:
     C1 / (2·(C0 + CL)²), with C1 3.7 fF typical for the CM7V-T1A, and 4.7 fF and the C0 maximum for the ABS07AIG].
-  - **The copper did not move.** Y2 keeps its pads of 1.00 × 1.80 mm at 2.55 mm centres. Micro Crystal draws the same pads at
-    2.50 mm centres, so each pad lies 0.025 mm further out than the maker draws it (`kicad/NOTICE.md`).
+  - **The copper did not move on 2026-12-11.** ~~Y2 keeps its pads of 1.00 × 1.80 mm at 2.55 mm centres. Micro Crystal draws
+    the same pads at 2.50 mm centres, so each pad lies 0.025 mm further out than the maker draws it (`kicad/NOTICE.md`).~~
     `mcu-kicad/update_board_parts.py` wrote the new part texts into the board, and no layout stage ran again
     (`kicad/fabrication-notes.md`, the entry of 2026-12-11).
+    **[layout agent, 2026-12-12]:** Y2's pads are now 1.00 × 1.80 mm at 2.50 mm centres, as Micro Crystal draws them. They
+    moved when the board was laid again for the copper at the USB-C receptacle (`kicad/fabrication-notes.md`, "Shell legs
+    of the USB-C receptacle").
 - **LSE decision [user, 2026-12-06, D5]:** the ABS07AIG is rated +125 °C but sits in a ≈ 133–143 °C zone at Ta 125 °C. The owner keeps it
   as a **documented exception** (§9) with these conditions:
   - **[crystal change, 2026-12-11]:** Y2 is now the CM7V-T1A (the entry above). Its ratings are the same: −40…+125 °C in

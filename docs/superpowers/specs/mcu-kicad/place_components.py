@@ -209,12 +209,8 @@ def main(arguments=None):
     areas, rules = add_rule_areas(board)
     for area in areas:
         group.AddItem(area)
-    if not pcbnew.SaveBoard(str(options.board), board):
-        raise SystemExit(f"could not save {options.board}")
+    design_sources.save_board(options.board, board)
     options.board.with_suffix(".kicad_dru").write_text(rules, encoding="utf-8")
-    local_settings = options.board.with_suffix(".kicad_prl")
-    if local_settings.exists():
-        local_settings.unlink()
     print(f"placed {len(placement)} parts on {options.board}; {len(areas)} rule areas in group {PLACED_GROUP}; "
           f"custom rules in {options.board.with_suffix('.kicad_dru').name}")
     return 0

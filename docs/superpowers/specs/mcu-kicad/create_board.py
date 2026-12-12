@@ -240,11 +240,7 @@ def create(path):
     park(parked, corners[0], corners[3] + PARKING_MARGIN)
     add_ground_plane(board, nets, corners, rules, group)
     board.SynchronizeNetsAndNetClasses(True)
-    if not pcbnew.SaveBoard(str(path), board):
-        raise SystemExit(f"could not save {path}")
-    local_settings = path.with_suffix(".kicad_prl")  # per-user view state, written by SaveBoard; not a design file
-    if local_settings.exists():
-        local_settings.unlink()
+    design_sources.save_board(path, board)
     print(f"wrote {path}: {len(footprints)} footprints ({len(parked) - FIDUCIAL_COUNT} parked), "
           f"{FIDUCIAL_COUNT} fiducials, {len(nets)} nets")
 
