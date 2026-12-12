@@ -549,6 +549,25 @@ A meeting point under a pad or a via of the net is not judged: that copper cover
   - **The fix.** The library, the schematic and its two drawings are generated again. `check_kicad_library.py`
     now compares the symbol's pin names with the pin map, hole by hole. It fails with 19 problems on the library
     of commit 9441284.
+- **Copper under the USB-C receptacle [layout agent, 2026-12-11; analysis].** Issue 1 lists for the first-article
+  inspection: "a VBUS track and four vias lie under J1's metal shell and rely on the mask's tenting". Measured on the
+  board of commit 786f68e and read from Molex's customer drawing (`../datasheets/2012670005-customer-drawing_RS.pdf`,
+  revision J1):
+  - **What lies there on L1.** The VBUS track that joins the two contact pairs (0.4 mm wide, at y 30.8, x 9.3 to
+    15.22) and three vias: VBUS at (15.22, 30.25), CC2 at (13.30, 30.10) and PA11 at (14.22, 30.00). The board of
+    commit c7d5ff8 had a fourth via there, on GND.
+  - **The body stands off the board.** The drawing gives 0.35 ± 0.12 mm from the plane of the solder tails to the
+    underside of the body (sheet 1, front view). The side view agrees: 2.65 mm of leg below the body and 2.30 mm
+    below the tails. So the gap over this copper is 0.23 mm at the least, and the soldermask lies under it. The
+    drawing does not show if the underside at y 30.0 to 31.0 is the steel shell or the nylon housing.
+  - **The two signal vias belong to this receptacle's pattern.** B5 (CC2) and B7 (PA11) have no way out on L1: the
+    A row closes the side away from the body. So each has a via between the B row and the body.
+  - **The closest copper to a soldered shell leg** that is not ground is the VBUS run at x 8.7 on L1. It lies
+    0.20 mm from the pad of the left rear leg, along the pad's 2.1 mm. The board minimum is 0.16 mm. Three signal
+    vias at x 7.9 stand 0.30 mm from the run's other side, so the run has no room to move alone. On L4 the VBUS
+    run lies 0.74 mm from the right rear leg.
+  - **Not changed.** More room at the leg needs the three vias and the run moved about 0.3 mm, and then a new
+    autorouter run. It is a change for the next layout session and not one to make alone.
 
 ## Notes for the order
 
