@@ -218,13 +218,19 @@ def check_created(board, netlist, report):
             continue
         if footprint_identifier(footprint) != wanted_footprint or component["footprint"] != wanted_footprint:
             problems.append(f"{reference}: footprint {footprint_identifier(footprint)} (parts.csv {wanted_footprint})")
-        wanted_path = component["sheet path"].rstrip("/") + "/" + component["unit uuids"][0]
-        if footprint.GetPath().AsString() != wanted_path:
-            problems.append(f"{reference}: path {footprint.GetPath().AsString()} (symbol {wanted_path})")
+        # The schematic may stamp the same component more than once (fit-test and
+        # breadboard diagrams stamp the module symbol five times); kicad-cli's
+        # tstamp order for the list is not fixed, so the board's footprint path
+        # must match one of the component's stamped copies, not its first one.
+        prefix = component["sheet path"].rstrip("/")
+        wanted_paths = {prefix + "/" + uuid for uuid in component["unit uuids"]}
+        if footprint.GetPath().AsString() not in wanted_paths:
+            problems.append(f"{reference}: path {footprint.GetPath().AsString()} "
+                            f"(not one of the symbol's {sorted(wanted_paths)[:3]}{' ...' if len(wanted_paths) > 3 else ''})")
     strangers = sorted(set(footprint_counts) - set(netlist["components"]))
     report.check(not problems and not strangers,
                  f"every one of the {len(netlist['components'])} netlist components has one footprint, with the "
-                 f"parts.csv footprint and the path of its symbol's first unit; no other footprint but board-only ones "
+                 f"parts.csv footprint and a path of one of its symbol's stamped copies; no other footprint but board-only ones "
                  f"(problems: {problems[:5] or 'none'}; footprints with no symbol: {strangers or 'none'})")
     wanted_nets = {(node["reference"], node["pin"]): name for name, nodes in netlist["nets"].items() for node in nodes}
     wrong_nets = []
