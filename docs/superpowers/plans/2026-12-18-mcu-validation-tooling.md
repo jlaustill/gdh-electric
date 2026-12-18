@@ -15,8 +15,10 @@ modules/mcu-stm32h725/v0.0.1/kicad/mcu-stm32h725.kicad_sch -o /tmp/mcu.netlist`
 
 - [ ] Get the netlist and confirm it parses: the sexpr above; compare its
   94 components against BOM.csv's 93 designators + J2.
-- [ ] Build **diodenetlist** (<https://github.com/dpeca/diodenetlist>, GPL v3
-  — keep it out of the CC0 tree, build in `~/tools/` or similar).
+- [ ] Locate the **diodenetlist** upstream source — no verified URL yet (the
+  GitHub paths I recalled 404; GitHub's search API returns zero hits for the
+  name). See the sub-plan `2026-12-18-mcu-netlist-diode-sim.md` step 0; build
+  it out of the CC0 tree, `~/tools/` or similar.
 - [ ] Map the netlist to a diodenetlist net (its netlist reader takes KiCad
   netlists; pins are already named like `R-outer-17`).
 - [ ] Scenario: rail at 9–12 V → the SM6T6V8CAY on VIN fails short (README:
@@ -29,9 +31,9 @@ modules/mcu-stm32h725/v0.0.1/kicad/mcu-stm32h725.kicad_sch -o /tmp/mcu.netlist`
   no detection circuit sees it (README power table, last line).
 - [ ] Scenario: USB-only, nothing on the + row → RAIL GND is not a return
   path (README USB-only rule).
-- [ ] **kcontrol** (<https://github.com/dpeca/kcontrol>) — wrap the
-  scenarios above as repeatable scripted tests if the diodenetlist build
-  cooperates; otherwise keep hand-run scenario notes here.
+- [ ] **kcontrol** — same source-discovery caveat as diodenetlist; wrap the
+  scenarios above as repeatable scripted tests if a located build cooperates;
+  otherwise keep hand-run scenario notes here.
 
 ## 2. Impedance claims — independent solver
 
@@ -50,8 +52,8 @@ modules/mcu-stm32h725/v0.0.1/kicad/mcu-stm32h725.kicad_sch -o /tmp/mcu.netlist`
 - [ ] In the Builder, confirm the LSEDRV encoding it ships agrees with
   RM0468 Rev 3 p. 322 (the module README already says AN5419 has it
   swapped — record which doc the Builder's DB follows).
-- [ ] Get **svdconv / SVDDatabase** (<https://github.com/GraphyGnome/svdconv>)
-  and validate the config the Builder emits as an SVD; note this as the
+- [ ] Get **svdconv / SVDDatabase** (author/URL not verified from here — locate
+  like step 0 above) and validate the config the Builder emits as an SVD; note this as the
   future CI check for `registers/` per spec §1 (if a `registers/` folder is
   added later, `svdconv --cnx` output must be committed beside the SVD).
 
