@@ -216,6 +216,7 @@ from RAIL_GND into GND.
 
 - [x] Each outcome is one line in the design record: scenarios 1 to 5 in the power-path doc, section 2 in
   `kicad/fabrication-notes.md`. Give the tool, the date and the datasheet citation.
-- [ ] A result that disagrees with the README is a comment on
-  [Issue 1](https://github.com/jlaustill/gdh-electric/issues/1). The owner decides any README change.
-- [ ] Commit no tool output, except a new `Picture.png` from section 3.
+- [x] A result that disagrees with the README is a comment on
+  [Issue 1](https://github.com/jlaustill/gdh-electric/issues/1). The owner decides any README change. Posted
+  2026-12-19: issuecomment-7867747113.
+- [x] Commit no tool output, except a new `Picture.png` from section 3. The decks are inputs, not output.
