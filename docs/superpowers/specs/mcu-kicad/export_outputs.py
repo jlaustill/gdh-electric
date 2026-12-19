@@ -29,6 +29,7 @@ from another copy, such as a scratch one with a deliberate change). Needs KiCad 
 import argparse
 import csv
 import difflib
+import os
 import pathlib
 import re
 import shutil
@@ -270,4 +271,11 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    status = main()
+    # KiCad 9.0.9's pcbnew module can crash (SIGSEGV) while Python tears it down at exit, after every output is written
+    # and compared: inside check_outputs.py this script printed its full ALL CHECKS PASSED report and then exited with
+    # status -11, three times on 2026-12-19, and never in eleven runs on its own. Leaving without the teardown makes the
+    # exit status main()'s own verdict. Every file is closed by then; only the standard streams need a flush.
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(status or 0)

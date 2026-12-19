@@ -671,3 +671,20 @@ Also on the board's User.Comments layer (written by finish_board.py from this se
   It marks the start lead, which goes on pad 1.
 - Keep every inner-layer pad on the plated holes and vias. Do not remove unused pads: the 3V3 passage figures above assume
   them.
+
+
+## First order: bare boards and a stencil [user, 2026-12-19]
+
+The owner said: "I'm only going to order pcbs and a stencil, I'll be ordering the components separately and baking
+them on myself". So the first build is not a PCBWay assembly. From "Notes for the order" above, the board lines
+apply (layers, thickness, size, copper, ENIG, tented vias, the 0.2 mm thermal vias, the inner-layer pads). The panel,
+the assembler's lines and the L2 line become instructions for the owner's own assembly. A later assembled order
+uses that section as written. [analysis, 2026-12-19]:
+- The stencil is the top paste layer, `mcu-stm32h725-F_Paste.gtp` in `Gerber.zip`. Top only: the bottom has no
+  paste. No plated hole has a paste opening (module holes, J1's four shell legs, U5's thermal vias), so no solder
+  gets into the breadboard holes. Openings are the pads 1:1 (paste margin 0); U5's exposed pad has its own split
+  paste windows.
+- Thickness 0.10 mm. The narrowest openings are U5's 0.2 x 0.6 mm pads: area ratio 0.75 at 0.10 mm and 0.63 at
+  0.12 mm, against IPC-7525's 0.66.
+- Assembly by hand: L2's bar to the wide silkscreen line; J1's shell legs soldered by hand after reflow and trimmed
+  flush with the bottom; nothing in the hole rows or rail holes.
