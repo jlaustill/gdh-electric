@@ -104,21 +104,21 @@ all Arduino start-up code changed nothing. The ROM entered with BOOT0 at reset l
 the first request. The upload script sends up to two extra leave requests to cover this.
 We have not tested V9.3.
 
-### The startup code writes the supply setting, not only the application
+### STM32duino's startup code sets the supply before the application runs
 
 PWR_CR3's supply bits take one write per power-on. AN2606 Table 144 says ROM bootloader
-V9.2 writes the register itself, and this board has V9.2. But the STM32duino startup code
-writes it too: `ExitRun0Mode` runs first thing after every reset and writes the supply
-named by a `USE_PWR_*` macro. The Nucleo-H723ZG variant defines `USE_PWR_LDO_SUPPLY`, so
-on this board PWR_CR3's supply bits already read 0x42 (LDO, locked) when the clock setup
-starts, after every reset. This test cannot show what the ROM wrote. On the Nucleo it does
-not matter, because the board uses the LDO.
+V9.2 writes the register itself, and this board has V9.2. STM32duino's `ExitRun0Mode` also
+writes it, first thing after every reset, using the supply that a `USE_PWR_*` macro names.
+The Nucleo-H723ZG variant defines `USE_PWR_LDO_SUPPLY`, so PWR_CR3's supply bits read 0x42
+(LDO, locked) by the time the clock setup starts. A ROM write of any other value would
+show here, so the ROM either wrote the LDO setting too or wrote nothing, and the reading
+cannot tell which. The Nucleo runs on its LDO either way.
 
-The module has two problems with it. On an SMPS part, `USE_PWR_LDO_SUPPLY` makes
-`ExitRun0Mode` clear SMPSEN and lock the LDO setting at every reset, which is the wrong
-supply for the module's direct-SMPS wiring. And a V9.2 ROM may lock its own value before
-the application starts. To check the second, build for the module with no `USE_PWR_*`
-macro once, then run `info` right after a DFU upload, before any power cycle.
+On an SMPS part like the module's H725, `USE_PWR_LDO_SUPPLY` makes `ExitRun0Mode` clear
+SMPSEN and lock the LDO setting, the wrong supply for the module's direct-SMPS wiring. A
+V9.2 ROM may also lock its own value before the application starts. To check that, build
+for the module once with no `USE_PWR_*` macro, then run `info` right after a DFU upload,
+before any power cycle.
 
 ### The firmware sends nothing unasked
 
