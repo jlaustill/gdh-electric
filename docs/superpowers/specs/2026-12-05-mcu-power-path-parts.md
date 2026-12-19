@@ -920,3 +920,62 @@ parts sit at the USB-C end, away from the MCU.
 | SQ2318CES-T1_GE3 | not found | **232** |
 
 Not checked: AP64350Q, LM74700D-Q1, A6986, AP63203Q, LMR33620-Q1.
+
+## 9. Scenario checks of the module README [analysis, 2026-12-19]
+
+Section 1 of `docs/superpowers/plans/2026-12-18-mcu-validation-tooling.md`. Two methods:
+- **[sim]** BetterSPICE 1.2.0 (`bspice ngspice`), with vendor models: ST `SM6TY.LIB` rev 1.0 for D1–D3, Diodes Inc's
+  `DMN3404L` subcircuit for Q1–Q4, TI `TPS25940A_TRANS` Final 1.3 for U5. U2 (TI's model is Cadence-encrypted), U3 and
+  U4 (no LM74700 model) have no runnable model. Each scenario is a reduced deck of the parts it needs, on the nets of
+  the KiCad netlist. The decks stay outside the repository (AGPL boundary of the tool).
+- **[calc]** `mcu-calculations/power_path_scenarios.py` (datasheet arithmetic and a netlist check, with tests).
+
+The DMN3404L model is a typical part, not a worst case: VGS(th) 1.71 V at 250 µA and 25 °C (datasheet 1.0 / 1.5 / 2.0 V,
+p. 3), RDS(on) 34.6 mΩ at VGS 4.5 V (33 typical, 42 maximum). At VGS 3 V it reads 49 / 55 / 59 mΩ at −40 / 25 / 85 °C
+against 57 / 63 / 71 typical and 74 / 82 / 95 maximum. Its hot RDS(on) rises less than the datasheet's.
+
+1. **Rail at 9 to 12 V (README: "A 9 to 12 V mistake makes that TVS fail short").**
+   - [sim, 25 °C] A stiff source drives 91 A into D1 at 9 V and 232 A at 12 V. Behind a current-limited supply D1 sits
+     at 6.89 V for 0.1 A, 6.92 V for 0.25 A, 6.97 V for 1 A and 7.04 V for 3 A: 0.69, 1.73, 6.97 and 21.1 W.
+   - [calc] For a 150 °C junction at 25 °C ambient D1 takes 0.86 W steady on the recommended footprint (Rth(j-a)
+     about 145 °C/W, DS6905 Figure 12, p. 5) and 2.5 W with 5 cm² of copper under each lead (about 50 °C/W). D1
+     survives a supply limited below about 0.13 to 0.39 A, depending on the copper.
+   - Result: the README sentence holds for a stiff source and for a bench supply limited at 1 A or more. It does not
+     hold for a supply limited near 0.1 A. The model has no self-heating, so the real clamp voltage, and the power,
+     run a little higher.
+   - The parts behind D1 stay within their absolute maxima at 12 V: 65 V (LM74700-Q1), 30 V (DMN3404LQ-7) and 19.5 V
+     (TPS62903-Q1) (§4).
+2. **Rail at 3.3 V (README: "3.3 V on the rail does no damage: the module browns out").**
+   - [calc] U3 does not start below 3.9 V, so Q1's body diode feeds ORED_SUPPLY: 2.30 to 2.55 V at 1 A (VSD 0.75 V
+     typical, 1.0 V maximum, DMN3404L p. 3). That is below the regulator's falling UVLO, 2.71 to 2.87 V (TPS62903-Q1
+     p. 6). 3V3 cannot exceed ORED_SUPPLY, so it stays below the 3.322 V set point. No part sees more than 3.3 V.
+   - At light load the body diode drops less, and ORED_SUPPLY can reach the rising UVLO (2.85 to 3.0 V). The
+     regulator may then start, load the diode, and stop again [inferred, not simulated: U2 and U3 have no runnable
+     model]. That does no damage.
+   - Result: the README sentence holds.
+3. **VBUS above the trip (README: the switch opens between 6.03 and 6.36 V; survives 18 V; no cover for 20 V).**
+   - [sim, 25 °C; the TI model has no temperature dependence] VBUS ramped at 50 mV/ms with a 10 Ω load (0.5 A) in
+     place of U4. U5 opens at VBUS 6.194 V, inside the window of `ovp_divider_window.py`. USB_FAULT and
+     USB_POWER_GOOD go low at the same moment. VBUS_PROTECTED then stays at 0 V (at most 1.1 µV) up to 20 V.
+   - [sim] D3 leaks 0.092 µA at 18 V and 0.094 µA at 20 V, within its 0.2 µA at 25 °C (DS6905 Table 2, p. 3). At 20 V
+     it is still below its 20.9 V minimum breakdown, so nothing clamps and U5's IN sits at its 20 V absolute maximum.
+   - [calc] R7 and R8 (5.1 kΩ on CC1 and CC2) take 64 mW at 18 V, the rating the USB-C doc gives them (§0, §6).
+   - Result: the README sentences hold. The 6.03 and 6.36 V edges stay with `ovp_divider_window.py`; the model gives
+     one nominal trip point.
+4. **One rail-ground MOSFET fails open (README: "goes unnoticed").**
+   - [calc] RAIL_GND reaches only D1, Q3, Q4 and the holes of J2. RAIL_GROUND_SWITCH_GATE reaches only R14, R15, Q3
+     and Q4. No microcontroller pin is on either net, so nothing can see the loss.
+   - [sim] With Q4 left out, Q3 carries the whole 0.970 A at the stacked corner (VIN 4.4 V) with VGS 4.32 V, the
+     inputs of §2.4. As a typical part it drops 33.7 / 39.8 / 41.5 mV at 25 / 125 / 150 °C (33 to 40 mW).
+   - Result: the README sentence holds. §2.4's worst case still stands: one DMN3404LQ-7 at the 77 mΩ maximum reaches
+     about 149 °C at the stacked corner, against 150 °C. The README does not say that.
+5. **USB only, and the RAIL GND row (README: not a return with the + row undriven; a return from about 3 V).**
+   - [sim] Load 6.6 Ω from the 3V3 hole (3.322 V, stiff) to RAIL_GND, + row swept 0 to 5 V. Undriven (0 V), the load
+     current is 0.000 A: the row is not a return. The drop across Q3 and Q4 falls below 37 mV from a + row of 2.5 V
+     at −40 °C, 2.3 V at 25 °C and 2.2 V at 125 °C. At 3.0 V it is 12 / 13 / 15 mV. D1 is left out of this deck: the
+     row stays below its breakdown, and ST's bidirectional subcircuit does not converge below about −30 °C. At
+     25 °C, with and without D1, the results differ by 50 µV at most.
+   - [calc] With the datasheet maximum RDS(on) at VGS 3 V the pair drops 18.5 / 20.5 / 23.8 mV at −40 / 25 / 85 °C
+     for 0.5 A at a + row of 3.0 V (VGS 2.97 V), below the 37 mV accepted in normal use (§2.5).
+   - Result: the README sentence holds. A typical part already returns from about 2.2 to 2.5 V, so "about 3 V or
+     more" is the safe side. The datasheet gives no RDS(on) at VGS 3 V above 85 °C.
