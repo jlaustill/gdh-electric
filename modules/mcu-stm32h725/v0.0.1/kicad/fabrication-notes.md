@@ -285,6 +285,15 @@ references the L3 pour through the same prepreg, so it gets the same figures.
   them in another order. `finish_board.py` now saves such a board without the group and starts a new process for the
   stage. A rerun then gives the same bytes (`test_finish_board.py`). The other stages seed the generator in the same
   way. A rerun of one of them alone, on a board that still holds its group, is not tested.
+- **L2's start-lead mark [layout agent, 2026-12-19].** Coilcraft's XAL50xx drawing (datasheet page 4) marks the
+  start (short) lead with a bar on the part and says "Connect high dv/dt here for lowest EMI". L2's pad 1 takes the
+  switch node. KiCad's footprint has no pad 1 mark, so the outline line on the pad 1 side is now 0.30 mm wide instead
+  of 0.12 mm, inward from the same outer edge (2.91 mm from the centre): 0.37 mm from pad 1's copper (the fab's
+  margin is 0.15 mm). 0.27 mm of it lies outside the nominal 5.28 mm body and 0.17 mm outside the largest
+  (5.48 mm), so it stays visible after assembly. KiCad's 3D model is drawn larger and hides it in `Picture.png`. U2's courtyard starts 0.12 mm past the
+  line, which leaves no room for a separate mark. `build_kicad_library.py` makes the change (NOTICE.md lists it), the
+  board's L2 matches the library (KiCad's DRC library check), and an order note tells the assembler. Only one
+  stroke of the top silkscreen Gerber changes.
 
 ## Autorouter (Task 7)
 
@@ -654,5 +663,7 @@ Also on the board's User.Comments layer (written by finish_board.py from this se
 - Panel: assemble in a panel PCBWay designs, with break-away rails on the two long edges (the outer hole pads are 0.42 mm
   from those edges). The board has three fiducials on the top.
 - Parts on the top only. The bottom has no parts and no paste.
+- Inductor L2 (Coilcraft XAL5030): turn the bar on top of the part to the wide silkscreen line, the side toward U2.
+  It marks the start lead, which goes on pad 1.
 - Keep every inner-layer pad on the plated holes and vias. Do not remove unused pads: the 3V3 passage figures above assume
   them.

@@ -34,7 +34,7 @@ ID	Manufacturer Part	Symbol	Footprint	Source
 33	CRCW080524K9FKEA	Device:R	Resistor_SMD:R_0805_2012Metric	KiCad 9.0.9 bundled library, referenced (not copied)
 34	CRCW080516K9FKEA	Device:R	Resistor_SMD:R_0805_2012Metric	KiCad 9.0.9 bundled library, referenced (not copied)
 35	CRCW0805300KFKEA	Device:R	Resistor_SMD:R_0805_2012Metric	KiCad 9.0.9 bundled library, referenced (not copied)
-36	XAL5030-222MEC	gdh-mcu-stm32h725:XAL5030-222MEC	gdh-mcu-stm32h725:L_Coilcraft_XAL5030-XXX	symbol: KiCad 9.0.9 Device:L graphics, renamed; footprint: KiCad 9.0.9 Inductor_SMD:L_Coilcraft_XAL5030-XXX (copied unchanged)
+36	XAL5030-222MEC	gdh-mcu-stm32h725:XAL5030-222MEC	gdh-mcu-stm32h725:L_Coilcraft_XAL5030-XXX	symbol: KiCad 9.0.9 Device:L graphics, renamed; footprint: KiCad 9.0.9 Inductor_SMD:L_Coilcraft_XAL5030-XXX (copied; pad 1 side silkscreen line widened to 0.3 mm as the start-lead mark)
 37	CGA6P1X8R1E106K250AC	Device:C	Capacitor_SMD:C_1210_3225Metric	KiCad 9.0.9 bundled library, referenced (not copied)
 38	GCJ188R91H103KA01D	Device:C	Capacitor_SMD:C_0603_1608Metric	KiCad 9.0.9 bundled library, referenced (not copied)
 39	ERA-6AEB5362V	Device:R	Resistor_SMD:R_0805_2012Metric	KiCad 9.0.9 bundled library, referenced (not copied)

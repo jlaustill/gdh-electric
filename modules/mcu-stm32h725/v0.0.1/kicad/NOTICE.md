@@ -35,8 +35,14 @@ two library files are such a collection. So the items below stay **CC-BY-SA 4.0*
 
 **In `gdh-mcu-stm32h725.pretty/`** (copied unchanged, byte for byte):
 `LQFP-144_20x20mm_P0.5mm` (Package_QFP), `SOT-23-6` and `SOT-23` (Package_TO_SOT_SMD), `D_SMB` (Diode_SMD),
-`SW_Push_1P1T_NO_CK_KSC6xxJ` (Button_Switch_SMD), `L_Coilcraft_XAL5030-XXX` (Inductor_SMD). Their 3D model
-references point at `${KICAD9_3DMODEL_DIR}`. No 3D model is copied into this folder.
+`SW_Push_1P1T_NO_CK_KSC6xxJ` (Button_Switch_SMD).
+
+**In `gdh-mcu-stm32h725.pretty/`** (copied with one change):
+`L_Coilcraft_XAL5030-XXX` (Inductor_SMD). Changed 2026-12-19: the silkscreen line on the pad 1 side widened from
+0.12 to 0.30 mm, with its outer edge kept, to mark the start lead that Coilcraft's drawing marks with a bar on the
+part. `build_kicad_library.py` makes the change (`XAL5030_START_LEAD_MARK`).
+
+The 3D model references of these footprints point at `${KICAD9_3DMODEL_DIR}`. No 3D model is copied into this folder.
 
 **Referenced, not copied** (the generic passives in `parts.csv`): `Device:C`, `Device:R`,
 `Device:FerriteBead_Small`, `Capacitor_SMD:C_0603_1608Metric`, `C_0805_2012Metric`, `C_1206_3216Metric`,

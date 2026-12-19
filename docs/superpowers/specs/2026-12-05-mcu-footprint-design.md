@@ -1153,9 +1153,10 @@ it is listed here. Each line points to the doc that holds the evidence. This lis
      `datasheets/XAL5030-222MEC_C920280.pdf`, the same file as Coilcraft's own `xal50xx.pdf` (byte-identical). Its text
      is drawn as outlines, so `pdftotext` does not find it; render the page. Recommended land pattern: pads 1.18 mm
      wide and 4.70 mm long, centers 3.31 mm apart. L2's pads on the board: 1.180 x 4.700 mm, centers 3.310 mm
-     apart. They match. Open, EMI only: the drawing marks the start (short) lead with a bar on the part and says to
-     connect the high dv/dt side there. L2's pad 1 is the switch node, but the footprint's silkscreen has no pad-1
-     mark, so nothing tells the assembler which way to turn the bar.
+     apart. They match. The drawing also marks the start (short) lead with a bar on the part and says to connect the
+     high dv/dt side there. L2's pad 1 is the switch node, and KiCad's footprint had no pad 1 mark. Done the same day
+     [user, 2026-12-19: "yes" to adding the mark]: the outline line on the pad 1 side is 0.30 mm wide, and an order
+     note tells the assembler (`kicad/fabrication-notes.md`, "Silkscreen" and "Notes for the order").
 
   **Status of the six to-dos [to-do review, 2026-12-11].** All six stay open. To-do 5 is analysed and has a pass limit. The
   other five need a person at a browser, or the first board. **Later the same day: to-do 2 is done, and to-do 3 passes on

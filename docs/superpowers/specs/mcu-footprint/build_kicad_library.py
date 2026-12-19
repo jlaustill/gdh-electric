@@ -12,7 +12,7 @@ temporary directory, and it refuses to write over existing outputs unless --over
 What it makes, from BOM.csv and the KiCad 9.0.9 bundled libraries:
 - gdh-mcu-stm32h725.kicad_sym: KiCad symbols copied (flattened, renamed, fields set from BOM.csv) and symbols
   drawn from datasheet pin tables, then normalized by `kicad-cli sym upgrade`;
-- gdh-mcu-stm32h725.pretty/: KiCad footprints copied byte for byte, and footprints built from the manufacturers'
+- gdh-mcu-stm32h725.pretty/: KiCad footprints copied byte for byte (one with a stated text change), and footprints built from the manufacturers'
   land patterns (written directly, without UUIDs, so the output is reproducible);
 - parts.csv, sym-lib-table, fp-lib-table.
 generate_module_footprint.py (beside this script) adds the module-holes footprint and symbol. NOTICE.md is
@@ -248,6 +248,26 @@ def graphic_symbol(name, library, source_name, reference=None):
 
 # ---------------------------------------------------------------- footprints built from datasheets
 
+# L2's start-lead mark [layout agent, 2026-12-19]. Coilcraft's XAL50xx drawing (Document 908-4, the datasheet's page 4)
+# puts a bar on the part over the start (short) lead and says "Connect high dv/dt here for lowest EMI". Pad 1 of
+# KiCad's footprint takes the switch node, so the outline line on the pad 1 side widens from 0.12 to 0.30 mm, its
+# outer edge kept: the board shows which way the bar goes. U2's courtyard leaves no room for a mark outside the line.
+XAL5030_START_LEAD_MARK = ((
+    "\t(fp_line\n\t\t(start -2.85 2.95)\n\t\t(end -2.85 -2.95)\n\t\t(stroke\n\t\t\t(width 0.12)",
+    "\t(fp_line\n\t\t(start -2.76 2.8)\n\t\t(end -2.76 -2.8)\n\t\t(stroke\n\t\t\t(width 0.3)"),)
+
+
+def copied_footprint_text(source_text, replacements):
+    """A bundled footprint's text with each (old, new) applied. Each old text must occur exactly once, so a changed
+    KiCad file stops the build instead of passing unchanged."""
+    for old, new in replacements:
+        count = source_text.count(old)
+        if count != 1:
+            raise ValueError(f"expected one occurrence of the text to replace, found {count}: {old[:60]!r}")
+        source_text = source_text.replace(old, new)
+    return source_text
+
+
 def tps62903_footprint():
     """TI RYT0009A, from TPS62903-Q1 datasheet SLVSG65A p. 50 (land pattern) and p. 51 (stencil = pads)."""
     name = "Texas_RYT0009A_VQFN-HR-9_2x2.2mm_P0.5mm"
@@ -448,8 +468,8 @@ def build_parts(bill):
             rows.append([bom_id, bill[bom_id]["Manufacturer Part"], f"{LIBRARY_NAME}:{symbol[1]}",
                          f"{LIBRARY_NAME}:{footprint_name}", source])
 
-    def copy_footprint(library, name):
-        copied_footprints[name] = BUNDLED_FOOTPRINTS / (library + ".pretty") / (name + ".kicad_mod")
+    def copy_footprint(library, name, replacements=()):
+        copied_footprints[name] = (BUNDLED_FOOTPRINTS / (library + ".pretty") / (name + ".kicad_mod"), replacements)
 
     # 1 U1 MCU
     symbol = flatten_bundled_symbol("MCU_ST_STM32H7", "STM32H725ZGTx")
@@ -601,12 +621,12 @@ def build_parts(bill):
 
     # 36 L2 XAL5030-222MEC
     symbol = graphic_symbol("XAL5030-222MEC", "Device", "L")
-    copy_footprint("Inductor_SMD", "L_Coilcraft_XAL5030-XXX")
+    copy_footprint("Inductor_SMD", "L_Coilcraft_XAL5030-XXX", XAL5030_START_LEAD_MARK)
     add(["36"], symbol, part_fields("36", "L_Coilcraft_XAL5030-XXX",
                                     "Coilcraft XAL5030-222MEC 2.2 uH shielded power inductor, AEC-Q200",
                                     value="2.2µH"), "L_Coilcraft_XAL5030-XXX",
         "symbol: KiCad 9.0.9 Device:L graphics, renamed; footprint: KiCad 9.0.9 Inductor_SMD:L_Coilcraft_XAL5030-XXX "
-        "(copied unchanged)")
+        "(copied; pad 1 side silkscreen line widened to 0.3 mm as the start-lead mark)")
 
     # generic two-terminal passives: referenced from the bundled libraries, not copied
     generic = {
@@ -704,8 +724,12 @@ def build(output, staging):
     output_pretty.mkdir()
     for name, tree in built_footprints.items():
         (output_pretty / (name + ".kicad_mod")).write_text(s_expression.dump(tree) + "\n", encoding="utf-8")
-    for name, source in copied_footprints.items():
-        shutil.copyfile(source, output_pretty / (name + ".kicad_mod"))
+    for name, (source, replacements) in copied_footprints.items():
+        if replacements:
+            (output_pretty / (name + ".kicad_mod")).write_text(
+                copied_footprint_text(source.read_text(encoding="utf-8"), replacements), encoding="utf-8")
+        else:
+            shutil.copyfile(source, output_pretty / (name + ".kicad_mod"))
 
     # 4. the module block in the generator's own format, and the module footprint
     generator_summary = run_module_generator(output)

@@ -22109,10 +22109,10 @@
 			(uuid "77025382-9eb6-4019-89ee-f05a98f431e1")
 		)
 		(fp_line
-			(start -2.85 2.95)
-			(end -2.85 -2.95)
+			(start -2.76 2.8)
+			(end -2.76 -2.8)
 			(stroke
-				(width 0.12)
+				(width 0.3)
 				(type solid)
 			)
 			(layer "F.SilkS")
@@ -24611,7 +24611,7 @@
 			(justify mirror)
 		)
 	)
-	(gr_text "Also on the board's User.Comments layer (written by finish_board.py from this section).\n\n- Board: 4 layers, 1.6 mm thick, 55.88 x 71.12 mm, PCBWay standard process. No impedance control.\n- Copper: 1 oz finished on all four layers, the two inner layers included.\n- Surface finish: ENIG.\n- Vias: covered by soldermask on both sides. On the bottom the only soldermask openings are the plated module holes and\n  the four USB-C shell legs.\n- Thermal vias under U5 (TPS25940A-Q1): TI's pattern, 0.2 mm drill and 0.5 mm pad, which PCBWay's standard process drills\n  without extra charge. They are open on the top inside the exposed pad's opening and covered by soldermask on the bottom.\n- Do not fit or solder anything in the hole rows or the rail holes. The builder fits the pins to suit the breadboard.\n- USB-C receptacle J1: solder its four shell legs as through-hole legs and trim them flush with the bottom. If the trim\n  cannot be done, leave the legs untrimmed and say so; the owner trims them.\n- J1 overhangs the +y edge (the USB-C end): keep that edge free of rails and break-off tabs.\n- Panel: assemble in a panel PCBWay designs, with break-away rails on the two long edges (the outer hole pads are 0.42 mm\n  from those edges). The board has three fiducials on the top.\n- Parts on the top only. The bottom has no parts and no paste.\n- Keep every inner-layer pad on the plated holes and vias. Do not remove unused pads: the 3V3 passage figures above assume\n  them."
+	(gr_text "Also on the board's User.Comments layer (written by finish_board.py from this section).\n\n- Board: 4 layers, 1.6 mm thick, 55.88 x 71.12 mm, PCBWay standard process. No impedance control.\n- Copper: 1 oz finished on all four layers, the two inner layers included.\n- Surface finish: ENIG.\n- Vias: covered by soldermask on both sides. On the bottom the only soldermask openings are the plated module holes and\n  the four USB-C shell legs.\n- Thermal vias under U5 (TPS25940A-Q1): TI's pattern, 0.2 mm drill and 0.5 mm pad, which PCBWay's standard process drills\n  without extra charge. They are open on the top inside the exposed pad's opening and covered by soldermask on the bottom.\n- Do not fit or solder anything in the hole rows or the rail holes. The builder fits the pins to suit the breadboard.\n- USB-C receptacle J1: solder its four shell legs as through-hole legs and trim them flush with the bottom. If the trim\n  cannot be done, leave the legs untrimmed and say so; the owner trims them.\n- J1 overhangs the +y edge (the USB-C end): keep that edge free of rails and break-off tabs.\n- Panel: assemble in a panel PCBWay designs, with break-away rails on the two long edges (the outer hole pads are 0.42 mm\n  from those edges). The board has three fiducials on the top.\n- Parts on the top only. The bottom has no parts and no paste.\n- Inductor L2 (Coilcraft XAL5030): turn the bar on top of the part to the wide silkscreen line, the side toward U2.\n  It marks the start lead, which goes on pad 1.\n- Keep every inner-layer pad on the plated holes and vias. Do not remove unused pads: the 3V3 passage figures above assume\n  them."
 		(locked yes)
 		(at 182.94 64.44 0)
 		(layer "Cmts.User")
