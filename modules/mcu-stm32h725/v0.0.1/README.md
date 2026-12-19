@@ -246,6 +246,10 @@ Other open checks:
 - Molex's temperature rating for the receptacle.
 - 3.6 V from another supply on the 3V3 hole, with and without an input, and the module turned 180° with a shared
   ground (power-path document, section 7).
+- USB errors while the rail load steps. On the bottom layer, D− (PA11) runs 0.185 mm from the rail ground track
+  for 7.05 mm and 0.225 mm from it for 10.5 mm (`kicad/fabrication-notes.md`).
+- The load capacitors of the 40 MHz crystal. They start at 8 pF, which assumes a stray capacitance of about 4
+  to 4.5 pF. A bench measurement sets the final value (circuit blocks document, B14).
 
 [Issue 1](https://github.com/jlaustill/gdh-electric/issues/1) tracks the open items.
 
