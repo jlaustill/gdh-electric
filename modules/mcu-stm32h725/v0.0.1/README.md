@@ -241,9 +241,6 @@ Other open checks:
   Pass: at most 3.02 V peak to peak ([calculation](../../../docs/superpowers/specs/mcu-calculations/lse_crystal_drive_level.py)).
   The limit is for an estimated series resistance of 100 kΩ in the hot crystal. Micro Crystal publishes a maximum of
   70 kΩ at 25 °C and no figure for a hot crystal.
-- The saturation current of the 3.3 V regulator's inductor at 125 °C, from Coilcraft's data or a measurement.
-  The core supply's inductor passes on TDK's published reference curves, which TDK does not guarantee: 2.46 A at
-  150 °C against the 1.7 A it needs ([calculation](../../../docs/superpowers/specs/mcu-calculations/smps_inductor_hot_saturation.py)).
 - USB_POWER_GOOD and USB_FAULT with no USB power.
 - Molex's temperature rating for the receptacle.
 - 3.6 V from another supply on the 3V3 hole, with and without an input, and the module turned 180° with a shared

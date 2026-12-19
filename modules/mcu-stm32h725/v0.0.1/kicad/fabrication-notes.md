@@ -39,6 +39,10 @@ Asked 2026-12-06, one at a time, before any schematic or layout work. The owner'
   as `TDK-CGA-high-temperature-catalog_20190401.pdf`, because the design documents cite its pages. It describes BOM parts
   and is not a rejected candidate, which is the ground the two J1 files stay on. `check_outputs.py` lists the three files
   in `KEPT_DATASHEETS`. The agent added this file. It is not an owner answer.
+- **A fourth supporting file, Coilcraft's 125 °C curve [to-do 1, 2026-12-19]:**
+  `XAL5030-222MEC-inductance-125C_Coilcraft.xlsx`, L2's inductance against peak current at 125 °C ambient, as the
+  owner exported it from Coilcraft's Power Inductor Finder. Power-path §3.6 cites it for L2's hot saturation current.
+  It is a spreadsheet, not a PDF, so `check_outputs.py`'s datasheet check (PDFs only) does not list it.
 
 Said 2026-12-10, on the final review's two open items (GitHub issue #1 lists the choices) and on the routing:
 

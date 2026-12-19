@@ -1182,6 +1182,9 @@ it is listed here. Each line points to the doc that holds the evidence. This lis
     2026-12-14 with a link to the Power Inductor Finder set to XAL5030-222 at 125 °C ambient ("Click this link to
     view the L vs I curve at 125C ambient"). In the browser session the link stops at Cloudflare's "Verify you are
     human" check, which was not clicked, so nothing was read. The owner opens the link and reads the curve.
+    **Done [analysis, 2026-12-19].** The owner exported the tool's curves. Pass: the 30 % drop comes at 10.0 A at
+    125 °C, against 5.6 A (power-path §3.6). The data is `datasheets/XAL5030-222MEC-inductance-125C_Coilcraft.xlsx`,
+    Coilcraft's export as downloaded, in place of the PDF named above.
   - **To-do 2, TDK capacitor sheets.** The BOM has ten TDK capacitor codes (IDs 19 to 25, 37, 42 and 43). Each of their files
     in `datasheets/` is the same TDK catalog ("Automotive grade, high temperature application", April 2019, 16 pages), byte
     for byte. By hand: for each code, open `product.tdk.com/en/search/capacitor/ceramic/mlcc/info?part_no=<code>`, use

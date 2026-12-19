@@ -645,6 +645,12 @@ The TPS6290x-Q1 passes Focus 4 with no output-OVP low-side turn-on: a grep of th
     up to the regulator-zone limit (§3.7).
   - **Hot Isat is not published in the PDF.** The derating curves sit behind Coilcraft's web tool, which this machine
     cannot load. 9.2 A still meets 5.6 A unless heat cuts Isat by more than **39 %**.
+  - **Hot Isat from Coilcraft: pass [analysis, 2026-12-19].** Coilcraft's applications engineer sent the owner a link to
+    the Power Inductor Finder at 125 °C ambient (email of 2026-12-14), and the owner exported its curves.
+    `datasheets/XAL5030-222MEC-inductance-125C_Coilcraft.xlsx` ("Inductance vs Ipeak Current 125°C ambient", 286
+    points to 27.9 A) gives 2.199 µH at 0 A and 1.853 µH at 5.6 A, 84 % of it. The 30 % drop comes at **10.0 A**,
+    against the 5.6 A needed. The tool's figures are typical, like the PDF's 9.2 A. Its temperature-rise curve gives
+    0.8 °C at 1.2 A DC, in line with the 0.6 °C above.
 
   Footprint: 5.4 × 5.2 mm (LCSC listing; take the land pattern from Coilcraft's drawing). It is **not** the 4 × 4 mm
   XGL4020 footprint, so Task 7b must use the XAL5030 one.
@@ -725,7 +731,8 @@ The TPS6290x-Q1 passes Focus 4 with no output-OVP low-side turn-on: a grep of th
     before the 5.6 A limit. The four parts with hot data lose 0 % (Sumida) and 12 % at 125 °C (TDK SPM5030VT) [analysis].
     They are composite-core parts like the XAL5030, but they are other makers' materials, so this is an indication
     and not Coilcraft's figure. The two to-dos stay open until Coilcraft's own data is read or the bench measurement
-    is made (footprint doc §9, to-dos 1 and 6).
+    is made (footprint doc §9, to-dos 1 and 6). **Both closed 2026-12-19** with Coilcraft's own data: 10.0 A at
+    125 °C (above), and the land pattern on the datasheet's page 4.
 
 **Output capacitor requirements.**
 - **10–100 µF effective** directly at the output, 22 µF nominal (p. 5, 26), X7R or X8R.
