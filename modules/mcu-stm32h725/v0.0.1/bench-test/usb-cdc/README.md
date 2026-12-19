@@ -83,9 +83,10 @@ Board: NUCLEO-H723ZG, ROM bootloader ID 0x92 (V9.2), ST-LINK on a USB charger.
 - ROM DFU enumerates on CN13 as 0483:df11 with BOOT0 high.
 - The application enumerates as 0483:5740 after flashing, after a power cycle and after a
   RESET press, all with BOOT0 low. The RESET press read RCC_RSR 0x420000 (PINRSTF and
-  CPURSTF). The power cycle cleared the backup registers, so the counters started over,
-  but they read 3 starts after the power cycle and one RESET press, not 2. We have not
-  found the cause of the third start.
+  CPURSTF). A power cycle clears the backup registers, so the counters start over. A
+  power cycle with no button press reads 2 starts, and the second has the same pin-reset
+  cause: something on the Nucleo pulls NRST after power-up. We suspect the ST-LINK, which
+  drives NRST. The module has no ST-LINK.
 - Two `pio run -t upload` runs in a row, started from the running application with no
   jumper and no button, each ended with the application's serial port back. Each needed
   one extra leave request (see below).
