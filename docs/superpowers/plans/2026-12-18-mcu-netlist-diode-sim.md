@@ -4,30 +4,51 @@ Detail for item 1 of `2026-12-18-mcu-validation-tooling.md`. Goal: turn the
 power-path claims in `modules/mcu-stm32h725/v0.0.1/README.md` into executed
 checks over the KiCad netlist.
 
-## 0. Source discovery (blocking for track A; no verified URLs yet)
+## 0. Source discovery — DONE: BetterSPICE (2026-12-19)
 
-The community tools **diodenetlist** and **kcontrol** could not be located from
-this session (GitHub search returns zero hits for the names; guessed GitHub
-and GitLab paths 404). Do not commit any URL for them until verified.
+**github.com/arwidcool/BetterSPICE** — Rust/WebAssembly circuit simulator,
+v1.2.0 (2026-12-17): imports KiCad 6–10 designs with a report, SPICE
+semantics checked signal-by-signal against ngspice, 160,784 vendor SPICE
+models from 70+ manufacturers, 132-part Part Wizard whose **Curves** step
+digitizes datasheet graphs, transient/AC/DC analysis (F5), `bspice derate`,
+a Failure-estimate tab with "Fail this part", headless CLI (`bspice
+verify/derate`, budgets enforced on the command line), browser app at
+app.bspicesim.com.
 
-- [ ] Search from a browser: `diodenetlist`, `kcontrol netlist diode`,
-  `diode netlist KiCad`; check the kicad-power-supply / netlist-testing
-  community pages, hackaday.io and Reddit r/kicad for the authors' links.
-- [ ] Record the found repo (host, path, license, last activity) here.
-  If the license is GPL-class, the tool stays outside the CC0 tree
-  (`~/tools/`), never vendored.
-- [ ] If not found or stalled: **track B is the default** — the repo already
-  does simulation in-house, stdlib-only (see `mcu-calculations/`
-  `ovp_hot_plug_filter_simulation.py` as the model script).
+- [x] Found: host GitHub, license **GNU Affero GPL v3 + Commons Clause**
+  (NOASSERTION on GitHub). Consequence: the tool never enters the CC0 tree;
+  anything it outputs must be re-authored with our own datasheet citations
+  before it lands in a doc.
+- [ ] Install out of tree (Ubuntu installer per their release list — **check
+  arm64 availability on this machine first**; if absent, AppImage, NixOS,
+  or the browser app for the interactive scenarios and CLI where possible).
+- [ ] diodenetlist/kcontrol: never located; BetterSPICE covers the same
+  ground, drop the search.
+- [ ] Track B (in-house stdlib sim, model: `mcu-calculations/ovp_hot_plug_filter_simulation.py`)
+  stays as the fallback and as the home of any scripted check we want in
+  CI — BetterSPICE cannot run in the repo's CI if it's arm64-less.
 
-## A. External tool track (only if step 0 succeeded)
+## A. BetterSPICE track (now the primary track)
 
-- [ ] Build out of tree; run its KiCad-netlist reader on
-  `/tmp/mcu.netlist` (export: `kicad-cli sch export netlist
-  modules/mcu-stm32h725/v0.0.1/kicad/mcu-stm32h725.kicad_sch -o /tmp/mcu.netlist`).
-- [ ] Map netlist pins (already named `<side>-<row>-<pos>` and part pins) to
-  the tool's node model; diff its component count against BOM.csv (93 + J2).
-- [ ] Run the five scenarios (section C) with the tool; log outputs here.
+- [ ] Import `modules/mcu-stm32h725/v0.0.1/kicad/mcu-stm32h725.kicad_sch`
+  (File > Import, or CLI); read the import report; expect the module-holes
+  symbol J2 to import inert — it is copper, not a part.
+- [ ] Component parity: 93 BOM components (+ J2 inert) after import.
+- [ ] Model assignment pass per part family, checking the vendor catalog
+  first (TPS62903, TPS25940, LM74700, DMN3404L, TDK GCJ/CGA, Muraro SM6T
+  — 70+ makers may or may not include the exact codes). Where a code is
+  missing: Part Wizard from our `datasheets/` PDF, **Curves** step for
+  the TDK capacitor/TFM inductor curves (we already digitized the same
+  curves in `smps_inductor_hot_saturation.py`) and SMPS/clamp types for
+  the TI parts.
+- [ ] Mark unmodeled parts honestly in this plan rather than assigning a
+  look-alike — the tool itself tags models Unverified until datasheet-checked.
+- [ ] Run the five scenarios (section C): F5 transient for 1–3, "Fail
+  this part" for 4, DC analysis for 5; `bspice derate` output compared
+  against the README ratings table (500 mA / 225 mA / 1.88–2.29 A rows).
+- [ ] Keep every model file we author outside the repo (AGPL boundary:
+  the part definitions derived from vendor datasheets stay in `~/tools/`);
+  record in docs only the scenario outcomes plus our own citations.
 
 ## B. In-house simulator (default; CC0, matches repo precedent)
 

@@ -15,10 +15,13 @@ modules/mcu-stm32h725/v0.0.1/kicad/mcu-stm32h725.kicad_sch -o /tmp/mcu.netlist`
 
 - [ ] Get the netlist and confirm it parses: the sexpr above; compare its
   94 components against BOM.csv's 93 designators + J2.
-- [ ] Locate the **diodenetlist** upstream source — no verified URL yet (the
-  GitHub paths I recalled 404; GitHub's search API returns zero hits for the
-  name). See the sub-plan `2026-12-18-mcu-netlist-diode-sim.md` step 0; build
-  it out of the CC0 tree, `~/tools/` or similar.
+- [x] Locate the netlist/diode simulator: **BetterSPICE** found —
+  <https://github.com/arwidcool/BetterSPICE> (Rust, v1.2.0, KiCad import,
+  SPICE/ngspice semantics, 160,784 vendor models, headless CLI). License is
+  GNU Affero GPL v3 + Commons Clause: tool stays out of the CC0 tree; its
+  outputs must be re-authored with our own datasheet citations before they
+  land in docs. diodenetlist/kcontrol remain unlocated — BetterSPICE covers
+  the same ground.
 - [ ] Map the netlist to a diodenetlist net (its netlist reader takes KiCad
   netlists; pins are already named like `R-outer-17`).
 - [ ] Scenario: rail at 9–12 V → the SM6T6V8CAY on VIN fails short (README:
@@ -37,7 +40,9 @@ modules/mcu-stm32h725/v0.0.1/kicad/mcu-stm32h725.kicad_sch -o /tmp/mcu.netlist`
 
 ## 2. Impedance claims — independent solver
 
-- [ ] Build **resnet** (resistance-network solver; MIT, on GitHub).
+- [ ] Prefer **BetterSPICE DC analysis** for these impedances (it solves
+  output resistance for any divider — no separate tool needed); build
+  **resnet** only as a cross-check if BetterSPICE's arm64 build is missing.
 - [ ] VIN link between the two rail ends ≈ 39 mΩ at 20 °C; rail ground
   ≈ 36 mΩ (README "Fit it to a breadboard", line 4 — compare with
   `docs/superpowers/specs/mcu-calculations/rail_3v3_capacitance.py`).
@@ -52,8 +57,9 @@ modules/mcu-stm32h725/v0.0.1/kicad/mcu-stm32h725.kicad_sch -o /tmp/mcu.netlist`
 - [ ] In the Builder, confirm the LSEDRV encoding it ships agrees with
   RM0468 Rev 3 p. 322 (the module README already says AN5419 has it
   swapped — record which doc the Builder's DB follows).
-- [ ] Get **svdconv / SVDDatabase** (author/URL not verified from here — locate
-  like step 0 above) and validate the config the Builder emits as an SVD; note this as the
+- [ ] Get **svdconv / SVDDatabase** (author/URL still unverified — locate
+  from a browser like BetterSPICE was; the ecosystem is the STM32
+  power-config community) and validate the config the Builder emits as an SVD; note this as the
   future CI check for `registers/` per spec §1 (if a `registers/` folder is
   added later, `svdconv --cnx` output must be committed beside the SVD).
 
@@ -66,6 +72,10 @@ modules/mcu-stm32h725/v0.0.1/kicad/mcu-stm32h725.kicad_sch -o /tmp/mcu.netlist`
 - [ ] `kicad-cli fp` / `kicad-cli sym` integrity over
   `gdh-mcu-stm32h725.pretty` / `.kicad_sym` (resolve every lib_id, no
   dangling entries).
+- [ ] The SPICE leg of the QA harness: ngspice is what BetterSPICE checks
+  against — treat BetterSPICE as the SPICE check for this module and skip
+  wiring ngspice into our own build unless the arm64 question in the sub-plan
+  lands the other way.
 - [ ] Enable `KICAD_QA_TOOLING` in the source build (or use the `qa/`
   arm64 Dockerfile upstream) and run KiCad's own QA harness against the
   board/schematic.
