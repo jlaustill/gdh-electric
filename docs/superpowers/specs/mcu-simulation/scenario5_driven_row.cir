@@ -1,0 +1,19 @@
+* Scenario 5: USB only, peripheral fed from the 3V3 hole and grounded on the RAIL GND row.
+* Nets and parts from the KiCad netlist (mcu.cir export, checked 2026-12-19). Module GND = 0 (USB powers it).
+*@subckt DMN3404L /usr/lib/BetterSPICE/models/library/raw/microcap-12/DiodesInc_MOSFET.LIB
+.include /usr/lib/BetterSPICE/models/library/raw/ltspice-yahoo-group/messages/SM6TY/SM6TY.lib
+* the regulator's output, stiff (U2 has no runnable model)
+V3V3 3V3 0 3.322
+* the load: 0.5 A at 3.3 V, the 3V3 hole's rating, returned into the RAIL GND row
+RLOAD 3V3 RAIL_GND 6.6
+* the + row (VIN holes), swept by .dc
+VPLUS VIN 0 0
+R14 VIN RAIL_GROUND_SWITCH_GATE 1e3
+R15 RAIL_GROUND_SWITCH_GATE 0 1e5
+XQ3 RAIL_GND RAIL_GROUND_SWITCH_GATE 0 DMN3404L
+XQ4 RAIL_GND RAIL_GROUND_SWITCH_GATE 0 DMN3404L
+* XD1 left out: the + row stays at or below 5 V, under its 6.45 V minimum breakdown (DS6905 p. 3), and ST's
+* SM6T6V8CAY subcircuit (NBF=.01) does not converge below about -30 degC. scenario5_driven_row_with_d1.cir shows it changes nothing at 25 degC.
+.options rshunt=1e9 itl1=1000 itl2=500
+.dc VPLUS 5 0 -0.1
+.end

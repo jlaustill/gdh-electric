@@ -1,0 +1,6 @@
+* smoke: ST SM6TY.lib through bspice ngspice
+.include /usr/lib/BetterSPICE/models/library/raw/ltspice-yahoo-group/messages/SM6TY/SM6TY.lib
+V1 a 0 DC 0
+XD1 a 0 SM6T6V8CAY
+.dc V1 0 9 0.5
+.end

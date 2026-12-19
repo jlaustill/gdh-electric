@@ -927,7 +927,7 @@ Section 1 of `docs/superpowers/plans/2026-12-18-mcu-validation-tooling.md`. Two 
 - **[sim]** BetterSPICE 1.2.0 (`bspice ngspice`), with vendor models: ST `SM6TY.LIB` rev 1.0 for D1–D3, Diodes Inc's
   `DMN3404L` subcircuit for Q1–Q4, TI `TPS25940A_TRANS` Final 1.3 for U5. U2 (TI's model is Cadence-encrypted), U3 and
   U4 (no LM74700 model) have no runnable model. Each scenario is a reduced deck of the parts it needs, on the nets of
-  the KiCad netlist. The decks stay outside the repository (AGPL boundary of the tool).
+  the KiCad netlist, in `mcu-simulation/` with `run_deck.py`. The decks name the vendor model files and copy none.
 - **[calc]** `mcu-calculations/power_path_scenarios.py` (datasheet arithmetic and a netlist check, with tests).
 
 The DMN3404L model is a typical part, not a worst case: VGS(th) 1.71 V at 250 µA and 25 °C (datasheet 1.0 / 1.5 / 2.0 V,

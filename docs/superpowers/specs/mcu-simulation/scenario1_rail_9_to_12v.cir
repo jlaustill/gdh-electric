@@ -1,0 +1,18 @@
+* Scenario 1: 9 to 12 V on the rail. D1 (SM6T6V8CAY, ST SM6TY.lib) across VIN and RAIL_GND.
+* Stiff source: VS1 at 9 V and VS2 at 12 V straight across D1. Current-limited supply in its limit: IS* into D1 alone
+* (the module's own draw left out, so D1 takes all of it: the upper bound on D1's power).
+.include /usr/lib/BetterSPICE/models/library/raw/ltspice-yahoo-group/messages/SM6TY/SM6TY.lib
+VS1 a1 0 9
+XA a1 0 SM6T6V8CAY
+VS2 a2 0 12
+XB a2 0 SM6T6V8CAY
+IS1 0 c1 0.1
+XC1 c1 0 SM6T6V8CAY
+IS2 0 c2 0.25
+XC2 c2 0 SM6T6V8CAY
+IS3 0 c3 1
+XC3 c3 0 SM6T6V8CAY
+IS4 0 c4 3
+XC4 c4 0 SM6T6V8CAY
+.op
+.end

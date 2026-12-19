@@ -1,0 +1,19 @@
+* Scenario 5, + row undriven: VIN floats. USB powers the module: ORED_SUPPLY at 5 V, 3V3 at 3.322 V.
+* D1 (ST model) in. Q1 off: a 30 Mohm leak from ORED_SUPPLY to VIN (IDSS 1 uA max at 30 V, DMN3404L p. 3).
+* RLEAKD1: extra D1 leakage, a resistor sized to D1's IRM maximum at VRM 5.8 V (DS6905 Table 2, p. 3):
+* none, 290 k (20 uA, 25 C) or 116 k (50 uA, 85 C). This case: irm25.
+*@subckt DMN3404L /usr/lib/BetterSPICE/models/library/raw/microcap-12/DiodesInc_MOSFET.LIB
+.include /usr/lib/BetterSPICE/models/library/raw/ltspice-yahoo-group/messages/SM6TY/SM6TY.lib
+VORED ORED_SUPPLY 0 5
+V3V3 3V3 0 3.322
+RLOAD 3V3 RAIL_GND 6.6
+RQ1 ORED_SUPPLY VIN 30e6
+R14 VIN RAIL_GROUND_SWITCH_GATE 1e3
+R15 RAIL_GROUND_SWITCH_GATE 0 1e5
+XQ3 RAIL_GND RAIL_GROUND_SWITCH_GATE 0 DMN3404L
+XQ4 RAIL_GND RAIL_GROUND_SWITCH_GATE 0 DMN3404L
+* XD1's model left out: below breakdown D1 is its leakage alone (RLEAKD1), and the ST model does not converge hot here.
+RLEAKD1 RAIL_GND VIN 290e3
+.options rshunt=1e9
+.op
+.end

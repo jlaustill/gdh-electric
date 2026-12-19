@@ -93,8 +93,9 @@ with `SCRATCH` a directory outside the repo (KiCad s-expression; `docs/superpowe
   | STM32H725 (no SPICE model) | U1 | Left out | Where a scenario needs its load, a resistor stands for it |
 
 - [x] A3b. Operating point. Amended 2026-12-19: a whole-board operating point means nothing with U2, U3 and U4
-  unmodeled. Each scenario instead runs a reduced deck of the parts it needs, on the nets of the KiCad netlist, under
-  `~/tools/mcu-validation/` (outside the repo: AGPL boundary). `run_deck.py` there runs a deck at given temperatures.
+  unmodeled. Each scenario instead runs a reduced deck of the parts it needs, on the nets of the KiCad netlist, in
+  `docs/superpowers/specs/mcu-simulation/` [user, 2026-12-19: commit the decks]. The decks name the vendor model files
+  in `/usr/lib/BetterSPICE/models` and copy none; `run_deck.py` there runs a deck at given temperatures.
   Track A runs scenarios 1, 3, 5 and the simulation half of 4; track B runs 2 and the netlist half of 4.
 
 - [x] A4. Run scenarios 1 to 5 below. For each, record the analysis (operating point, DC sweep, transient,

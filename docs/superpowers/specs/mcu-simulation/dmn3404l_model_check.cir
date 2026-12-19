@@ -1,0 +1,15 @@
+* DMN3404L model vs datasheet (p. 3): VGS(th) at VDS=VGS, ID=250uA; RDS(on) at VGS 4.5 V / ID 4.8 A and VGS 3 V / ID 2 A
+*@subckt DMN3404L /usr/lib/BetterSPICE/models/library/raw/microcap-12/DiodesInc_MOSFET.LIB
+* threshold: gate tied to drain, force 250 uA
+I1 0 dth 250u
+X1 dth dth 0 DMN3404L
+* RDS(on) at 4.5 V: drain forced to 4.8 A
+VG2 g2 0 4.5
+I2 0 d2 4.8
+X2 d2 g2 0 DMN3404L
+* RDS(on) at 3 V: drain forced to 2 A
+VG3 g3 0 3
+I3 0 d3 2
+X3 d3 g3 0 DMN3404L
+.op
+.end

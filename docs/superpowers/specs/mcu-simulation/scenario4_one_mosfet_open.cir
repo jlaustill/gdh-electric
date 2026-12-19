@@ -1,0 +1,13 @@
+* Scenario 4: Q4 failed open (left out); Q3 alone carries the rail return.
+* Stacked corner of power-path doc 2.4: VIN 4.4 V at the rail, 0.97 A rail input current (1.2 A out).
+*@subckt DMN3404L /usr/lib/BetterSPICE/models/library/raw/microcap-12/DiodesInc_MOSFET.LIB
+* the rail supply: + on the VIN holes, - on the RAIL GND holes
+VSUP VIN RAIL_GND 4.4
+* the module's draw from VIN, returned through module GND (node 0)
+ILOAD VIN 0 0.97
+R14 VIN RAIL_GROUND_SWITCH_GATE 1e3
+R15 RAIL_GROUND_SWITCH_GATE 0 1e5
+XQ3 RAIL_GND RAIL_GROUND_SWITCH_GATE 0 DMN3404L
+.options rshunt=1e9
+.op
+.end
