@@ -1142,6 +1142,10 @@ it is listed here. Each line points to the doc that holds the evidence. This lis
   3. ~~TDK's hot Isat for the SMPS inductor L1 TFM252012ALMA2R2MTAA, or a bench measurement (`2026-12-05-mcu-passives.md` §8 item 5).~~
      **Passes on TDK's published curves [to-do 3, 2026-12-11]** (status below).
   4. Ask Molex which rating the 201267-0005 has, +85 or +105 °C (`2026-12-05-mcu-usb-c-parts.md` §0, §7 item 4).
+     **Closed, not needed [user, 2026-12-19]:** "molex's answer doesn't matter, the usb connector is only for
+     breadboard use, any high temp use case will pin out the usb anyways". The owner emailed Molex on 2026-12-11 and
+     had no answer by 2026-12-19. The README keeps the receptacle at +85 °C and sends hot installations to the
+     PA11 and PA12 holes.
   5. Check LSEDRV = 11 against ~~the ABS07AIG's 0.5 µW~~ the crystal's drive-level maximum before firmware uses drive level 11
      ~~when hot~~ (§5; `2026-12-05-mcu-crystal-research.md`, firmware notes). The owner's ruling of 2026-12-11 drops "when hot":
      one setting for all temperatures (§5, D5). **[crystal change, 2026-12-11]:** the crystal is the CM7V-T1A and its maximum

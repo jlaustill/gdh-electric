@@ -214,7 +214,7 @@ each line.
 | Part | Departure | What it means for you |
 |---|---|---|
 | Microcontroller, STM32H725ZGT3 | Rated −40 to +125 °C ambient. It is not AEC-Q100 qualified | You get the temperature range without the AEC-Q100 qualification |
-| USB-C receptacle, Molex 201267-0005 | The search found no USB-C receptacle rated to +125 °C. Molex's part sheet says +105 °C and its family datasheet says +85 °C for this part. Treat it as a +85 °C part until Molex settles it | The USB-C port is a service port. In a hot, sealed installation, use the PA11 and PA12 holes for USB |
+| USB-C receptacle, Molex 201267-0005 | The search found no USB-C receptacle rated to +125 °C. Molex's part sheet says +105 °C and its family datasheet says +85 °C for this part. Treat it as a +85 °C part | The USB-C port is a service port. In a hot, sealed installation, use the PA11 and PA12 holes for USB |
 | 32.768 kHz crystal, Micro Crystal CM7V-T1A | Rated to +125 °C. The board beside the microcontroller reaches an estimated 133 to 143 °C at 125 °C ambient. The search for an AEC-qualified crystal or oscillator rated to +150 °C found none | Firmware enables the LSE clock security system. It detects a stopped crystal in Run, Stop and Standby, but not in VBAT mode |
 | Buttons, C&K KSC623J LFG | The search found no tactile switch with an AEC-Q200 qualification. C&K rates this one for −40 to +125 °C, and it has gold contacts | Nothing changes in use |
 | 3V3 hole | 500 mA up to 120 °C ambient, 225 mA at 125 °C | Derate your load when hot. The oven test can relax the 225 mA figure or tighten it |
@@ -242,7 +242,6 @@ Other open checks:
   The limit is for an estimated series resistance of 100 kΩ in the hot crystal. Micro Crystal publishes a maximum of
   70 kΩ at 25 °C and no figure for a hot crystal.
 - USB_POWER_GOOD and USB_FAULT with no USB power.
-- Molex's temperature rating for the receptacle.
 - 3.6 V from another supply on the 3V3 hole, with and without an input, and the module turned 180° with a shared
   ground (power-path document, section 7).
 - USB errors while the rail load steps. On the bottom layer, D− (PA11) runs 0.185 mm from the rail ground track
@@ -260,7 +259,7 @@ Other open checks:
 | `BOM.csv` | 43 rows, 93 placements. UTF-8, tab-delimited |
 | `PickAndPlace.csv` | Part positions |
 | `Schematic.svg`, `Schematic.pdf` | The schematic |
-| `datasheets/` | A datasheet for each BOM row, plus three supporting files: two for the USB-C receptacle and the TDK capacitor catalog that the design documents cite |
+| `datasheets/` | A datasheet for each BOM row, plus four supporting files that the design documents cite: two for the USB-C receptacle, the TDK capacitor catalog, and Coilcraft's 125 °C inductance curve for the regulator's inductor |
 | `kicad/` | The KiCad 9 project, the tables that the scripts build the board from, and `fabrication-notes.md` |
 
 The board has 4 layers and is 1.6 mm thick, with 1 oz copper on all four layers, an ENIG finish, and vias covered
