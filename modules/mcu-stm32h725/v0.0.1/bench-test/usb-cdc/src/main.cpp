@@ -2,11 +2,13 @@
 //
 // Proves the one-cable path the mcu-stm32h725 module relies on: flash over the ROM
 // bootloader's USB DFU, reset into the application, and get a USB serial port back on the
-// same connector (PA11/PA12, USB full speed).
+// same connector (PA11/PA12, USB full speed). The application can also send the chip back
+// into the ROM DFU bootloader on a host request, so a firmware update needs no BOOT0 button.
 //
-// The firmware does not wait for a host. A headless node must run with nothing on the
-// other end of the cable, so the green LED blinks from power-up whether or not a terminal
-// is open.
+// The firmware does not wait for a host, and it sends nothing the host did not ask for. A
+// headless node must run with nothing on the other end of the cable. And on a freshly
+// enumerated port the Linux tty echoes received bytes until the terminal program switches
+// it to raw mode, so anything sent unasked can come straight back as input.
 
 #include <Arduino.h>
 
@@ -15,10 +17,112 @@ namespace {
 constexpr uint32_t heartbeatPeriodMilliseconds = 500;
 constexpr size_t lineBufferLength = 80;
 
+// AN2606 Rev 71, section 62 (STM32H72xxx/73xxx): the ROM bootloader starts at 0x1FF09800,
+// and its version byte is at 0x1FF1E7FE (0x92 = V9.2, 0x93 = V9.3).
+constexpr uint32_t systemBootloaderAddress = 0x1FF09800UL;
+constexpr uint32_t bootloaderIdAddress = 0x1FF1E7FEUL;
+
+// The request to enter the bootloader is kept in an RTC backup register. The backup domain
+// keeps it through a system reset, and a power cycle clears it (the Nucleo has no VBAT
+// battery), so a lost request can never trap the chip in the bootloader.
+constexpr uint32_t bootloaderRequestValue = 0xB007D1F0UL;
+
+// The Arduino convention for "reboot into the bootloader": the host opens the port at
+// 1200 baud and closes it again. It arrives as USB control requests (SET_LINE_CODING and
+// SET_CONTROL_LINE_STATE), so no data byte can trigger it by accident.
+constexpr uint32_t bootloaderTouchBaud = 1200;
+
 char lineBuffer[lineBufferLength];
 size_t lineLength = 0;
-bool hostWasConnected = false;
 uint32_t lastHeartbeatMilliseconds = 0;
+// The core supply this board needs: LDO on the Nucleo-H723ZG (the H723 has no SMPS). The
+// mcu-stm32h725 module needs PWR_DIRECT_SMPS_SUPPLY instead.
+constexpr uint32_t requestedSupplyConfig = PWR_LDO_SUPPLY;
+
+// PWR_CR3's supply bits can be written once per power-on; later writes are ignored. ROM
+// bootloader V9.2 writes the register itself (AN2606 Table 144). These record what the
+// application found and whether its own setting took effect.
+uint32_t powerControl3BeforeSupplyConfig = 0;
+HAL_StatusTypeDef supplyConfigStatus = HAL_OK;
+bool supplyConfigApplied = false;
+
+volatile uint32_t &bootloaderRequestRegister() {
+  return RTC->BKP7R;
+}
+
+// Bench diagnostics, kept in backup registers so they survive resets and bootloader visits
+// (until a power cycle): how often the application started, and how often it jumped to the
+// ROM bootloader on a request.
+volatile uint32_t &applicationStartCount() {
+  return RTC->BKP6R;
+}
+
+volatile uint32_t &bootloaderJumpCount() {
+  return RTC->BKP5R;
+}
+
+// RCC_RSR at the latest application start (its reset-cause flags), cleared after reading,
+// so each value covers only what happened since the application's previous start.
+volatile uint32_t &resetCauseAtLatestStart() {
+  return RTC->BKP4R;
+}
+
+// DBP takes effect after a delay, so a write straight after setting it can be lost; the
+// HAL's RTC clock setup waits for it the same way.
+void enableBackupRegisterWrites() {
+  SET_BIT(RCC->APB4ENR, RCC_APB4ENR_RTCAPBEN);
+  (void)READ_BIT(RCC->APB4ENR, RCC_APB4ENR_RTCAPBEN);  // Clock enable takes effect first.
+  SET_BIT(PWR->CR1, PWR_CR1_DBP);
+  while (READ_BIT(PWR->CR1, PWR_CR1_DBP) == 0U) {
+  }
+}
+
+bool writeBootloaderRequest(uint32_t value) {
+  enableBackupRegisterWrites();
+  bootloaderRequestRegister() = value;
+  __DSB();
+  return bootloaderRequestRegister() == value;
+}
+
+// Starts the ROM bootloader as if BOOT0 had been high at reset. Called only from
+// earlyBootHook, right after a system reset and before the Arduino core's own start-up code:
+// caches are still off, SysTick is not running and the core runs from HSI, so there is
+// almost nothing to undo.
+[[noreturn]] void jumpToSystemBootloader() {
+  __disable_irq();
+
+  for (size_t index = 0; index < (sizeof(NVIC->ICER) / sizeof(NVIC->ICER[0])); index += 1) {
+    NVIC->ICER[index] = 0xFFFFFFFFUL;
+    NVIC->ICPR[index] = 0xFFFFFFFFUL;
+  }
+
+  // Word 0 of a vector table is the initial stack pointer, word 1 the reset handler.
+  const uint32_t *const bootloaderVectors = reinterpret_cast<const uint32_t *>(systemBootloaderAddress);
+  const uint32_t bootloaderStackPointer = bootloaderVectors[0];
+  const auto bootloaderEntry = reinterpret_cast<void (*)()>(bootloaderVectors[1]);
+
+  SCB->VTOR = systemBootloaderAddress;
+  __DSB();
+  __ISB();
+  __set_MSP(bootloaderStackPointer);
+  __enable_irq();
+  bootloaderEntry();
+
+  while (true) {
+  }
+}
+
+void rebootIntoBootloader() {
+  if (!writeBootloaderRequest(bootloaderRequestValue)) {
+    return;  // The request did not stick; a reset would only restart the application.
+  }
+  NVIC_SystemReset();
+}
+
+void printHex(uint32_t value) {
+  Serial.print(F("0x"));
+  Serial.print(value, HEX);
+}
 
 void printInfo() {
   Serial.println(F("gdh usb-cdc bench test"));
@@ -28,6 +132,33 @@ void printInfo() {
   Serial.print(HAL_GetUIDw1(), HEX);
   Serial.print('-');
   Serial.println(HAL_GetUIDw0(), HEX);
+  Serial.print(F("  ROM bootloader ID: "));
+  printHex(*reinterpret_cast<const volatile uint8_t *>(bootloaderIdAddress));
+  Serial.println(F(" (0x93 = V9.3, PWR_CR3 lock fixed)"));
+  Serial.print(F("  PWR_CR3 before supply config: "));
+  printHex(powerControl3BeforeSupplyConfig);
+#if defined(PWR_CR3_SCUEN)
+  // LDO-only parts (H723/H733): SCUEN reads 1 until the first supply write since power-on.
+  Serial.print((powerControl3BeforeSupplyConfig & PWR_CR3_SCUEN) != 0U
+                   ? F(" (not yet written)")
+                   : F(" (ALREADY WRITTEN since power-on: locked)"));
+#endif
+  Serial.println();
+  Serial.print(F("  PWR_CR3 now: "));
+  printHex(PWR->CR3);
+  Serial.println();
+  Serial.print(F("  supply config: HAL "));
+  Serial.print(supplyConfigStatus == HAL_OK ? F("OK") : F("ERROR"));
+  Serial.println(supplyConfigApplied ? F(", read back as requested")
+                                     : F(", NOT APPLIED (read back differs; power-cycle)"));
+  Serial.print(F("  since power-on: "));
+  Serial.print(applicationStartCount());
+  Serial.print(F(" application starts, "));
+  Serial.print(bootloaderJumpCount());
+  Serial.println(F(" jumps to the ROM bootloader"));
+  Serial.print(F("  reset cause at this start (RCC_RSR): "));
+  printHex(resetCauseAtLatestStart());
+  Serial.println();
   Serial.print(F("  core clock: "));
   Serial.print(HAL_RCC_GetSysClockFreq() / 1000000UL);
   Serial.println(F(" MHz"));
@@ -39,8 +170,14 @@ void printInfo() {
 void handleLine(const char *line) {
   if (strcmp(line, "info") == 0) {
     printInfo();
+  } else if (strcmp(line, "bootloader") == 0) {
+    Serial.println(F("rebooting into the ROM DFU bootloader"));
+    Serial.flush();
+    delay(50);
+    rebootIntoBootloader();
+    Serial.println(F("FAILED: the bootloader request did not stick in the backup register"));
   } else if (strcmp(line, "help") == 0) {
-    Serial.println(F("commands: info, help; anything else is echoed back"));
+    Serial.println(F("commands: info, bootloader, help; anything else is echoed back"));
   } else {
     Serial.print(F("echo: "));
     Serial.println(line);
@@ -63,6 +200,30 @@ void readHost() {
   }
 }
 
+// Runs from .preinit_array: after the startup code has set up RAM and SystemInit has run,
+// but before any C++ constructor, so before the Arduino core's premain (caches, interrupt
+// priority grouping) and HAL_Init (SysTick). The chip is as reset left it.
+//
+// The request is cleared, and the clear read back, before the jump. If it stayed set, every
+// start of the application (including the bootloader's own jump to it after an upload)
+// would land in the bootloader again; with a VBAT cell even a power cycle would not end
+// that loop. A clear that does not stick therefore cancels the jump.
+void earlyBootHook() {
+  enableBackupRegisterWrites();
+  applicationStartCount() = applicationStartCount() + 1U;
+  resetCauseAtLatestStart() = RCC->RSR;
+  SET_BIT(RCC->RSR, RCC_RSR_RMVF);
+
+  if (bootloaderRequestRegister() == bootloaderRequestValue) {
+    if (writeBootloaderRequest(0)) {
+      bootloaderJumpCount() = bootloaderJumpCount() + 1U;
+      jumpToSystemBootloader();
+    }
+  }
+}
+
+__attribute__((section(".preinit_array"), used)) void (*const earlyBootHookEntry)() = earlyBootHook;
+
 }  // namespace
 
 // Replaces the Nucleo variant's clock setup. That one runs the PLL from HSE bypass, which is
@@ -70,16 +231,17 @@ void readHost() {
 // ST-LINK, that clock is not guaranteed. This setup uses only on-chip oscillators: HSI
 // (64 MHz) through PLL1 for the core, and HSI48 trimmed by the CRS from USB start-of-frame
 // packets for USB. It is the STM32duino generic H723 clock setup, less the SDMMC clock.
-//
-// The supply setting is specific to the Nucleo-H723ZG, which runs the core from the LDO.
-// The mcu-stm32h725 module runs it from the on-chip SMPS and needs a different setting.
 extern "C" void SystemClock_Config(void) {
   RCC_OscInitTypeDef oscillatorInit = {};
   RCC_ClkInitTypeDef clockInit = {};
   RCC_PeriphCLKInitTypeDef peripheralClockInit = {};
   RCC_CRSInitTypeDef clockRecoveryInit = {};
 
-  HAL_PWREx_ConfigSupply(PWR_LDO_SUPPLY);
+  // HAL's status alone is not enough: on SMPS parts, if the locked value equals the reset
+  // value, HAL writes, the write is ignored, and HAL still returns OK. Read it back.
+  powerControl3BeforeSupplyConfig = PWR->CR3;
+  supplyConfigStatus = HAL_PWREx_ConfigSupply(requestedSupplyConfig);
+  supplyConfigApplied = (PWR->CR3 & PWR_SUPPLY_CONFIG_MASK) == requestedSupplyConfig;
   __HAL_PWR_VOLTAGESCALING_CONFIG(PWR_REGULATOR_VOLTAGE_SCALE0);
   while (!__HAL_PWR_GET_FLAG(PWR_FLAG_VOSRDY)) {
   }
@@ -146,14 +308,10 @@ void loop() {
     digitalToggle(LED_GREEN);
   }
 
-  // Serial is true while a terminal holds DTR high, so a newly opened terminal gets the
-  // banner without the firmware ever blocking on a host.
-  const bool hostConnected = static_cast<bool>(Serial);
-  if (hostConnected && !hostWasConnected) {
-    printInfo();
-    Serial.println(F("type 'help'"));
+  // 1200-baud touch: the host set 1200 baud and has dropped DTR (closed the port).
+  if (Serial.baud() == bootloaderTouchBaud && !Serial.dtr()) {
+    rebootIntoBootloader();
   }
-  hostWasConnected = hostConnected;
 
   readHost();
 }
