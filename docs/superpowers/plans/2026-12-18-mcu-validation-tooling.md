@@ -195,13 +195,20 @@ from RAIL_GND into GND.
   (`link_resistances`) computes it from the tracks and vias, against `INLINE_RAIL_LINK_LIMIT = 45` mΩ, which the
   owner accepted at checkpoint 4. No independent tool was verified. A circuit simulator cannot check it, because a schematic has no
   track resistance. No step here.
-- [ ] USB pair, independent field solver. The owner installs atlc (`sudo apt install atlc`). Go or no-go: its man
+- [x] USB pair, independent field solver. The owner installs atlc (`sudo apt install atlc`). Go or no-go: its man
   pages show that it reports the differential (or the odd-mode) impedance of edge-coupled lines. If not, write that
-  here and drop the next step. Waiting for the owner's install (2026-12-19).
-- [ ] Model the geometry of `mcu-calculations/usb_pair_impedance.py`: tracks 0.25 mm wide with a 0.20 mm gap,
+  here and drop the next step. Go (2026-12-19): atlc 4.6.1 installed; `create_bmp_for_microstrip_coupler(1)` says
+  atlc then gives the odd-mode, even-mode, differential and common-mode impedances.
+- [x] Model the geometry of `mcu-calculations/usb_pair_impedance.py`: tracks 0.25 mm wide with a 0.20 mm gap,
   copper 0.035 mm, εr 4.74, prepreg 0.1715, 0.1785 and 0.1855 mm. The script's IPC-2141A formulas give 87.2 to
   90.3 Ω. Pass: atlc's figure is within 90 Ω ±15 % (`kicad/fabrication-notes.md`, line 243, tagged [recall]).
   Record its difference from the formulas. The script's header expects about 5 to 10 %.
+  - Pass (2026-12-19): 95.3, 94.2 and 92.2 Ω for 0.1855, 0.1785 and 0.1715 mm, 5.5 to 6.1 % above the formulas
+    (`-b 8 -H 3 -W 12`: cells of 0.0039 to 0.0050 mm, h within 0.0005 mm of target; top-layer copper 2 mm away; no
+    solder mask). Lid at 2.5 mm and box 15.4 mm wide: no change. A 0.0023 mm grid gives 95.6 Ω for 0.1785 mm, and a
+    100x tighter cutoff (`-c 1e-6`) changes neither grid's figure, so the grid spread is about 1.5 %. atlc rounds
+    every dimension to whole cells and picks the cell size itself, so check `-v`'s reported h before trusting a run.
+    Recorded in `kicad/fabrication-notes.md`, "USB pair".
   - A second calculator figure: `bspice tline-calc microstrip --diff` gives 92.4 to 95.1 Ω
     (2026-12-19, recorded in `kicad/fabrication-notes.md`, "USB pair"). Its method is not documented in the installed
     manual.

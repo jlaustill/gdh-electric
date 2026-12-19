@@ -244,6 +244,13 @@ Solder mask over the tracks lowers these by a few ohms. USB 2.0 asks for 90 Ω �
 A second calculator, BetterSPICE 1.2.0 `bspice tline-calc microstrip --diff` with the same geometry, gives 95.1, 93.8
 and 92.4 Ω for the three prepregs in the table's order, about 5 % above these [analysis, 2026-12-19]. Both lie inside
 the ±15 %. The installed BetterSPICE manual does not name its method, so it is not a field-solver check.
+The field solver atlc 4.6.1 (finite differences; Ubuntu package `atlc`, `create_bmp_for_microstrip_coupler`) gives
+95.3, 94.2 and 92.2 Ω in the table's order [analysis, 2026-12-19]. That is 5.5 to 6.1 % above the formulas, inside the
+5 to 10 % that the script's header expects, and within 0.5 Ω of BetterSPICE's figures. The model has no solder mask
+and no top-layer copper within 2 mm, as the formulas assume, so the rail ground track beside D− ("USB D− beside
+RAIL_GND" below) is not in it. A lower or wider box changes nothing; a finer grid (0.0023
+against 0.0044 mm cells) gives 95.6 Ω for 0.1785 mm, so the solver's own spread is about 1.5 %. All lie inside the
+±15 %.
 Full speed tolerates more (footprint doc §8 "USB"). Both widths are above the fab's minimums. The L4 run under the MCU
 references the L3 pour through the same prepreg, so it gets the same figures.
 
