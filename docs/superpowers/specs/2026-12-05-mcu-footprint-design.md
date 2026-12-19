@@ -1148,6 +1148,14 @@ it is listed here. Each line points to the doc that holds the evidence. This lis
      is 1.0 µW. The check stays a bench measurement, with a pass limit of 3.02 V peak to peak (status below).
   6. Save Coilcraft's XAL5030 land-pattern drawing by hand. Coilcraft's site refuses automated downloads; the KiCad footprint is
      KiCad's bundled one, which agrees with EasyEDA and a quoted Coilcraft figure.
+     **Done [analysis, 2026-12-19].** Coilcraft's applications engineer answered the owner's email on 2026-12-14: the
+     drawing is in the datasheet. It is: page 4 (Document 908-4, revised 02/26/26) of
+     `datasheets/XAL5030-222MEC_C920280.pdf`, the same file as Coilcraft's own `xal50xx.pdf` (byte-identical). Its text
+     is drawn as outlines, so `pdftotext` does not find it; render the page. Recommended land pattern: pads 1.18 mm
+     wide and 4.70 mm long, centers 3.31 mm apart. L2's pads on the board: 1.180 x 4.700 mm, centers 3.310 mm
+     apart. They match. Open, EMI only: the drawing marks the start (short) lead with a bar on the part and says to
+     connect the high dv/dt side there. L2's pad 1 is the switch node, but the footprint's silkscreen has no pad-1
+     mark, so nothing tells the assembler which way to turn the bar.
 
   **Status of the six to-dos [to-do review, 2026-12-11].** All six stay open. To-do 5 is analysed and has a pass limit. The
   other five need a person at a browser, or the first board. **Later the same day: to-do 2 is done, and to-do 3 passes on

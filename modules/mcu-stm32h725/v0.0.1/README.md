@@ -53,7 +53,7 @@ assembler fits no pins. You fit them to suit your breadboard.
 
 | Hole or port | Rating |
 |---|---|
-| VIN (rail holes) | 5 V nominal. Keep it at or below 5.8 V, the stand-off voltage of the TVS across VIN. A 9 to 12 V mistake makes that TVS fail short. 3.3 V on the rail does no damage: the module browns out |
+| VIN (rail holes) | 5 V nominal. Keep it at or below 5.8 V, the stand-off voltage of the TVS across VIN. A 9 to 12 V mistake makes that TVS fail short. A supply that limits its current below about 0.13 A leaves the TVS intact at 25 °C. 3.3 V on the rail does no damage: the module browns out |
 | USB-C VBUS | 5 V. The over-voltage switch opens between 6.03 and 6.36 V. The port survives up to 18 V on VBUS and CC. The protection does not cover a 20 V (USB PD) source |
 | 3V3 hole (R outer 17) | The regulator's output. 500 mA for your parts up to 120 °C ambient. Above that the rating falls: 225 mA at 125 °C until the oven test gives a measured figure |
 
@@ -62,7 +62,8 @@ assembler fits no pins. You fit them to suit your breadboard.
 - A module turned 180° is safe. The holes are symmetric about the rail, so a module plugged in backwards swaps
   VIN and rail ground. It survives that for any length of time, and it runs from USB if USB is present.
 - **USB-only: use the GND holes.** With USB power alone and nothing driving the + rail row, the RAIL GND row is
-  not a return path. Ground your parts at the GND holes in the rows. The same sentence is on the bottom of the
+  not a return path. If the TVS across VIN leaks at its datasheet maximum for 85 °C, the row can carry up to
+  about 8 mA at 125 °C. Ground your parts at the GND holes in the rows. The same sentence is on the bottom of the
   board. The RAIL GND row becomes a return when the + row carries about 3 V or more, for example with the 3V3
   hole jumpered to it. Keep a 5 V supply off a + row that a jumper ties to the 3V3 hole.
 - The module does not limit its USB current to 500 or 900 mA. At its own peak, with 500 mA taken from the 3V3
@@ -74,7 +75,8 @@ assembler fits no pins. You fit them to suit your breadboard.
   half the time. The module is designed to survive a supply that holds the hole at up to 3.6 V. By inference
   from the regulator's datasheet, the regulator then stops switching, and two bench tests check that.
 - A rail-ground MOSFET that fails open goes unnoticed. Two MOSFETs in parallel carry the rail ground, and the
-  module has no circuit that detects the loss of one.
+  module has no circuit that detects the loss of one. The other MOSFET carries all of it. At 125 °C ambient,
+  with 1.2 A from the regulator and VIN at 4.4 V, it reaches about 149 °C against its 150 °C rating.
 
 ## Pin map
 
