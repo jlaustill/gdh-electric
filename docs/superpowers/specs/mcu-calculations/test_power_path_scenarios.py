@@ -28,15 +28,28 @@ def test_tvs_survives_only_below_a_fraction_of_an_ampere_on_the_bare_footprint()
     assert scenarios.tvs_surviving_current_limit(145.0, 25.0) == pytest.approx(0.1337, abs=1e-4)
 
 
-def test_ored_supply_lies_below_the_regulators_falling_uvlo_at_one_ampere():
-    low, high = scenarios.ored_supply_range(3.3)
-    assert (low, high) == pytest.approx((2.30, 2.55))
-    assert high < scenarios.REGULATOR_UVLO_FALLING_VOLTS[0] < scenarios.REGULATOR_SET_POINT_VOLTS
+def test_the_enable_divider_starts_the_regulator_at_four_times_the_en_threshold():
+    assert scenarios.regulator_start_range() == pytest.approx((3.88, 4.12))
 
 
-def test_ored_supply_range_refuses_a_rail_where_the_ideal_diode_starts():
+def test_the_regulator_stays_off_with_three_point_three_volts_on_the_rail():
+    assert not scenarios.regulator_can_start_from_rail(3.3)
+
+
+def test_regulator_start_refuses_a_rail_where_the_ideal_diode_starts():
     with pytest.raises(ValueError):
-        scenarios.ored_supply_range(4.0)
+        scenarios.regulator_can_start_from_rail(4.0)
+
+
+def test_cc_resistors_take_their_rated_power_at_eighteen_volts():
+    assert scenarios.cc_resistor_watts(18) == pytest.approx(0.0635, abs=1e-4)
+    assert scenarios.cc_resistor_watts(18) <= scenarios.CC_RESISTOR_RATING_WATTS
+
+
+def test_floating_row_gate_matches_the_divider_of_leakage_and_gate_network():
+    # 50 uA at 5.8 V is 116 k; 3.322 V x 101 k / 217 k = 1.546 V at VIN, 0.99 of it at the gate.
+    assert scenarios.floating_row_gate_volts(85) == pytest.approx(1.531, abs=1e-3)
+    assert scenarios.floating_row_gate_volts(25) < scenarios.GATE_THRESHOLD_MINIMUM_VOLTS < scenarios.floating_row_gate_volts(85)
 
 
 def test_rail_ground_pair_drop_halves_one_mosfets_drop():

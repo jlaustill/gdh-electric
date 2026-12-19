@@ -132,7 +132,8 @@ R15 (100 kΩ) to GND. D3 sits on VBUS_CONNECTOR, ahead of U5. D2 sits on VBUS_PR
 **2. Rail at 3.3 V.** README: "3.3 V on the rail does no damage: the module browns out."
 
 - [x] Record VIN, ORED_SUPPLY, 3V3 and 3V3_POWER_GOOD with 3.3 V on VIN and no USB. Track B (U2 and U3 have no
-  model): ORED_SUPPLY only, by arithmetic.
+  model), by arithmetic: ORED_SUPPLY stays at or below 3.3 V, and the EN divider starts the regulator only at 3.88
+  to 4.12 V, so it stays off.
 - [x] Pass: no part exceeds a rating, and 3V3 stays below the regulator's 3.322 V set point (power-path doc §3.2:
   113 kΩ / 24.9 kΩ, TPS62903-Q1 p. 24). Record whether the U3 FET turns on: LM74700-Q1 needs 3.9 V to start (power-path doc §2.1, p. 1), so
   the FET's body diode probably feeds ORED_SUPPLY [to confirm in the run].
@@ -173,8 +174,11 @@ from RAIL_GND into GND.
 - [x] With the + row undriven and USB powering the module: the load finds no path through Q3 and Q4. Only leakage
   flows. The return current that is left looks for a path through the microcontroller's I/O protection diodes,
   which DS13311 limits to −5/+0 mA per pin and ±25 mA in total (Table 11, p. 115; power-path doc §0, item 1).
-  Record where the current goes. Result: 0.000 A. The deck has no signal line from the load to the
-  microcontroller, so what such a line injects stays bench item 5 of the power-path doc §7.
+  Record where the current goes. Result, with VIN floating: a typical module holds the gates off (load about 7 µA).
+  With D1 at its 85 °C IRM maximum the gates reach 1.53 V, above the 1.0 V VGS(th) minimum, and the row becomes a
+  partial return of 0.05 to 7.7 mA from 25 to 125 °C (power-path doc §9, item 5). Reported to the owner. The decks
+  have no signal line from the load to the microcontroller, so what such a line injects stays bench item 5 of the
+  power-path doc §7.
 - [x] Sweep the + row from 0 to 5 V at −40, 25 and 125 °C, with the load above. Record the drop
   across Q3 and Q4 in parallel against the + row voltage. Datasheet anchors (DMN3404L, p. 3): VGS(th) 1.0 to 2.0 V.
   RDS(on) maximum at VGS 3 V: 74 mΩ at −40 °C, 95 mΩ at 85 °C.
@@ -197,8 +201,9 @@ from RAIL_GND into GND.
   copper 0.035 mm, εr 4.74, prepreg 0.1715, 0.1785 and 0.1855 mm. The script's IPC-2141A formulas give 87.2 to
   90.3 Ω. Pass: atlc's figure is within 90 Ω ±15 % (`kicad/fabrication-notes.md`, line 243, tagged [recall]).
   Record its difference from the formulas. The script's header expects about 5 to 10 %.
-  - A second closed-form figure, not a field solver: `bspice tline-calc microstrip --diff` gives 92.4 to 95.1 Ω
-    (2026-12-19, recorded in `kicad/fabrication-notes.md`, "USB pair").
+  - A second calculator figure: `bspice tline-calc microstrip --diff` gives 92.4 to 95.1 Ω
+    (2026-12-19, recorded in `kicad/fabrication-notes.md`, "USB pair"). Its method is not documented in the installed
+    manual.
 
 ## 3. KiCad
 

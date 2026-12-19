@@ -946,20 +946,19 @@ against 57 / 63 / 71 typical and 74 / 82 / 95 maximum. Its hot RDS(on) rises les
    - The parts behind D1 stay within their absolute maxima at 12 V: 65 V (LM74700-Q1), 30 V (DMN3404LQ-7) and 19.5 V
      (TPS62903-Q1) (§4).
 2. **Rail at 3.3 V (README: "3.3 V on the rail does no damage: the module browns out").**
-   - [calc] U3 does not start below 3.9 V, so Q1's body diode feeds ORED_SUPPLY: 2.30 to 2.55 V at 1 A (VSD 0.75 V
-     typical, 1.0 V maximum, DMN3404L p. 3). That is below the regulator's falling UVLO, 2.71 to 2.87 V (TPS62903-Q1
-     p. 6). 3V3 cannot exceed ORED_SUPPLY, so it stays below the 3.322 V set point. No part sees more than 3.3 V.
-   - At light load the body diode drops less, and ORED_SUPPLY can reach the rising UVLO (2.85 to 3.0 V). The
-     regulator may then start, load the diode, and stop again [inferred, not simulated: U2 and U3 have no runnable
-     model]. That does no damage.
-   - Result: the README sentence holds.
+   - [calc] U3 does not start below 3.9 V, so Q1's body diode feeds ORED_SUPPLY, which then stays at or below
+     3.3 V. The EN divider (R12 300 kΩ over R13 100 kΩ) starts the regulator only at 3.88 to 4.12 V on ORED_SUPPLY
+     (§3.2; EN rising 0.97 to 1.03 V, TPS62903-Q1 p. 6). So the regulator stays off and 3V3 has no supply. No part
+     sees more than 3.3 V.
+   - Result: the README sentence holds. "Browns out" here means the module does not run at all.
 3. **VBUS above the trip (README: the switch opens between 6.03 and 6.36 V; survives 18 V; no cover for 20 V).**
    - [sim, 25 °C; the TI model has no temperature dependence] VBUS ramped at 50 mV/ms with a 10 Ω load (0.5 A) in
      place of U4. U5 opens at VBUS 6.194 V, inside the window of `ovp_divider_window.py`. USB_FAULT and
      USB_POWER_GOOD go low at the same moment. VBUS_PROTECTED then stays at 0 V (at most 1.1 µV) up to 20 V.
    - [sim] D3 leaks 0.092 µA at 18 V and 0.094 µA at 20 V, within its 0.2 µA at 25 °C (DS6905 Table 2, p. 3). At 20 V
      it is still below its 20.9 V minimum breakdown, so nothing clamps and U5's IN sits at its 20 V absolute maximum.
-   - [calc] R7 and R8 (5.1 kΩ on CC1 and CC2) take 64 mW at 18 V, the rating the USB-C doc gives them (§0, §6).
+   - [calc] R7 and R8 (5.1 kΩ on CC1 and CC2) take 63.5 mW at 18 V, within the 64 mW the USB-C doc rates them for
+     (§0, §6).
    - Result: the README sentences hold. The 6.03 and 6.36 V edges stay with `ovp_divider_window.py`; the model gives
      one nominal trip point.
 4. **One rail-ground MOSFET fails open (README: "goes unnoticed").**
@@ -970,12 +969,25 @@ against 57 / 63 / 71 typical and 74 / 82 / 95 maximum. Its hot RDS(on) rises les
    - Result: the README sentence holds. §2.4's worst case still stands: one DMN3404LQ-7 at the 77 mΩ maximum reaches
      about 149 °C at the stacked corner, against 150 °C. The README does not say that.
 5. **USB only, and the RAIL GND row (README: not a return with the + row undriven; a return from about 3 V).**
-   - [sim] Load 6.6 Ω from the 3V3 hole (3.322 V, stiff) to RAIL_GND, + row swept 0 to 5 V. Undriven (0 V), the load
-     current is 0.000 A: the row is not a return. The drop across Q3 and Q4 falls below 37 mV from a + row of 2.5 V
+   - [sim] + row floating (VIN driven by nothing), ORED_SUPPLY 5 V, load 6.6 Ω from the 3V3 hole (3.322 V) to
+     RAIL_GND, Q1 off as a 30 MΩ leak (IDSS 1 µA at 30 V, DMN3404L p. 3). D1's leakage from RAIL_GND into VIN lifts
+     the gates through R14 and R15.
+     - With ST's D1 model alone (25 °C): gate 0.75 V, load current about 7 µA. The row is not a return.
+     - With D1 as a resistor that passes its IRM maximum at VRM 5.8 V (DS6905 Table 2, p. 3; ST's model does not
+       converge hot in this deck): at 20 µA (the 25 °C maximum) the gate sits at 0.86 V and the load takes 8 to
+       18 µA from 25 to 125 °C. At 50 µA (the 85 °C maximum) the gate sits at 1.53 V and the load takes 0.05, 1.4
+       and 7.7 mA at 25, 85 and 125 °C.
+     - [calc] 0.85 V and 1.53 V against the 1.0 V VGS(th) minimum (p. 3, at 25 °C; lower when hot, Figure 7). A
+       low-threshold MOSFET with a high-leakage D1, hot, makes the row a weak, partial return.
+     - Typical D1 leakage is far lower (DS6905 Figure 9: under 1 µA at VRM up to 150 °C), so a typical module holds
+       the gates off.
+   - [sim] + row driven by a stiff source, swept 0 to 5 V, same load. At 0 V the load current is 0.000 A. The drop across Q3 and Q4 falls below 37 mV from a + row of 2.5 V
      at −40 °C, 2.3 V at 25 °C and 2.2 V at 125 °C. At 3.0 V it is 12 / 13 / 15 mV. D1 is left out of this deck: the
      row stays below its breakdown, and ST's bidirectional subcircuit does not converge below about −30 °C. At
      25 °C, with and without D1, the results differ by 50 µV at most.
    - [calc] With the datasheet maximum RDS(on) at VGS 3 V the pair drops 18.5 / 20.5 / 23.8 mV at −40 / 25 / 85 °C
      for 0.5 A at a + row of 3.0 V (VGS 2.97 V), below the 37 mV accepted in normal use (§2.5).
-   - Result: the README sentence holds. A typical part already returns from about 2.2 to 2.5 V, so "about 3 V or
-     more" is the safe side. The datasheet gives no RDS(on) at VGS 3 V above 85 °C.
+   - Result: "a return from about 3 V" holds. A typical part already returns from about 2.2 to 2.5 V, so "about 3 V
+     or more" is the safe side. The datasheet gives no RDS(on) at VGS 3 V above 85 °C. "Not a return path" holds for
+     a typical module. At the worst-case corner the row is a partial return of a few milliamperes: unreliable either
+     way, which the README's advice (use the GND holes) already covers.

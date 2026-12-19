@@ -241,9 +241,9 @@ What the design uses (`fabrication-rules.csv`):
 | 0.1715 mm | 51.7 Ω | 87.2 Ω |
 
 Solder mask over the tracks lowers these by a few ohms. USB 2.0 asks for 90 Ω ±15 % [recall, specification not opened].
-A second closed-form calculator, BetterSPICE 1.2.0 `bspice tline-calc microstrip --diff` with the same geometry, gives
-92.4, 93.8 and 95.1 Ω for the three prepregs, about 5 % above these [analysis, 2026-12-19]. Both lie inside the
-±15 %. Neither is a field solver.
+A second calculator, BetterSPICE 1.2.0 `bspice tline-calc microstrip --diff` with the same geometry, gives 95.1, 93.8
+and 92.4 Ω for the three prepregs in the table's order, about 5 % above these [analysis, 2026-12-19]. Both lie inside
+the ±15 %. The installed BetterSPICE manual does not name its method, so it is not a field-solver check.
 Full speed tolerates more (footprint doc §8 "USB"). Both widths are above the fab's minimums. The L4 run under the MCU
 references the L3 pour through the same prepreg, so it gets the same figures.
 
