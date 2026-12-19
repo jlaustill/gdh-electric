@@ -35,13 +35,17 @@ constexpr uint32_t bootloaderTouchBaud = 1200;
 char lineBuffer[lineBufferLength];
 size_t lineLength = 0;
 uint32_t lastHeartbeatMilliseconds = 0;
-// The core supply this board needs: LDO on the Nucleo-H723ZG (the H723 has no SMPS). The
-// mcu-stm32h725 module needs PWR_DIRECT_SMPS_SUPPLY instead.
+// The core supply this board uses: LDO on the Nucleo-H723ZG. The mcu-stm32h725 module
+// needs PWR_DIRECT_SMPS_SUPPLY instead.
 constexpr uint32_t requestedSupplyConfig = PWR_LDO_SUPPLY;
 
-// PWR_CR3's supply bits can be written once per power-on; later writes are ignored. ROM
-// bootloader V9.2 writes the register itself (AN2606 Table 144). These record what the
-// application found and whether its own setting took effect.
+// PWR_CR3's supply bits can be written once per power-on; later writes are ignored. Two
+// writers can get there before SystemClock_Config: ROM bootloader V9.2 (AN2606 Table 144),
+// and the startup code's ExitRun0Mode, which writes the supply first thing after every
+// reset when the variant defines a USE_PWR_* macro. The Nucleo-H723ZG variant defines
+// USE_PWR_LDO_SUPPLY, so on this board the value below is always after ExitRun0Mode's write
+// and cannot show what the ROM did. These record the value SystemClock_Config found and
+// whether the requested setting reads back.
 uint32_t powerControl3BeforeSupplyConfig = 0;
 HAL_StatusTypeDef supplyConfigStatus = HAL_OK;
 bool supplyConfigApplied = false;
@@ -135,13 +139,13 @@ void printInfo() {
   Serial.print(F("  ROM bootloader ID: "));
   printHex(*reinterpret_cast<const volatile uint8_t *>(bootloaderIdAddress));
   Serial.println(F(" (0x93 = V9.3, PWR_CR3 lock fixed)"));
-  Serial.print(F("  PWR_CR3 before supply config: "));
+  Serial.print(F("  PWR_CR3 at SystemClock_Config: "));
   printHex(powerControl3BeforeSupplyConfig);
 #if defined(PWR_CR3_SCUEN)
   // LDO-only parts (H723/H733): SCUEN reads 1 until the first supply write since power-on.
   Serial.print((powerControl3BeforeSupplyConfig & PWR_CR3_SCUEN) != 0U
                    ? F(" (not yet written)")
-                   : F(" (ALREADY WRITTEN since power-on: locked)"));
+                   : F(" (already written: by ExitRun0Mode if USE_PWR_* is defined)"));
 #endif
   Serial.println();
   Serial.print(F("  PWR_CR3 now: "));

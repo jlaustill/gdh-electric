@@ -53,7 +53,7 @@ echoes any other line back. `info` reports:
 | Line | What it shows |
 |---|---|
 | ROM bootloader ID | The byte at 0x1FF1E7FE: 0x92 is V9.2, 0x93 is V9.3 (AN2606 Table 144) |
-| PWR_CR3 before supply config | The register before the application wrote it, and on the H723 whether it was already locked |
+| PWR_CR3 at SystemClock_Config | The register when the clock setup starts, after the startup code's ExitRun0Mode has run |
 | supply config | Whether the application's supply setting reads back as requested |
 | since power-on | Application starts and jumps to the ROM bootloader, counted in backup registers |
 | reset cause | RCC_RSR at this start, cleared after reading |
@@ -81,9 +81,15 @@ output.
 Board: NUCLEO-H723ZG, ROM bootloader ID 0x92 (V9.2), ST-LINK on a USB charger.
 
 - ROM DFU enumerates on CN13 as 0483:df11 with BOOT0 high.
-- The application enumerates as 0483:5740 after flashing, and after a reset with BOOT0 low.
+- The application enumerates as 0483:5740 after flashing, after a power cycle and after a
+  RESET press, all with BOOT0 low. The RESET press read RCC_RSR 0x420000 (PINRSTF and
+  CPURSTF). The power cycle cleared the backup registers, so the counters started over,
+  but they read 3 starts after the power cycle and one RESET press, not 2. We have not
+  found the cause of the third start.
 - Two `pio run -t upload` runs in a row, started from the running application with no
-  jumper and no button, each ended with the application's serial port back.
+  jumper and no button, each ended with the application's serial port back. Each needed
+  one extra leave request (see below).
+- The `bootloader` command also reaches the ROM, with the same two-leave behavior.
 
 ## Findings
 
@@ -91,19 +97,28 @@ Board: NUCLEO-H723ZG, ROM bootloader ID 0x92 (V9.2), ST-LINK on a USB charger.
 
 After the application jumps into ROM bootloader V9.2, the first DFU leave request makes
 the ROM re-enumerate as DFU instead of starting the application. The second leave starts
-it. A bare leave with no download does the same. No reset happens in between: RCC_RSR
-reads 0 at the next application start. Moving the jump ahead of all Arduino start-up code
-changed nothing. The ROM entered with BOOT0 at reset leaves on the first request. The
-upload script sends up to two extra leave requests to cover this. V9.3 is untested.
+it. A bare leave with no download does the same. RCC_RSR reads 0 at the next application
+start, and a RESET press shows the register does record resets, so either the ROM starts
+the application without a reset or it clears the flags itself. Moving the jump ahead of
+all Arduino start-up code changed nothing. The ROM entered with BOOT0 at reset leaves on
+the first request. The upload script sends up to two extra leave requests to cover this.
+We have not tested V9.3.
 
-### V9.2 locks PWR_CR3 before the application writes it
+### The startup code writes the supply setting, not only the application
 
-On this board PWR_CR3 read 0x42 before the application wrote it: already written, so
-locked until a power cycle. The H723 has no SMPS, so LDO is its only setting, the locked
-value matches, and nothing goes wrong. The H725 on the module needs the direct-SMPS
-setting. If its ROM is V9.2 and it locks PWR_CR3 at another value, the application cannot
-apply its setting until a power cycle. This board cannot show what V9.2 writes on an SMPS
-part. Run `info` on the first module after a DFU upload, before any power cycle.
+PWR_CR3's supply bits take one write per power-on. AN2606 Table 144 says ROM bootloader
+V9.2 writes the register itself, and this board has V9.2. But the STM32duino startup code
+writes it too: `ExitRun0Mode` runs first thing after every reset and writes the supply
+named by a `USE_PWR_*` macro. The Nucleo-H723ZG variant defines `USE_PWR_LDO_SUPPLY`, so
+on this board PWR_CR3's supply bits already read 0x42 (LDO, locked) when the clock setup
+starts, after every reset. This test cannot show what the ROM wrote. On the Nucleo it does
+not matter, because the board uses the LDO.
+
+The module has two problems with it. On an SMPS part, `USE_PWR_LDO_SUPPLY` makes
+`ExitRun0Mode` clear SMPSEN and lock the LDO setting at every reset, which is the wrong
+supply for the module's direct-SMPS wiring. And a V9.2 ROM may lock its own value before
+the application starts. To check the second, build for the module with no `USE_PWR_*`
+macro once, then run `info` right after a DFU upload, before any power cycle.
 
 ### The firmware sends nothing unasked
 
@@ -113,6 +128,9 @@ came back to it as input.
 
 ## Porting to the module
 
+- Do not build the module against the Nucleo-H723ZG variant: it defines
+  `USE_PWR_LDO_SUPPLY`. Use the generic H725 variant with `-D USE_PWR_DIRECT_SMPS_SUPPLY`,
+  so `ExitRun0Mode` writes the right supply before any other code runs.
 - Set `requestedSupplyConfig` to `PWR_DIRECT_SMPS_SUPPLY`.
 - Replace the clock setup with one for the module's 40 MHz crystal, or keep the HSI setup.
 - Add a PlatformIO environment for the H725 with the same build flags and scripts.
